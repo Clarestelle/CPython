@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Bounded, allowlisted raw HTTP capture. Stdlib only; never creates block evidence."""
+import argparse, hashlib, json, re, socket, ssl, urllib.error, urllib.parse, urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ALLOWED_TYPES={"vendor_demo","own_site","own_capture"}
+ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
+MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
+SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer\\s+|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)")
+EMAIL=re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
+IP=re.compile(r"(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])")
+SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\\s*[:=]\\s*["']?)[^"'\\s&,<>]+''')
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+def clean(s):
+    s=SENSITIVE.sub("[REDACTED]",s)
+    s=SECRET_VALUE.sub(r"\\1[REDACTED]",s)
+    return IP.sub("[IP]",EMAIL.sub("[EMAIL]",s))
+
+def capture(item):
+    typ=item.get("source_type")
+    if typ not in ALLOWED_TYPES: raise ValueError("unsupported source_type")
+    url=item.get("url","")
+    p=urllib.parse.urlsplit(url)
+    host=(p.hostname or "").lower()
+    if p.scheme!="https" or not host or p.username or p.password or p.query or p.fragment:
+        raise ValueError("URL must be clean HTTPS without credentials/query/fragment")
+    if host not in set(item.get("allowed_hosts",[])):
+        raise ValueError("host not explicitly allowlisted")
+    if item.get("capture_class")=="block":
+        raise ValueError("block evidence must be imported from a natural own_capture; never fetched")
+    if item.get("capture_class") not in {"attribution_only","widget_present","negative"}:
+        raise ValueError("invalid capture class")
+    opener=urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    req=urllib.request.Request(url,headers={"User-Agent":"CPython-RealResponseCapture/0.1","Accept":"text/html,application/xhtml+xml,*/*;q=0.5"})
+    try:
+        with opener.open(req,timeout=12) as r:
+            status=r.status; headers=r.headers; body=r.read(2*1024*1024+1)
+    except urllib.error.HTTPError as e:
+        status=e.code; headers=e.headers; body=e.read(2*1024*1024+1)
+    if len(body)>2*1024*1024: raise ValueError("response exceeds 2 MiB safety limit")
+    text=body.decode(headers.get_content_charset() or "utf-8",errors="replace")
+    low=text.lower()
+    positions=[low.find(m) for m in MARKERS if low.find(m)>=0]
+    if positions:
+        pos=min(positions); excerpt=text[max(0,pos-180):pos+260]
+    else:
+        excerpt=text[:420]
+    safe_headers={k.lower():clean(str(headers.get(k)))[:300] for k in ALLOWED_HEADERS if headers.get(k) is not None}
+    safe_url=f"https://{host}{p.path or '/'}"
+    return {
+      "id":item["id"],"source_type":typ,"source_url":safe_url,
+      "capture_class":item["capture_class"],"expected_classification":item["capture_class"],
+      "expected_handoff":False,"status":int(status),"headers":safe_headers,
+      "body_excerpt":clean(excerpt),"body_sha256":hashlib.sha256(body).hexdigest(),
+      "captured_at":datetime.now(timezone.utc).isoformat()
+    }
+
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("sources",type=Path); ap.add_argument("--out",type=Path,default=Path("artifacts/candidates.json"))
+    a=ap.parse_args(); config=json.loads(a.sources.read_text(encoding="utf-8"))
+    samples=[capture(x) for x in config["sources"]]
+    a.out.parent.mkdir(parents=True,exist_ok=True)
+    a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    print(f"captured={len(samples)}; no block samples generated; artifact={a.out}")
+if __name__=="__main__": main()

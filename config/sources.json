@@ -1,0 +1,8 @@
+{
+  "sources": [
+    {"id":"hcaptcha-demo-01","source_type":"vendor_demo","capture_class":"widget_present","url":"https://accounts.hcaptcha.com/demo","allowed_hosts":["accounts.hcaptcha.com"]},
+    {"id":"recaptcha-demo-01","source_type":"vendor_demo","capture_class":"widget_present","url":"https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
+    {"id":"turnstile-docs-01","source_type":"vendor_demo","capture_class":"attribution_only","url":"https://developers.cloudflare.com/turnstile/","allowed_hosts":["developers.cloudflare.com"]},
+    {"id":"cloudflare-docs-negative-01","source_type":"vendor_demo","capture_class":"negative","url":"https://www.cloudflare.com/","allowed_hosts":["www.cloudflare.com"]}
+  ]
+}
