@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Evaluate captures against the exact DroidPy classifier without modifying it."""
-import importlib.util, json, sys
+import base64, importlib.util, json, sys
 from pathlib import Path
 monitor_path=Path("DroidPy-2.0/app/src/main/assets/python/droidpy_crawler_monitor.py")
 spec=importlib.util.spec_from_file_location("droidpy_crawler_monitor",monitor_path)
 monitor=importlib.util.module_from_spec(spec); sys.modules[spec.name]=monitor; spec.loader.exec_module(monitor)
-data=json.loads(Path("artifacts/candidates.json").read_text(encoding="utf-8"))
+data=json.loads(Path("artifacts/candidates.json").read_text(encoding="utf-8"))\neval_rows={x["id"]:base64.b64decode(x["body_b64"]) for x in json.loads(Path("artifacts/eval_input.json").read_text(encoding="utf-8"))}
 labels=("block","attribution_only","widget_present","negative")
 matrix={actual:{predicted:0 for predicted in labels} for actual in labels}
 false_positives=0
 for sample in data["samples"]:
-    body=sample["body_excerpt"].encode("utf-8")
+    body=eval_rows[sample["id"]]
     confidence,signals,_=monitor._assess_challenge_body(sample["headers"],body,
         host=sample["source_url"].split("/")[2],status=sample["status"])
     evidence=monitor._challenge_classification(confidence,signals)
@@ -21,6 +21,6 @@ for sample in data["samples"]:
     matrix[expected][predicted]+=1
     if expected=="negative" and predicted=="block": false_positives+=1
     print(f'{sample["id"]}: expected={expected} predicted={predicted} evidence={evidence} confidence={confidence}')
-report={"samples":len(data["samples"]),"confusion_matrix":matrix,"false_positives":false_positives}
+report={"samples":len(data["samples"]),"confusion_matrix":matrix,"false_positives":false_positives}\nPath("artifacts/eval_input.json").unlink(missing_ok=True)
 Path("artifacts/evaluation.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
 print(json.dumps(report,ensure_ascii=False,indent=2))
