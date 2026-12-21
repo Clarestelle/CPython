@@ -7,10 +7,10 @@ from pathlib import Path
 ALLOWED_TYPES={"vendor_demo","own_site","own_capture"}
 ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
 MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
-SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer\\s+|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)")
-EMAIL=re.compile(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b")
-IP=re.compile(r"(?<![\\w.])(?:\\d{1,3}\\.){3}\\d{1,3}(?![\\w.])")
-SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\\s*[:=]\\s*["']?)[^"'\\s&,<>]+''')
+SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer\s+|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)")
+EMAIL=re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+IP=re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\s*[:=]\s*["']?)[^"'\s&,<>]+''')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -18,7 +18,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def clean(s):
     s=SENSITIVE.sub("[REDACTED]",s)
-    s=SECRET_VALUE.sub(r"\\1[REDACTED]",s)
+    s=SECRET_VALUE.sub(r"\1[REDACTED]",s)
     return IP.sub("[IP]",EMAIL.sub("[EMAIL]",s))
 
 def capture(item):
@@ -66,6 +66,6 @@ def main():
     a=ap.parse_args(); config=json.loads(a.sources.read_text(encoding="utf-8"))
     samples=[capture(x) for x in config["sources"]]
     a.out.parent.mkdir(parents=True,exist_ok=True)
-    a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(f"captured={len(samples)}; no block samples generated; artifact={a.out}")
 if __name__=="__main__": main()
