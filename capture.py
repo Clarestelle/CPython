@@ -20,13 +20,6 @@ URL_QUERY=re.compile(r"""(?i)(https?://[^\s"'<>?]+)\?[^\s"'<>]*""")
 PASSWORD_VALUE=re.compile(r"""(?i)(<input\b(?=[^>]*\btype\s*=\s*["']password["'])[^>]*\bvalue\s*=\s*["'])[^"']*(["'])""")
 NONCE_VALUE=re.compile(r"""(?i)(\bnonce\s*=\s*["'])[^"']*(["'])""")
 SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\s*[:=]\s*["']?)[^"'\s&,<>]+''')
-EXPECTED_CLASSIFICATION={
-    "block":"actual_challenge",
-    "attribution_only":"vendor_attribution",
-    "widget_present":"widget_present",
-    "negative":"no_signal",
-}
-
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
@@ -79,7 +72,7 @@ def capture(item):
     safe_headers={k.lower():clean(str(headers.get(k)))[:300] for k in ALLOWED_HEADERS if headers.get(k) is not None}
     return {
       "id":item["id"],"source_type":typ,"source_url":f"https://{host}{p.path or '/'}",
-      "capture_class":capture_class,"expected_classification":EXPECTED_CLASSIFICATION[capture_class],
+      "capture_class":capture_class,"expected_classification":capture_class,
       "expected_vendor":item.get("expected_vendor","unknown"),"expected_handoff":False,
       "status":int(status),"headers":safe_headers,"body_excerpt":clean(excerpt),
       "body_sha256":hashlib.sha256(body).hexdigest(),
