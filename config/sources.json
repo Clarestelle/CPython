@@ -209,6 +209,16 @@
       "allowed_hosts": [
         "docs.datadome.co"
       ]
+    },
+    {
+      "id": "recaptcha-v2-invisible-demo-01",
+      "source_type": "vendor_demo",
+      "capture_class": "widget_present",
+      "expected_vendor": "google_recaptcha",
+      "url": "https://recaptcha-demo.appspot.com/recaptcha-v2-invisible.php",
+      "allowed_hosts": [
+        "recaptcha-demo.appspot.com"
+      ]
     }
   ]
 }
