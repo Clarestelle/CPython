@@ -6,10 +6,10 @@ from pathlib import Path
 
 ALLOWED_TYPES={"vendor_demo","own_site","own_capture","public_site"}
 ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
-MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
+MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager","prosopo","procaptcha")
 EXCERPT_PATTERNS={
-    "widget_present": re.compile(r"""<(?:div|input|textarea)\b[^>]*(?:h-captcha|g-recaptcha|cf-turnstile|h-captcha-response|g-recaptcha-response|cf-turnstile-response)[^>]*>""",re.I),
-    "attribution_only": re.compile(r"""<script\b[^>]*\bsrc\s*=\s*(['"])[^'"]*(?:hcaptcha\.com/1/api\.js|(?:www\.)?google\.com/recaptcha/(?:api|enterprise)\.js|recaptcha\.net/recaptcha/(?:api|enterprise)\.js|challenges\.cloudflare\.com/turnstile/v0/api\.js)[^'"]*\1[^>]*>""",re.I),
+    "widget_present": re.compile(r"""<(?:div|button|input|textarea)\b[^>]*(?:h-captcha|g-recaptcha|cf-turnstile|h-captcha-response|g-recaptcha-response|cf-turnstile-response|procaptcha)[^>]*>""",re.I),
+    "attribution_only": re.compile(r"""<script\b[^>]*\bsrc\s*=\s*(['"])[^'"]*(?:hcaptcha\.com/1/api\.js|(?:www\.)?google\.com/recaptcha/(?:api|enterprise)\.js|recaptcha\.net/recaptcha/(?:api|enterprise)\.js|challenges\.cloudflare\.com/turnstile/v0/api\.js|js\.prosopo\.io/js/procaptcha\.bundle(?:\.iife)?\.js)[^'"]*\1[^>]*>""",re.I),
     "block": re.compile(r"""cf-mitigated\s*[:=]\s*challenge""",re.I),
 }
 SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)(?:\s*[:=]\s*|\s+)[^\s&;,<>]+")
