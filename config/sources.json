@@ -129,6 +129,16 @@
       "allowed_hosts": [
         "www.npr.org"
       ]
+    },
+    {
+      "id": "scaleuphumain-hcaptcha-widget-01",
+      "source_type": "public_site",
+      "capture_class": "widget_present",
+      "expected_vendor": "hcaptcha",
+      "url": "https://learn.scaleuphumain.nl/",
+      "allowed_hosts": [
+        "learn.scaleuphumain.nl"
+      ]
     }
   ]
 }
