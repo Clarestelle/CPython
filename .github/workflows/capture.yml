@@ -2,7 +2,7 @@ name: Real HTTP response capture
 on:
   workflow_dispatch:
   push:
-    paths: ["capture.py", "config/**", "tests/**", ".github/workflows/capture.yml"]
+    paths: ["capture.py", "evaluate.py", "config/**", "tests/**", ".github/workflows/capture.yml"]
 permissions:
   contents: read
   actions: read
@@ -20,9 +20,17 @@ jobs:
           python-version: "3.12"
       - name: Unit tests
         run: python -m unittest discover -s tests -v
-      - name: Checkout exact DroidPy classifier\n        uses: actions/checkout@v4\n        with:\n          repository: Clarestelle/DroidPy-2.0\n          ref: main\n          path: DroidPy-2.0\n      - name: Capture pinned vendor demo responses
+      - name: Checkout exact DroidPy classifier
+        uses: actions/checkout@v4
+        with:
+          repository: Clarestelle/DroidPy-2.0
+          ref: main
+          path: DroidPy-2.0
+      - name: Capture pinned vendor demo responses
         run: python capture.py config/sources.json --out artifacts/candidates.json
-      - name: Evaluate with current DroidPy classifier\n        run: python evaluate.py\n      - name: Upload candidate captures
+      - name: Evaluate with current DroidPy classifier
+        run: python evaluate.py
+      - name: Upload candidate captures
         uses: actions/upload-artifact@v4
         with:
           name: real-http-capture-candidates
