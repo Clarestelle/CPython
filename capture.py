@@ -4,7 +4,7 @@ import argparse, base64, hashlib, json, re, ssl, urllib.error, urllib.parse, url
 from datetime import datetime, timezone
 from pathlib import Path
 
-ALLOWED_TYPES={"vendor_demo","own_site","own_capture"}
+ALLOWED_TYPES={"vendor_demo","own_site","own_capture","public_site"}
 ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
 MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
 EXCERPT_PATTERNS={
