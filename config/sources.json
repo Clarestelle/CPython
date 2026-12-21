@@ -229,6 +229,16 @@
       "allowed_hosts": [
         "webdecoy.com"
       ]
+    },
+    {
+      "id": "geetest-adaptive-captcha-official-demo-01",
+      "source_type": "vendor_demo",
+      "capture_class": "attribution_only",
+      "expected_vendor": "geetest",
+      "url": "https://www2.geetest.com/en/adaptive-captcha-demo",
+      "allowed_hosts": [
+        "www2.geetest.com"
+      ]
     }
   ]
 }
