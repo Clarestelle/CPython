@@ -41,9 +41,9 @@ class WAFHandler(BaseHTTPRequestHandler):
         pass
 
 def redact(text):
-    text = re.sub(r"(?i)(api[_-]?token|token|sitekey|site_key)\\s*[:=]\\s*[^\\s&\"']+", r"\1=[REDACTED]", text)
-    text = re.sub(r"\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b", "[IP-REDACTED]", text)
-    text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[EMAIL-REDACTED]", text, flags=re.I)
+    text = re.sub(r"(?i)(api[_-]?token|token|sitekey|site_key)\s*[:=]\s*[^\s&\"']+", r"\1=[REDACTED]", text)
+    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[IP-REDACTED]", text)
+    text = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[EMAIL-REDACTED]", text, flags=re.I)
     return text
 
 server = HTTPServer(("127.0.0.1", 0), WAFHandler)
@@ -76,7 +76,6 @@ classification = monitor._LOCAL.challenge_classification
 confidence = monitor._LOCAL.challenge_confidence
 vendors = list(monitor._LOCAL.challenge_vendors)
 
-# Keep only safe response metadata and a small excerpt around the explicit marker.
 safe_headers = {
     key.lower(): value
     for key, value in headers.items()
@@ -103,7 +102,6 @@ assert len(digest) == 64
 expected = "block"
 predicted = "block" if classification == "actual_challenge" and confidence >= 80 else "non_block"
 matrix = {"block": {"block": int(predicted == "block"), "non_block": int(predicted != "block")}}
-false_positives = 0 if predicted == "block" else 0
 
 print(json.dumps({
     "test_type": "synthetic_controlled_waf_only",
@@ -119,6 +117,6 @@ print(json.dumps({
     "confidence": confidence,
     "decision": decision,
     "confusion_matrix": matrix,
-    "false_positives": false_positives,
+    "false_positive_assessment": "not_assessed_single_positive_fixture",
     "written_to_real_sample_manifest": False,
 }, ensure_ascii=False, indent=2))
