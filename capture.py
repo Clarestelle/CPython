@@ -7,6 +7,11 @@ from pathlib import Path
 ALLOWED_TYPES={"vendor_demo","own_site","own_capture"}
 ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
 MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
+EXCERPT_PATTERNS=(
+    re.compile(r"""<script\b[^>]*\bsrc\s*=\s*(['"])[^'"]*(?:hcaptcha\.com/1/api\.js|(?:www\.)?google\.com/recaptcha/(?:api|enterprise)\.js|recaptcha\.net/recaptcha/(?:api|enterprise)\.js|challenges\.cloudflare\.com/turnstile/v0/api\.js)[^'"]*\1[^>]*>""",re.I),
+    re.compile(r"""<(?:div|input|textarea)\b[^>]*(?:h-captcha|g-recaptcha|cf-turnstile|h-captcha-response|g-recaptcha-response|cf-turnstile-response)[^>]*>""",re.I),
+    re.compile(r"""cf-mitigated\s*[:=]\s*challenge""",re.I),
+)
 SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)(?:\s*[:=]\s*|\s+)[^\s&;,<>]+")
 EMAIL=re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 IP=re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
@@ -47,11 +52,15 @@ def capture(item):
         status=e.code; headers=e.headers; body=e.read(2*1024*1024+1)
     if len(body)>2*1024*1024: raise ValueError("response exceeds 2 MiB safety limit")
     text=body.decode(headers.get_content_charset() or "utf-8",errors="replace")
-    low=text.lower()
-    positions=[low.find(m) for m in MARKERS if low.find(m)>=0]
-    if positions:
-        pos=min(positions); excerpt=text[max(0,pos-180):pos+260]
-    else: excerpt=text[:420]
+    match=next((m for pattern in EXCERPT_PATTERNS if (m:=pattern.search(text))),None)
+    if match:
+        pos=match.start(); excerpt=text[max(0,pos-120):min(len(text),match.end()+160)]
+    else:
+        low=text.lower()
+        positions=[low.find(m) for m in MARKERS if low.find(m)>=0]
+        if positions:
+            pos=min(positions); excerpt=text[max(0,pos-180):pos+260]
+        else: excerpt=text[:420]
     safe_headers={k.lower():clean(str(headers.get(k)))[:300] for k in ALLOWED_HEADERS if headers.get(k) is not None}
     return {
       "id":item["id"],"source_type":typ,"source_url":f"https://{host}{p.path or '/'}",
