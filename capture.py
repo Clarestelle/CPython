@@ -7,7 +7,7 @@ from pathlib import Path
 ALLOWED_TYPES={"vendor_demo","own_site","own_capture"}
 ALLOWED_HEADERS={"content-type","content-length","server","cf-mitigated","x-powered-by","cache-control"}
 MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turnstile","turnstile","px-captcha","datadome","akamai bot manager")
-SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer\s+|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)")
+SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)(?:\s*[:=]\s*|\s+)[^\s&;,<>]+")
 EMAIL=re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 IP=re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\s*[:=]\s*["']?)[^"'\s&,<>]+''')
@@ -18,7 +18,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def clean(s):
     s=SENSITIVE.sub("[REDACTED]",s)
-    s=SECRET_VALUE.sub(r"\1[REDACTED]",s)
+    s=SECRET_VALUE.sub("[REDACTED]",s)
     return IP.sub("[IP]",EMAIL.sub("[EMAIL]",s))
 
 def capture(item):
