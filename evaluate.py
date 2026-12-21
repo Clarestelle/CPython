@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate captures against the exact DroidPy classifier without modifying it."""
+"""Evaluate full raw response bytes against the exact current DroidPy classifier."""
 import base64, importlib.util, json, sys
 from pathlib import Path
 monitor_path=Path("DroidPy-2.0/app/src/main/assets/python/droidpy_crawler_monitor.py")
@@ -21,8 +21,9 @@ for sample in data["samples"]:
     expected=sample["expected_classification"]
     matrix[expected][predicted]+=1
     if expected=="negative" and predicted=="block": false_positives+=1
-    print(f'{sample["id"]}: expected={expected} predicted={predicted} evidence={evidence} confidence={confidence}')
+    detected_vendors=sorted({signal.split(":",2)[1].split(".",1)[0] for signal in signals if ":" in signal and signal.split(":",2)[1] not in ("explicit","generic")})
+    print(f'{sample["id"]}: expected={expected} predicted={predicted} expected_vendor={sample.get("expected_vendor","unknown")} detected_vendors={detected_vendors} evidence={evidence} confidence={confidence}')
 report={"samples":len(data["samples"]),"confusion_matrix":matrix,"false_positives":false_positives}
 Path("artifacts/eval_input.json").unlink(missing_ok=True)
-Path("artifacts/evaluation.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+Path("artifacts/evaluation.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print(json.dumps(report,ensure_ascii=False,indent=2))

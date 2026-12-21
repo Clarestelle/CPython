@@ -10,6 +10,9 @@ MARKERS=("cf-chl-","cf-mitigated","hcaptcha","recaptcha","g-recaptcha","cf-turns
 SENSITIVE=re.compile(r"(?i)(cookie|set-cookie|authorization|bearer|token|sitekey|api[_-]?key|secret|session|incident[_-]?id|support[_-]?id)(?:\s*[:=]\s*|\s+)[^\s&;,<>]+")
 EMAIL=re.compile(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
 IP=re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+IPV6=re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])")
+URL_QUERY=re.compile(r"""(?i)(https?://[^\s"'<>?]+)\?[^\s"'<>]*""")
+PASSWORD_VALUE=re.compile(r"""(?i)(<input\b(?=[^>]*\btype\s*=\s*["']password["'])[^>]*\bvalue\s*=\s*["'])[^"']*(["'])""")
 SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\s*[:=]\s*["']?)[^"'\s&,<>]+''')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -19,24 +22,24 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def clean(s):
     s=SENSITIVE.sub("[REDACTED]",s)
     s=SECRET_VALUE.sub("[REDACTED]",s)
+    s=URL_QUERY.sub(r"\1",s)
+    s=PASSWORD_VALUE.sub(r"\1[REDACTED]\2",s)
+    s=IPV6.sub("[IP]",s)
     return IP.sub("[IP]",EMAIL.sub("[EMAIL]",s))
 
 def capture(item):
     typ=item.get("source_type")
     if typ not in ALLOWED_TYPES: raise ValueError("unsupported source_type")
-    url=item.get("url","")
-    p=urllib.parse.urlsplit(url)
+    p=urllib.parse.urlsplit(item.get("url",""))
     host=(p.hostname or "").lower()
     if p.scheme!="https" or not host or p.username or p.password or p.query or p.fragment:
         raise ValueError("URL must be clean HTTPS without credentials/query/fragment")
-    if host not in set(item.get("allowed_hosts",[])):
-        raise ValueError("host not explicitly allowlisted")
-    if item.get("capture_class")=="block":
-        raise ValueError("block evidence must be imported from a natural own_capture; never fetched")
+    if host not in set(item.get("allowed_hosts",[])): raise ValueError("host not explicitly allowlisted")
+    if item.get("capture_class")=="block": raise ValueError("block evidence must be natural own_capture; never fetched")
     if item.get("capture_class") not in {"attribution_only","widget_present","negative"}:
         raise ValueError("invalid capture class")
-    opener=urllib.request.build_opener(NoRedirect, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    req=urllib.request.Request(url,headers={"User-Agent":"CPython-RealResponseCapture/0.1","Accept":"text/html,application/xhtml+xml,*/*;q=0.5"})
+    opener=urllib.request.build_opener(NoRedirect,urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    req=urllib.request.Request(f"https://{host}{p.path or '/'}",headers={"User-Agent":"CPython-RealResponseCapture/0.1","Accept":"text/html,application/xhtml+xml,*/*;q=0.5"})
     try:
         with opener.open(req,timeout=12) as r:
             status=r.status; headers=r.headers; body=r.read(2*1024*1024+1)
@@ -48,16 +51,16 @@ def capture(item):
     positions=[low.find(m) for m in MARKERS if low.find(m)>=0]
     if positions:
         pos=min(positions); excerpt=text[max(0,pos-180):pos+260]
-    else:
-        excerpt=text[:420]
+    else: excerpt=text[:420]
     safe_headers={k.lower():clean(str(headers.get(k)))[:300] for k in ALLOWED_HEADERS if headers.get(k) is not None}
-    safe_url=f"https://{host}{p.path or '/'}"
     return {
-      "id":item["id"],"source_type":typ,"source_url":safe_url,
+      "id":item["id"],"source_type":typ,"source_url":f"https://{host}{p.path or '/'}",
       "capture_class":item["capture_class"],"expected_classification":item["capture_class"],
-      "expected_handoff":False,"status":int(status),"headers":safe_headers,
-      "body_excerpt":clean(excerpt),"body_sha256":hashlib.sha256(body).hexdigest(),
-      "captured_at":datetime.now(timezone.utc).isoformat(), "_evaluation_body_b64":base64.b64encode(body).decode("ascii")
+      "expected_vendor":item.get("expected_vendor","unknown"),"expected_handoff":False,
+      "status":int(status),"headers":safe_headers,"body_excerpt":clean(excerpt),
+      "body_sha256":hashlib.sha256(body).hexdigest(),
+      "captured_at":datetime.now(timezone.utc).isoformat(),
+      "_evaluation_body_b64":base64.b64encode(body).decode("ascii")
     }
 
 def main():

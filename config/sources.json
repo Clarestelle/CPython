@@ -1,8 +1,14 @@
 {
   "sources": [
-    {"id":"hcaptcha-demo-01","source_type":"vendor_demo","capture_class":"widget_present","url":"https://accounts.hcaptcha.com/demo","allowed_hosts":["accounts.hcaptcha.com"]},
-    {"id":"recaptcha-demo-01","source_type":"vendor_demo","capture_class":"widget_present","url":"https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
-    {"id":"turnstile-docs-01","source_type":"vendor_demo","capture_class":"attribution_only","url":"https://developers.cloudflare.com/turnstile/","allowed_hosts":["developers.cloudflare.com"]},
-    {"id":"cloudflare-docs-negative-01","source_type":"vendor_demo","capture_class":"negative","url":"https://www.cloudflare.com/","allowed_hosts":["www.cloudflare.com"]}
+    {"id":"hcaptcha-demo-01","source_type":"vendor_demo","capture_class":"widget_present","expected_vendor":"hcaptcha","url":"https://accounts.hcaptcha.com/demo","allowed_hosts":["accounts.hcaptcha.com"]},
+    {"id":"recaptcha-v3-demo-01","source_type":"vendor_demo","capture_class":"attribution_only","expected_vendor":"google_recaptcha","url":"https://recaptcha-demo.appspot.com/recaptcha-v3-request-scores.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
+    {"id":"turnstile-workers-demo-01","source_type":"vendor_demo","capture_class":"widget_present","expected_vendor":"cloudflare_turnstile","url":"https://demo.turnstile.workers.dev/","allowed_hosts":["demo.turnstile.workers.dev"]},
+    {"id":"cloudflare-home-negative-01","source_type":"vendor_demo","capture_class":"negative","expected_vendor":"none","url":"https://www.cloudflare.com/","allowed_hosts":["www.cloudflare.com"]},
+    {"id":"google-recaptcha-api2-demo-01","source_type":"vendor_demo","capture_class":"widget_present","expected_vendor":"google_recaptcha","url":"https://www.google.com/recaptcha/api2/demo","allowed_hosts":["www.google.com"]},
+    {"id":"recaptcha-v2-checkbox-01","source_type":"vendor_demo","capture_class":"widget_present","expected_vendor":"google_recaptcha","url":"https://recaptcha-demo.appspot.com/recaptcha-v2-checkbox.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
+    {"id":"recaptcha-v2-checkbox-explicit-01","source_type":"vendor_demo","capture_class":"widget_present","expected_vendor":"google_recaptcha","url":"https://recaptcha-demo.appspot.com/recaptcha-v2-checkbox-explicit.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
+    {"id":"recaptcha-v3-immutable-01","source_type":"vendor_demo","capture_class":"attribution_only","expected_vendor":"google_recaptcha","url":"https://recaptcha-demo.appspot.com/recaptcha-v3-immutable.php","allowed_hosts":["recaptcha-demo.appspot.com"]},
+    {"id":"example-negative-01","source_type":"vendor_demo","capture_class":"negative","expected_vendor":"none","url":"https://example.com/","allowed_hosts":["example.com"]},
+    {"id":"iana-negative-01","source_type":"vendor_demo","capture_class":"negative","expected_vendor":"none","url":"https://www.iana.org/domains/reserved","allowed_hosts":["www.iana.org"]}
   ]
 }
