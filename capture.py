@@ -69,7 +69,6 @@ def main():
     Path("artifacts").mkdir(parents=True,exist_ok=True)
     Path("artifacts/eval_input.json").write_text(json.dumps(eval_rows),encoding="utf-8")
     a.out.parent.mkdir(parents=True,exist_ok=True)
-    a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"
-",encoding="utf-8")
+    a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
     print(f"captured={len(samples)}; no block samples generated; artifact={a.out}")
 if __name__=="__main__": main()
