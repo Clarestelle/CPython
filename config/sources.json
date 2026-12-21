@@ -139,6 +139,26 @@
       "allowed_hosts": [
         "learn.scaleuphumain.nl"
       ]
+    },
+    {
+      "id": "hagen-herrmann-hcaptcha-widget-01",
+      "source_type": "public_site",
+      "capture_class": "widget_present",
+      "expected_vendor": "hcaptcha",
+      "url": "https://www.hagen-herrmann.de/",
+      "allowed_hosts": [
+        "www.hagen-herrmann.de"
+      ]
+    },
+    {
+      "id": "gotowebinar-hcaptcha-attribution-01",
+      "source_type": "public_site",
+      "capture_class": "attribution_only",
+      "expected_vendor": "hcaptcha",
+      "url": "https://register.gotowebinar.com/0.146.0/scripts/app/main-built.js",
+      "allowed_hosts": [
+        "register.gotowebinar.com"
+      ]
     }
   ]
 }
