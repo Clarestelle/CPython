@@ -20,7 +20,7 @@ for sample in data["samples"]:
         "attribution_only" if evidence in ("vendor_attribution","integration_container") else "negative")
     expected=sample["expected_classification"]
     matrix[expected][predicted]+=1
-    if expected=="negative" and predicted=="block": false_positives+=1
+    if expected!="block" and predicted=="block": false_positives+=1
     detected_vendors=sorted({signal.split(":",2)[1].split(".",1)[0] for signal in signals if ":" in signal and signal.split(":",2)[1] not in ("explicit","generic")})
     print(f'{sample["id"]}: expected={expected} predicted={predicted} expected_vendor={sample.get("expected_vendor","unknown")} detected_vendors={detected_vendors} evidence={evidence} confidence={confidence}')
 report={"samples":len(data["samples"]),"confusion_matrix":matrix,"false_positives":false_positives}
