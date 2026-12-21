@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bounded, allowlisted raw HTTP capture. Stdlib only; never creates block evidence."""
-import argparse, hashlib, json, re, socket, ssl, urllib.error, urllib.parse, urllib.request
+import argparse, base64, hashlib, json, re, ssl, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -57,14 +57,14 @@ def capture(item):
       "capture_class":item["capture_class"],"expected_classification":item["capture_class"],
       "expected_handoff":False,"status":int(status),"headers":safe_headers,
       "body_excerpt":clean(excerpt),"body_sha256":hashlib.sha256(body).hexdigest(),
-      "captured_at":datetime.now(timezone.utc).isoformat()
+      "captured_at":datetime.now(timezone.utc).isoformat(), "_evaluation_body_b64":base64.b64encode(body).decode("ascii")
     }
 
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("sources",type=Path); ap.add_argument("--out",type=Path,default=Path("artifacts/candidates.json"))
     a=ap.parse_args(); config=json.loads(a.sources.read_text(encoding="utf-8"))
-    samples=[capture(x) for x in config["sources"]]
+    samples=[capture(x) for x in config["sources"]]\n    eval_rows=[{"id":x["id"],"body_b64":x.pop("_evaluation_body_b64")} for x in samples]\n    Path("artifacts").mkdir(parents=True,exist_ok=True)\n    Path("artifacts/eval_input.json").write_text(json.dumps(eval_rows),encoding="utf-8")
     a.out.parent.mkdir(parents=True,exist_ok=True)
     a.out.write_text(json.dumps({"schema_version":1,"samples":samples},ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(f"captured={len(samples)}; no block samples generated; artifact={a.out}")
