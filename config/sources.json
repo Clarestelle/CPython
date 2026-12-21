@@ -139,16 +139,6 @@
       "allowed_hosts": [
         "www.hagen-herrmann.de"
       ]
-    },
-    {
-      "id": "gotowebinar-registration-hcaptcha-attribution-01",
-      "source_type": "public_site",
-      "capture_class": "attribution_only",
-      "expected_vendor": "hcaptcha",
-      "url": "https://register.gotowebinar.com/register/1238831204281452376",
-      "allowed_hosts": [
-        "register.gotowebinar.com"
-      ]
     }
   ]
 }
