@@ -6,6 +6,9 @@ class CaptureSafetyTests(unittest.TestCase):
         value=clean('token=abc sitekey:xyz 192.0.2.1 user@example.com')
         self.assertNotIn('abc',value); self.assertNotIn('xyz',value)
         self.assertNotIn('192.0.2.1',value); self.assertNotIn('user@example.com',value)
+    def test_redacts_csp_nonce(self):
+        value=clean('<script nonce="random-csp-nonce">')
+        self.assertNotIn('random-csp-nonce',value)
     def test_never_fetches_block_samples(self):
         with self.assertRaises(ValueError):
             capture({"id":"natural-block","source_type":"own_capture","capture_class":"block",

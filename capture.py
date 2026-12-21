@@ -18,6 +18,7 @@ IP=re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
 IPV6=re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Fa-f:])")
 URL_QUERY=re.compile(r"""(?i)(https?://[^\s"'<>?]+)\?[^\s"'<>]*""")
 PASSWORD_VALUE=re.compile(r"""(?i)(<input\b(?=[^>]*\btype\s*=\s*["']password["'])[^>]*\bvalue\s*=\s*["'])[^"']*(["'])""")
+NONCE_VALUE=re.compile(r"""(?i)(\bnonce\s*=\s*["'])[^"']*(["'])""")
 SECRET_VALUE=re.compile(r'''(?i)(["']?(?:token|sitekey|api[_-]?key|secret|authorization)["']?\s*[:=]\s*["']?)[^"'\s&,<>]+''')
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -29,6 +30,7 @@ def clean(s):
     s=SECRET_VALUE.sub("[REDACTED]",s)
     s=URL_QUERY.sub(r"\1",s)
     s=PASSWORD_VALUE.sub(r"\1[REDACTED]\2",s)
+    s=NONCE_VALUE.sub(r"\1[REDACTED]\2",s)
     s=IPV6.sub("[IP]",s)
     return IP.sub("[IP]",EMAIL.sub("[EMAIL]",s))
 
