@@ -20,12 +20,12 @@ jobs:
           python-version: "3.12"
       - name: Unit tests
         run: python -m unittest discover -s tests -v
-      - name: Capture pinned vendor demo responses
+      - name: Checkout exact DroidPy classifier\n        uses: actions/checkout@v4\n        with:\n          repository: Clarestelle/DroidPy-2.0\n          ref: main\n          path: DroidPy-2.0\n      - name: Capture pinned vendor demo responses
         run: python capture.py config/sources.json --out artifacts/candidates.json
-      - name: Upload candidate captures
+      - name: Evaluate with current DroidPy classifier\n        run: python evaluate.py\n      - name: Upload candidate captures
         uses: actions/upload-artifact@v4
         with:
           name: real-http-capture-candidates
-          path: artifacts/candidates.json
+          path: artifacts/
           if-no-files-found: error
           retention-days: 7
