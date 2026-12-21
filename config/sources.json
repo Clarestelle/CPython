@@ -219,6 +219,16 @@
       "allowed_hosts": [
         "recaptcha-demo.appspot.com"
       ]
+    },
+    {
+      "id": "webdecoy-fcaptcha-official-demo-01",
+      "source_type": "vendor_demo",
+      "capture_class": "widget_present",
+      "expected_vendor": "webdecoy_fcaptcha",
+      "url": "https://webdecoy.com/product/fcaptcha-demo/",
+      "allowed_hosts": [
+        "webdecoy.com"
+      ]
     }
   ]
 }
