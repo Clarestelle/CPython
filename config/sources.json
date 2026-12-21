@@ -239,6 +239,16 @@
       "allowed_hosts": [
         "www2.geetest.com"
       ]
+    },
+    {
+      "id": "prosopo-procaptcha-pow-official-demo-01",
+      "source_type": "vendor_demo",
+      "capture_class": "widget_present",
+      "expected_vendor": "prosopo",
+      "url": "https://demo.prosopo.io/pow-implicit.html",
+      "allowed_hosts": [
+        "demo.prosopo.io"
+      ]
     }
   ]
 }
