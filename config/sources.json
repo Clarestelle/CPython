@@ -209,16 +209,6 @@
       "allowed_hosts": [
         "docs.datadome.co"
       ]
-    },
-    {
-      "id": "f5-cloud-bot-defense-test-tool-01",
-      "source_type": "vendor_demo",
-      "capture_class": "attribution_only",
-      "expected_vendor": "f5",
-      "url": "https://test-tool.sr.f5-cloud-demo.com/",
-      "allowed_hosts": [
-        "test-tool.sr.f5-cloud-demo.com"
-      ]
     }
   ]
 }
