@@ -1,0 +1,240 @@
+#include <jni.h>
+#include <Python.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int g_python_initialized = 0;
+static int g_python_finalized = 0;
+
+static void throw_java(JNIEnv *env, const char *message) {
+    jclass exception_class = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (exception_class != NULL) {
+        (*env)->ThrowNew(env, exception_class, message != NULL ? message : "Unknown CPython error.");
+    }
+}
+
+static wchar_t *decode_path(const char *value) {
+    return Py_DecodeLocale(value, NULL);
+}
+
+static int append_search_path(PyConfig *config, const char *path, char *error, size_t error_size) {
+    wchar_t *wide_path = decode_path(path);
+    if (wide_path == NULL) {
+        snprintf(error, error_size, "Unable to decode Python path: %s", path);
+        return -1;
+    }
+    PyStatus status = PyWideStringList_Append(&config->module_search_paths, wide_path);
+    PyMem_RawFree(wide_path);
+    if (PyStatus_Exception(status)) {
+        snprintf(error, error_size, "%s", status.err_msg != NULL ? status.err_msg : "Unable to append Python search path.");
+        return -1;
+    }
+    return 0;
+}
+
+JNIEXPORT void JNICALL
+Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
+    JNIEnv *env, jclass clazz, jstring home_value, jstring stdlib_value, jstring site_value
+) {
+    if (g_python_initialized || g_python_finalized) {
+        throw_java(env, "Official CPython can only be initialized once per Android process.");
+        return;
+    }
+
+    const char *home = (*env)->GetStringUTFChars(env, home_value, NULL);
+    const char *stdlib = (*env)->GetStringUTFChars(env, stdlib_value, NULL);
+    const char *site = (*env)->GetStringUTFChars(env, site_value, NULL);
+    if (home == NULL || stdlib == NULL || site == NULL) {
+        if (home != NULL) (*env)->ReleaseStringUTFChars(env, home_value, home);
+        if (stdlib != NULL) (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
+        if (site != NULL) (*env)->ReleaseStringUTFChars(env, site_value, site);
+        throw_java(env, "Unable to read CPython runtime paths from Java.");
+        return;
+    }
+
+    PyConfig config;
+    PyConfig_InitIsolatedConfig(&config);
+    config.use_environment = 0;
+    config.site_import = 1;
+    config.install_signal_handlers = 0;
+    config.write_bytecode = 0;
+    config.module_search_paths_set = 1;
+
+    char error[1024] = {0};
+    wchar_t *wide_home = decode_path(home);
+    PyStatus status;
+    if (wide_home == NULL) {
+        snprintf(error, sizeof(error), "Unable to decode CPython home path.");
+        goto initialization_failed;
+    }
+    status = PyConfig_SetString(&config, &config.home, wide_home);
+    PyMem_RawFree(wide_home);
+    if (PyStatus_Exception(status)) {
+        snprintf(error, sizeof(error), "%s", status.err_msg != NULL ? status.err_msg : "Unable to set CPython home.");
+        goto initialization_failed;
+    }
+
+    if (append_search_path(&config, stdlib, error, sizeof(error)) != 0 ||
+        append_search_path(&config, site, error, sizeof(error)) != 0) {
+        goto initialization_failed;
+    }
+
+    {
+        char dynload[PATH_MAX];
+        if (snprintf(dynload, sizeof(dynload), "%s/lib-dynload", stdlib) < (int)sizeof(dynload) &&
+            access(dynload, R_OK) == 0 &&
+            append_search_path(&config, dynload, error, sizeof(error)) != 0) {
+            goto initialization_failed;
+        }
+    }
+
+    status = Py_InitializeFromConfig(&config);
+    if (PyStatus_Exception(status)) {
+        snprintf(error, sizeof(error), "%s", status.err_msg != NULL ? status.err_msg : "Py_InitializeFromConfig failed.");
+        goto initialization_failed;
+    }
+
+    PyConfig_Clear(&config);
+    (*env)->ReleaseStringUTFChars(env, home_value, home);
+    (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
+    (*env)->ReleaseStringUTFChars(env, site_value, site);
+    g_python_initialized = 1;
+    PyEval_SaveThread();
+    return;
+
+initialization_failed:
+    PyConfig_Clear(&config);
+    (*env)->ReleaseStringUTFChars(env, home_value, home);
+    (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
+    (*env)->ReleaseStringUTFChars(env, site_value, site);
+    throw_java(env, error[0] != '\0' ? error : "Official CPython initialization failed.");
+}
+
+static jobjectArray create_execution_result(JNIEnv *env, const char *stdout_text, const char *stderr_text, int exit_code) {
+    jclass string_class = (*env)->FindClass(env, "java/lang/String");
+    if (string_class == NULL) return NULL;
+    jobjectArray result = (*env)->NewObjectArray(env, 3, string_class, NULL);
+    if (result == NULL) return NULL;
+    jstring output = (*env)->NewStringUTF(env, stdout_text != NULL ? stdout_text : "");
+    jstring errors = (*env)->NewStringUTF(env, stderr_text != NULL ? stderr_text : "");
+    char code[16];
+    snprintf(code, sizeof(code), "%d", exit_code);
+    jstring status = (*env)->NewStringUTF(env, code);
+    if (output == NULL || errors == NULL || status == NULL) return NULL;
+    (*env)->SetObjectArrayElement(env, result, 0, output);
+    (*env)->SetObjectArrayElement(env, result, 1, errors);
+    (*env)->SetObjectArrayElement(env, result, 2, status);
+    return result;
+}
+
+JNIEXPORT jobjectArray JNICALL
+Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
+    JNIEnv *env, jclass clazz, jstring code_value, jstring filename_value, jstring cwd_value
+) {
+    if (!g_python_initialized || g_python_finalized) {
+        throw_java(env, "Official CPython is not initialized.");
+        return NULL;
+    }
+
+    const char *code = (*env)->GetStringUTFChars(env, code_value, NULL);
+    const char *filename = (*env)->GetStringUTFChars(env, filename_value, NULL);
+    const char *cwd = cwd_value != NULL ? (*env)->GetStringUTFChars(env, cwd_value, NULL) : NULL;
+    if (code == NULL || filename == NULL || (cwd_value != NULL && cwd == NULL)) {
+        if (code != NULL) (*env)->ReleaseStringUTFChars(env, code_value, code);
+        if (filename != NULL) (*env)->ReleaseStringUTFChars(env, filename_value, filename);
+        if (cwd != NULL) (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+        throw_java(env, "Unable to read Python execution request.");
+        return NULL;
+    }
+
+    PyGILState_STATE gil = PyGILState_Ensure();
+    char previous_cwd[PATH_MAX] = {0};
+    int restore_cwd = 0;
+    if (cwd != NULL) {
+        if (getcwd(previous_cwd, sizeof(previous_cwd)) == NULL || chdir(cwd) != 0) {
+            PyGILState_Release(gil);
+            (*env)->ReleaseStringUTFChars(env, code_value, code);
+            (*env)->ReleaseStringUTFChars(env, filename_value, filename);
+            (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+            throw_java(env, "Unable to change to the requested Python working directory.");
+            return NULL;
+        }
+        restore_cwd = 1;
+    }
+    int exit_code = 0;
+    const char *stdout_text = "";
+    const char *stderr_text = "";
+    PyObject *io_module = PyImport_ImportModule("io");
+    PyObject *string_io = io_module != NULL ? PyObject_GetAttrString(io_module, "StringIO") : NULL;
+    PyObject *stdout_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
+    PyObject *stderr_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
+    PyObject *original_stdout = PySys_GetObject("stdout");
+    PyObject *original_stderr = PySys_GetObject("stderr");
+    Py_XINCREF(original_stdout);
+    Py_XINCREF(original_stderr);
+
+    if (stdout_capture == NULL || stderr_capture == NULL ||
+        PySys_SetObject("stdout", stdout_capture) != 0 ||
+        PySys_SetObject("stderr", stderr_capture) != 0) {
+        PyErr_Print();
+        exit_code = 1;
+    } else {
+        PyObject *main_module = PyImport_AddModule("__main__");
+        PyObject *globals = main_module != NULL ? PyModule_GetDict(main_module) : NULL;
+        PyObject *compiled = globals != NULL ? Py_CompileString(code, filename, Py_file_input) : NULL;
+        PyObject *execution = compiled != NULL ? PyEval_EvalCode(compiled, globals, globals) : NULL;
+        if (execution == NULL) {
+            exit_code = 1;
+            PyErr_Print();
+        }
+        Py_XDECREF(execution);
+        Py_XDECREF(compiled);
+    }
+
+    PyObject *stdout_value = stdout_capture != NULL ? PyObject_CallMethod(stdout_capture, "getvalue", NULL) : NULL;
+    PyObject *stderr_value = stderr_capture != NULL ? PyObject_CallMethod(stderr_capture, "getvalue", NULL) : NULL;
+    if (stdout_value != NULL && PyUnicode_Check(stdout_value)) stdout_text = PyUnicode_AsUTF8(stdout_value);
+    if (stderr_value != NULL && PyUnicode_Check(stderr_value)) stderr_text = PyUnicode_AsUTF8(stderr_value);
+
+    if (original_stdout != NULL) PySys_SetObject("stdout", original_stdout);
+    if (original_stderr != NULL) PySys_SetObject("stderr", original_stderr);
+
+    jobjectArray result = create_execution_result(env, stdout_text, stderr_text, exit_code);
+
+    Py_XDECREF(stdout_value);
+    Py_XDECREF(stderr_value);
+    Py_XDECREF(stdout_capture);
+    Py_XDECREF(stderr_capture);
+    Py_XDECREF(string_io);
+    Py_XDECREF(io_module);
+    Py_XDECREF(original_stdout);
+    Py_XDECREF(original_stderr);
+    int restore_failed = restore_cwd && chdir(previous_cwd) != 0;
+    PyGILState_Release(gil);
+    (*env)->ReleaseStringUTFChars(env, code_value, code);
+    (*env)->ReleaseStringUTFChars(env, filename_value, filename);
+    if (cwd != NULL) (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+    if (restore_failed) {
+        throw_java(env, "Python execution completed but the process working directory could not be restored.");
+        return NULL;
+    }
+    return result;
+}
+
+JNIEXPORT void JNICALL
+Java_org_clarestelle_cpython_official_OfficialCpythonNative_shutdown(
+    JNIEnv *env, jclass clazz
+) {
+    if (!g_python_initialized || g_python_finalized) return;
+    PyGILState_STATE gil = PyGILState_Ensure();
+    int result = Py_FinalizeEx();
+    g_python_initialized = 0;
+    g_python_finalized = 1;
+    (void)gil; /* Py_FinalizeEx releases interpreter state; do not call GILState_Release afterwards. */
+    if (result < 0) {
+        throw_java(env, "Py_FinalizeEx reported an error while shutting down CPython.");
+    }
+}

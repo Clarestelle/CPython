@@ -95,3 +95,27 @@ The official upstream Android Testbed at CPython tag `v3.15.3` is the implementa
 Implemented: runtime-neutral contracts, synchronized lifecycle coordinator, Android application host, launcher icon resources, and focused unit tests.
 
 Not implemented yet: native CPython binaries, NDK/CMake integration, JNI methods, embedded interpreter, Chaquopy integration, Android environment packaging, or pip/package installation.
+
+
+## Official CPython Runtime module
+
+The `:official-cpython-runtime` Android library is the concrete Official CPython backend. It depends on `:runtime-api`; it does not depend on `:runtime-manager`, Chaquopy, DroidPy, or Frostwork. The Android app may register its factory with `:runtime-manager` at the application boundary.
+
+The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
+
+- ABI-specific `libpython3.15.so` and `lib*_python.so` files are packaged under Android JNI library directories.
+- The complete upstream `lib/python3.15` tree is packaged as Android assets and extracted into the app-private runtime home before interpreter initialization.
+- C11 JNI code initializes the isolated interpreter with `PyConfig`, supplies explicit standard-library and site-packages search paths, executes source code, captures Python stdout/stderr, and returns an exit status.
+- NDK `27.3.13750724`, CMake `3.22.1`, Android API 24 minimum, and flexible page-size linker support are pinned for this integration.
+
+The native interpreter is process-scoped. `Py_FinalizeEx` is irreversible for this adapter, so after `shutdown()` the Official CPython backend cannot be initialized again in the same Android process; the app process must be restarted. This constraint is explicit rather than silently pretending that a finalized interpreter can be restarted.
+
+The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip, interactive stdin/REPL, Chaquopy, and application UI integration are not included in this first native-runtime step.
+
+Before distributing the bundled upstream libraries, complete a per-file license inventory for all `lib*_python.so` dependencies and ship the required notices. A successful native build is not evidence that all third-party redistribution obligations have been met.
+
+## Current implementation status
+
+Implemented: Official CPython 3.15.3 Android library module, ABI-specific JNI library/asset packaging, C11 JNI initialization and source execution bridge, runtime contract adapter, and CI installation of the pinned NDK/CMake toolchain.
+
+Still requiring runtime validation: emulator/device loading of both ABIs, interpreter initialization, stdout/stderr capture, repeated execution, error propagation, shutdown behavior, and 16 KB page-size behavior on supported devices. These are not claimed as passed by a successful compile or APK packaging check.

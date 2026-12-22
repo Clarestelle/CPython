@@ -1,0 +1,190 @@
+package org.clarestelle.cpython.official
+
+import android.content.Context
+import android.os.Build
+import android.system.Os
+import org.clarestelle.cpython.api.PythonExecutionRequest
+import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.api.PythonRuntime
+import org.clarestelle.cpython.api.RuntimeCapability
+import org.clarestelle.cpython.api.RuntimeConfig
+import org.clarestelle.cpython.api.RuntimeDescriptor
+import org.clarestelle.cpython.api.RuntimeTarget
+import java.io.File
+import java.io.FileNotFoundException
+
+/**
+ * Official CPython 3.15.3 Android embedded runtime.
+ *
+ * The interpreter is process-scoped: CPython finalization is irreversible for
+ * this adapter instance/process, so a stopped interpreter cannot be restarted
+ * without restarting the Android process.
+ */
+class OfficialCpythonRuntime(context: Context) : PythonRuntime {
+    private val appContext = context.applicationContext
+    private var initialized = false
+    private var finalized = false
+
+    override val descriptor: RuntimeDescriptor
+        get() {
+            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+            return RuntimeDescriptor(
+                id = "official-cpython-3.15.3",
+                target = RuntimeTarget.OFFICIAL_CPYTHON,
+                pythonVersion = "3.15.3",
+                abi = abi,
+                architecture = abi,
+                capabilities = setOf(RuntimeCapability.NATIVE_EXTENSIONS)
+            )
+        }
+
+    @Synchronized
+    override fun initialize(config: RuntimeConfig) {
+        check(!initialized) { "Official CPython is already initialized." }
+        check(!finalized) { "Official CPython was finalized; restart the Android process before reinitializing." }
+        require(Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }) {
+            "This Official CPython build supports arm64-v8a and x86_64 only."
+        }
+        require(config.isolated) { "Official CPython currently requires an isolated RuntimeConfig." }
+        require(config.environment.isEmpty()) { "Runtime environment overrides are not supported by this adapter yet." }
+
+        val home = File(config.runtimeHome).canonicalFile
+        val standardLibrary = File(config.standardLibraryPath).canonicalFile
+        val sitePackages = File(config.sitePackagesPath).canonicalFile
+        require(isInside(home, standardLibrary)) {
+            "Standard library must be inside runtimeHome."
+        }
+        require(isInside(home, sitePackages)) {
+            "Site-packages must be inside runtimeHome."
+        }
+
+        Os.setenv("TMPDIR", appContext.cacheDir.absolutePath, false)
+        if (!home.exists() && !home.mkdirs()) {
+            throw IllegalStateException("Unable to create CPython runtime home: $home")
+        }
+        val standardLibraryParent = standardLibrary.parentFile
+            ?: throw IllegalArgumentException("Standard library path has no parent directory.")
+        if (!standardLibraryParent.exists() && !standardLibraryParent.mkdirs()) {
+            throw IllegalStateException("Unable to create standard-library parent: $standardLibraryParent")
+        }
+
+        extractStandardLibrary(standardLibrary)
+        if (!sitePackages.exists() && !sitePackages.mkdirs()) {
+            throw IllegalStateException("Unable to create site-packages directory: $sitePackages")
+        }
+        requireNonEmpty(File(standardLibrary, "os.py"))
+        requireNonEmpty(File(standardLibrary, "encodings/__init__.py"))
+
+        OfficialCpythonNative.initialize(home.absolutePath, standardLibrary.absolutePath, sitePackages.absolutePath)
+        initialized = true
+    }
+
+    @Synchronized
+    override fun execute(request: PythonExecutionRequest): PythonExecutionResult {
+        check(initialized && !finalized) { "Official CPython is not ready." }
+        val startedAt = System.nanoTime()
+        val values = OfficialCpythonNative.execute(
+            request.code,
+            request.sourceName,
+            request.workingDirectory
+        )
+        check(values.size == 3) { "Native CPython returned an invalid execution result." }
+        val duration = (System.nanoTime() - startedAt) / 1_000_000L
+        return PythonExecutionResult(
+            standardOutput = values[0],
+            standardError = values[1],
+            exitCode = values[2].toIntOrNull()
+                ?: throw IllegalStateException("Native CPython returned a non-numeric exit code: ${values[2]}"),
+            durationMillis = duration
+        )
+    }
+
+    @Synchronized
+    override fun shutdown() {
+        if (!initialized || finalized) return
+        OfficialCpythonNative.shutdown()
+        initialized = false
+        finalized = true
+    }
+
+    private fun extractStandardLibrary(destination: File) {
+        val staging = File(destination.parentFile, "${destination.name}.staging")
+        if (staging.exists() && !staging.deleteRecursively()) {
+            throw IllegalStateException("Unable to clear stale CPython staging directory: $staging")
+        }
+        if (!staging.mkdirs()) {
+            throw IllegalStateException("Unable to create CPython staging directory: $staging")
+        }
+
+        try {
+            copyAssetDirectory("python/lib/python3.15", staging)
+            requireNonEmpty(File(staging, "os.py"))
+            requireNonEmpty(File(staging, "encodings/__init__.py"))
+
+            val backup = File(destination.parentFile, "${destination.name}.previous")
+            if (backup.exists() && !backup.deleteRecursively()) {
+                throw IllegalStateException("Unable to clear previous CPython standard-library backup: $backup")
+            }
+            val hadPrevious = destination.exists()
+            if (hadPrevious && !destination.renameTo(backup)) {
+                throw IllegalStateException("Unable to preserve existing CPython standard library: $destination")
+            }
+            if (!staging.renameTo(destination)) {
+                if (hadPrevious) backup.renameTo(destination)
+                throw IllegalStateException("Unable to publish extracted CPython standard library: $destination")
+            }
+            if (backup.exists() && !backup.deleteRecursively()) {
+                throw IllegalStateException("New CPython standard library is active, but backup cleanup failed: $backup")
+            }
+        } catch (failure: Exception) {
+            staging.deleteRecursively()
+            throw failure
+        }
+    }
+
+    private fun copyAssetDirectory(assetPath: String, destination: File) {
+        val children = appContext.assets.list(assetPath)
+            ?: throw IllegalStateException("Unable to list CPython asset directory: $assetPath")
+
+        if (children.isNotEmpty()) {
+            if (!destination.exists() && !destination.mkdirs()) {
+                throw IllegalStateException("Unable to create CPython directory: $destination")
+            }
+            for (child in children) {
+                val restoredName = child.removeSuffix("-")
+                copyAssetDirectory("$assetPath/$child", File(destination, restoredName))
+            }
+            return
+        }
+
+        try {
+            appContext.assets.open(assetPath).use { input ->
+                destination.parentFile?.let { parent ->
+                    if (!parent.exists() && !parent.mkdirs()) {
+                        throw IllegalStateException("Unable to create CPython asset parent: $parent")
+                    }
+                }
+                destination.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (missing: FileNotFoundException) {
+            // Android assets omit empty directories; create the directory explicitly.
+            if (!destination.exists() && !destination.mkdirs()) {
+                throw IllegalStateException("Unable to create empty CPython directory: $destination", missing)
+            }
+        }
+
+        if (!destination.exists()) {
+            throw IllegalStateException("CPython asset extraction produced no file: $destination")
+        }
+    }
+
+    private fun requireNonEmpty(file: File) {
+        check(file.isFile && file.length() > 0L) {
+            "Required CPython runtime file is missing or empty: $file"
+        }
+    }
+
+    private fun isInside(parent: File, child: File): Boolean =
+        child.path.startsWith(parent.path + File.separator)
+
+}
