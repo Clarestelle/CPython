@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">CPython</string>
-    <string name="runtime_status">Android application host is ready. Python runtimes are not integrated yet.</string>
-</resources>

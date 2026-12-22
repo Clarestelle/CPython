@@ -285,7 +285,7 @@ jobs:
             echo "::error::R8 APK signature verification failed."
             exit 1
           }
-          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | sed -n 's/^[[:space:]]*V2 Signer: certificate SHA-256 digest: //p' | head -n 1)"
           if [[ -z "$cert_sha256" ]]; then
             echo "::error::Could not read the R8 APK signing certificate SHA-256 fingerprint."
             exit 1

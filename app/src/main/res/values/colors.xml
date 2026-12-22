@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- 與啟動圖示主背景一致，供 Android Adaptive Icon 使用。 -->
-    <color name="ic_launcher_background">#30283B</color>
-</resources>
