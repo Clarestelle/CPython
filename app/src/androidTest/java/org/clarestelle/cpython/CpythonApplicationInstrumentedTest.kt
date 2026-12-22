@@ -7,6 +7,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Verifies the App-owned Runtime Manager reaches the real embedded CPython interpreter. */
 @RunWith(AndroidJUnit4::class)
@@ -44,5 +50,75 @@ class CpythonApplicationInstrumentedTest {
         val afterFailure = application.executePython("print('CPYTHON_APP_RECOVERY_OK')")
         assertEquals("Runtime must remain usable after a Python exception.", 0, afterFailure.exitCode)
         assertTrue(afterFailure.standardOutput, afterFailure.standardOutput.contains("CPYTHON_APP_RECOVERY_OK"))
+    }
+
+    @Test
+    fun applicationInstallsUniversalWheelAndImportsItIntoOfficialCpython() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val application = context.applicationContext as CpythonApplication
+        application.ensureRuntime()
+
+        val distribution = "cpython_app_probe_" + UUID.randomUUID().toString().replace("-", "")
+        val wheel = createUniversalWheel(context.cacheDir, distribution)
+        val packageDirectory = File(context.filesDir, "official-cpython/site-packages/$distribution")
+        val metadataDirectory = File(
+            context.filesDir,
+            "official-cpython/site-packages/$distribution-1.0.dist-info"
+        )
+
+        try {
+            assertTrue("Test wheel must exist and be non-empty.", wheel.isFile && wheel.length() > 0L)
+            val installed = application.packageService.installWheel(wheel)
+            assertEquals(4, installed.installedFiles)
+            assertEquals(0, installed.alreadyPresentFiles)
+
+            val result = application.executePython(
+                "import $distribution; print($distribution.VALUE)"
+            )
+            assertEquals("Installed wheel could not be imported: ${result.standardError}", 0, result.exitCode)
+            assertTrue(result.standardOutput, result.standardOutput.contains("CPYTHON_WHEEL_IMPORT_OK"))
+        } finally {
+            assertTrue("Test wheel cleanup failed.", !wheel.exists() || wheel.delete())
+            if (packageDirectory.exists()) {
+                assertTrue("Installed test package cleanup failed.", packageDirectory.deleteRecursively())
+            }
+            if (metadataDirectory.exists()) {
+                assertTrue("Installed test metadata cleanup failed.", metadataDirectory.deleteRecursively())
+            }
+        }
+    }
+
+    private fun createUniversalWheel(cacheDirectory: File, distribution: String): File {
+        val filename = "$distribution-1.0-py3-none-any.whl"
+        val distInfo = "$distribution-1.0.dist-info"
+        val entries = linkedMapOf(
+            "$distribution/__init__.py" to "VALUE = 'CPYTHON_WHEEL_IMPORT_OK'\n".toByteArray(),
+            "$distInfo/METADATA" to (
+                "Metadata-Version: 2.4\nName: $distribution\nVersion: 1.0\n\n"
+            ).toByteArray(),
+            "$distInfo/WHEEL" to (
+                "Wheel-Version: 1.0\nGenerator: cpython-app-instrumentation\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+            ).toByteArray()
+        )
+        val record = entries.map { (path, bytes) ->
+            val digest = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+            "$path,sha256=$digest,${bytes.size}"
+        }.toMutableList()
+        record += "$distInfo/RECORD,,"
+        entries["$distInfo/RECORD"] = (record.joinToString("\n") + "\n").toByteArray()
+
+        val wheel = File(cacheDirectory, filename)
+        ZipOutputStream(wheel.outputStream()).use { archive ->
+            for ((path, bytes) in entries) {
+                archive.putNextEntry(ZipEntry(path))
+                archive.write(bytes)
+                archive.closeEntry()
+            }
+        }
+        check(wheel.isFile && wheel.length() > 0L) {
+            "Instrumentation wheel creation failed: ${wheel.absolutePath}"
+        }
+        return wheel
     }
 }

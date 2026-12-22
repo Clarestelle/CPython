@@ -92,6 +92,7 @@ kotlin {
 dependencies {
     implementation(project(":runtime-manager"))
     implementation(project(":official-cpython-runtime"))
+    implementation(project(":package-manager"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

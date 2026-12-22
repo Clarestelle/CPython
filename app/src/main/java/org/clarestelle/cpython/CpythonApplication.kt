@@ -39,6 +39,11 @@ class CpythonApplication : Application() {
         }
     }
 
+    /** App-layer bridge to the independently testable Android wheel installer. */
+    val packageService: CpythonPackageService by lazy {
+        CpythonPackageService(this, createRuntimeConfig())
+    }
+
     @Synchronized
     fun ensureRuntime(): RuntimeManagerSnapshot {
         val current = runtimeManager.snapshot()
