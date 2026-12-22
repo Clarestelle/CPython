@@ -198,6 +198,16 @@ jobs:
             exit 1
           }
 
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          if [[ -z "$apksigner" || ! -x "$apksigner" ]]; then
+            echo "::error::Android apksigner tool was not found; cannot verify APK signature."
+            exit 1
+          fi
+          "$apksigner" verify --verbose --print-certs "$apk_path" || {
+            echo "::error::APK signature verification failed: $apk_path"
+            exit 1
+          }
+
           echo "path=$apk_path" >> "$GITHUB_OUTPUT"
           echo "name=$apk_name" >> "$GITHUB_OUTPUT"
           echo "size=$(stat -c '%s' "$apk_path")" >> "$GITHUB_OUTPUT"
