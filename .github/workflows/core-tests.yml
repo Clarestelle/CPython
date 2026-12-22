@@ -266,6 +266,119 @@ jobs:
             exit 1
           }
 
+          # 解析 R8 mapping，分別統計類別與成員的實際改名數量。
+          python - "$mapping" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          mapping_path = Path(sys.argv[1])
+          summary_path = Path(sys.argv[2])
+          if not mapping_path.is_file() or mapping_path.stat().st_size <= 0:
+              raise SystemExit(f"ERROR: R8 mapping is missing or empty: {mapping_path}")
+
+          class_count = 0
+          obfuscated_class_count = 0
+          member_count = 0
+          obfuscated_member_count = 0
+          current_class = None
+
+          for line_number, line in enumerate(
+              mapping_path.read_text(encoding="utf-8").splitlines(), start=1
+          ):
+              if not line or line.lstrip().startswith("#"):
+                  continue
+
+              if not line[0].isspace():
+                  match = re.fullmatch(r"([^\s].*?)\s+->\s+([^\s]+):", line)
+                  if match is None:
+                      raise SystemExit(
+                          f"ERROR: Unrecognized R8 class mapping at line {line_number}: {line}"
+                      )
+                  original_class, mapped_class = match.groups()
+                  class_count += 1
+                  if original_class != mapped_class:
+                      obfuscated_class_count += 1
+                  current_class = original_class
+                  continue
+
+              if current_class is None:
+                  raise SystemExit(
+                      f"ERROR: R8 member mapping appears before a class at line {line_number}."
+                  )
+              member_line = line.strip()
+              if " -> " not in member_line:
+                  continue
+
+              original_member, mapped_member = member_line.rsplit(" -> ", 1)
+              original_member = re.sub(r"^\d+:\d+:", "", original_member)
+              original_member = re.sub(r":\d+:\d+$", "", original_member)
+              method_match = re.search(r"(<[^>]+>|[A-Za-z_$][\w$]*)\s*\([^)]*\)$", original_member)
+              if method_match:
+                  original_name = method_match.group(1)
+              else:
+                  original_name = original_member.rsplit(None, 1)[-1]
+
+              if not original_name or not mapped_member:
+                  raise SystemExit(
+                      f"ERROR: Invalid R8 member mapping at line {line_number}: {line}"
+                  )
+              member_count += 1
+              if original_name != mapped_member:
+                  obfuscated_member_count += 1
+
+          if class_count == 0:
+              raise SystemExit("ERROR: R8 mapping contains no class mapping entries.")
+
+          kept_class_count = class_count - obfuscated_class_count
+          kept_member_count = member_count - obfuscated_member_count
+          class_rate = obfuscated_class_count / class_count * 100
+          member_rate = (
+              obfuscated_member_count / member_count * 100 if member_count else 0.0
+          )
+
+          print(f"R8 class mappings: {class_count}")
+          print(f"R8 obfuscated classes: {obfuscated_class_count}")
+          print(f"R8 kept class names: {kept_class_count}")
+          print(f"R8 member mappings: {member_count}")
+          print(f"R8 obfuscated members: {obfuscated_member_count}")
+          print(f"R8 kept member names: {kept_member_count}")
+          print(f"R8 class obfuscation rate: {class_rate:.2f}%")
+          print(f"R8 member obfuscation rate: {member_rate:.2f}%")
+
+          lines = [
+              "## R8 mapping verification",
+              "",
+              "| Metric | Count |",
+              "|---|---:|",
+              f"| Class mappings | {class_count} |",
+              f"| Obfuscated classes | {obfuscated_class_count} |",
+              f"| Preserved class names | {kept_class_count} |",
+              f"| Member mappings | {member_count} |",
+              f"| Obfuscated members | {obfuscated_member_count} |",
+              f"| Preserved member names | {kept_member_count} |",
+              f"| Class obfuscation rate | {class_rate:.2f}% |",
+              f"| Member obfuscation rate | {member_rate:.2f}% |",
+              "",
+          ]
+          if obfuscated_class_count == 0 and obfuscated_member_count == 0:
+              lines.extend([
+                  "> **Result: No renamed classes or members were found in the R8 mapping.**",
+                  "> R8 task execution alone is not evidence of effective name obfuscation.",
+                  "",
+              ])
+              print("::warning::R8 mapping contains no renamed classes or members.")
+          else:
+              lines.extend([
+                  "> **Result: R8 mapping contains renamed classes and/or members.**",
+                  "> This verifies name obfuscation entries; code/resource shrinking is a separate build output property.",
+                  "",
+              ])
+
+          with summary_path.open("a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines))
+          PY
+
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           if [[ -z "$aapt" || ! -x "$aapt" || -z "$apksigner" || ! -x "$apksigner" ]]; then
