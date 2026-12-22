@@ -30,10 +30,29 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            ndk;27.3.13750724
-            cmake;3.22.1
+          packages: platform-tools
+      - name: Install pinned Android native toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager_path" || ! -x "$sdkmanager_path" ]]; then
+            echo "::error::Android sdkmanager executable was not found."
+            exit 1
+          fi
+          "$sdkmanager_path" --install "ndk;27.3.13750724" "cmake;3.22.1"
+
+          ndk_source="$ANDROID_HOME/ndk/27.3.13750724/source.properties"
+          cmake_source="$ANDROID_HOME/cmake/3.22.1/source.properties"
+          if [[ ! -s "$ndk_source" ]]; then
+            echo "::error::Pinned Android NDK was not installed: $ndk_source"
+            exit 1
+          fi
+          if [[ ! -s "$cmake_source" ]]; then
+            echo "::error::Pinned CMake was not installed: $cmake_source"
+            exit 1
+          fi
+          echo "Verified Android NDK 27.3.13750724 and CMake 3.22.1."
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
