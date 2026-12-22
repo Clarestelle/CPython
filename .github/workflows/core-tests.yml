@@ -215,6 +215,54 @@ jobs:
           echo "Verified APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
       - name: Verify complete project checks
         run: gradle --no-daemon check
+      - name: Build and verify R8-minified release APK
+        shell: bash
+        env:
+          BUILD_NUMBER: ${{ steps.build_number.outputs.number }}
+        run: |
+          set -euo pipefail
+          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleRelease
+
+          release_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+          mapping="app/build/outputs/mapping/release/mapping.txt"
+          if [[ ! -s "$release_apk" ]]; then
+            echo "::error::R8 release build completed but APK is missing or empty: $release_apk"
+            exit 1
+          fi
+          if [[ ! -s "$mapping" ]]; then
+            echo "::error::R8 mapping file is missing or empty: $mapping"
+            exit 1
+          fi
+
+          grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping" || {
+            echo "::error::R8 mapping does not preserve the JNI bridge class name."
+            exit 1
+          }
+          grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonRuntime -> org.clarestelle.cpython.official.OfficialCpythonRuntime:' "$mapping" || {
+            echo "::error::R8 mapping does not preserve the Official CPython Runtime Adapter."
+            exit 1
+          }
+
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          if [[ -z "$aapt" || ! -x "$aapt" ]]; then
+            echo "::error::Android aapt tool was not found; cannot verify R8 APK manifest."
+            exit 1
+          fi
+          badging="$("$aapt" dump badging "$release_apk")"
+          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
+            echo "::error::R8 APK versionCode does not match build number $BUILD_NUMBER."
+            exit 1
+          }
+          printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
+            echo "::error::R8 APK versionName does not match 0.1.0-alpha."
+            exit 1
+          }
+
+          sha256sum "$release_apk" "$mapping"
+          echo "Verified R8-minified release APK: $release_apk ($(stat -c '%s' "$release_apk") bytes)"
+          echo "Verified non-empty R8 mapping: $mapping ($(stat -c '%s' "$mapping") bytes)"
+          echo "Release APK is intentionally unsigned in this validation-only step; the direct downloadable APK remains the separately verified debug build."
+
       - name: Run Official CPython on Android emulator
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2

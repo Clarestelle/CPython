@@ -36,6 +36,18 @@ android {
         versionName = "0.1.0-alpha"
     }
 
+    buildTypes {
+        getByName("release") {
+            // Release 使用 R8 縮減程式碼與 Android resources。
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -56,11 +68,10 @@ dependencies {
 // 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
 val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
     onlyIf {
-        val assembleDebug = tasks.findByName("assembleDebug")
-        !providers.gradleProperty("buildNumber").isPresent &&
-            assembleDebug != null &&
-            assembleDebug.state.executed &&
-            assembleDebug.state.failure == null
+        val successfulApkAssembly = listOf("assembleDebug", "assembleRelease").any { taskName ->
+            tasks.findByName(taskName)?.let { it.state.executed && it.state.failure == null } == true
+        }
+        !providers.gradleProperty("buildNumber").isPresent && successfulApkAssembly
     }
     doLast {
         localBuildCounterFile.writeText("${buildNumberProvider.get()}\n")
@@ -68,6 +79,6 @@ val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
 }
 
 // Android Gradle Plugin 會延後註冊 Variant 任務，因此使用 matching/configureEach。
-tasks.matching { it.name == "assembleDebug" }.configureEach {
+tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }.configureEach {
     finalizedBy(recordLocalBuildNumber)
 }

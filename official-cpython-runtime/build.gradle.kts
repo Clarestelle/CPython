@@ -54,6 +54,8 @@ android {
 
     defaultConfig {
         minSdk = 24
+        // 將 JNI 與 Runtime Adapter 的必要保留規則傳遞給使用此 Library 的 App。
+        consumerProguardFiles("consumer-rules.pro")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += setOf("arm64-v8a", "x86_64")
