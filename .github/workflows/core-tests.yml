@@ -281,8 +281,8 @@ jobs:
       - name: Verify 16 KB native library compatibility in all APK variants
         shell: bash
         env:
-          OFFICIAL_DEBUG_APK: dist/CPython-0.1.0-alpha-official-build-\${{ steps.build_number.outputs.official }}.apk
-          CHAQUOPY_DEBUG_APK: dist/CPython-0.1.0-alpha-chaquopy-build-\${{ steps.build_number.outputs.chaquopy }}.apk
+          OFFICIAL_DEBUG_APK: dist/CPython-0.1.0-alpha-official-build-${{ steps.build_number.outputs.official }}.apk
+          CHAQUOPY_DEBUG_APK: dist/CPython-0.1.0-alpha-chaquopy-build-${{ steps.build_number.outputs.chaquopy }}.apk
           OFFICIAL_RELEASE_APK: app/build/outputs/apk/official/release/app-official-release-unsigned.apk
           CHAQUOPY_RELEASE_APK: app/build/outputs/apk/chaquopy/release/app-chaquopy-release-unsigned.apk
         run: |
