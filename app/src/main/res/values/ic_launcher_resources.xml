@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="ic_launcher_background">#30283B</color>
-    <!-- 舊版 Android 使用向量圖示；新版由 mipmap-anydpi-v26 提供 Adaptive Icon。 -->
-    <item name="ic_launcher" type="mipmap">@drawable/ic_launcher_legacy</item>
-</resources>

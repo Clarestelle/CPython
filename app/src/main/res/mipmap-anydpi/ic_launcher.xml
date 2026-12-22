@@ -4,7 +4,7 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Android 7.1 及更舊版本使用完整背景的傳統圖示。 -->
+    <!-- Android 7.1 及更舊版本使用完整背景的向量圖示。 -->
     <path android:fillColor="#30283B" android:pathData="M0,0 H108 V108 H0 Z" />
     <path
         android:fillColor="@android:color/transparent"
