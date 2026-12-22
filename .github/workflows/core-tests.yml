@@ -179,7 +179,7 @@ jobs:
           fi
 
           source_apk="app/build/outputs/apk/debug/app-debug.apk"
-          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
+          apk_name="CPython-0.1.0-alpha-debug-build-$BUILD_NUMBER.apk"
           apk_path="dist/$apk_name"
           if [[ ! -s "$source_apk" ]]; then
             echo "::error::Gradle completed but Official CPython APK is missing or empty: $source_apk"
