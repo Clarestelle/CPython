@@ -12,23 +12,24 @@ Android SDK / host application
       Runtime Manager
             |
         Runtime API
-         /       \
-Official CPython  Chaquopy
-    adapter        adapter
-        |             |
- CPython C API    Chaquopy API
-        |             |
-       JNI       Chaquopy bridge
+            |
+ Official CPython Adapter
+            |
+       JNI / C11
+            |
+ CPython C / Embedding API
+            |
+ Official CPython 3.15.3
 ```
 
-This is the target architecture, not a claim that the adapters are already implemented.
+This is the intended product architecture: one embedded Official CPython interpreter and one project-owned Android integration path. The diagram describes module boundaries, not a claim that every planned runtime capability is already implemented.
 
 ## Module rules
 
 1. runtime-api contains runtime-neutral contracts only. No Android, JNI, CPython headers, Chaquopy, pip, or concrete filesystem layout.
 2. runtime-manager coordinates lifecycle and selection. It never calls native or vendor APIs directly.
 3. The official CPython adapter owns interpreter initialization, configuration, GIL/thread handling, native loading, and finalization.
-4. The Chaquopy adapter owns Chaquopy-specific setup and calls. It never controls the official CPython interpreter.
+4. Official CPython is the only product runtime backend. No second interpreter adapter is part of the intended architecture.
 5. Android-facing APIs depend on stable contracts, not concrete native implementation classes.
 6. Package management and native build tooling remain separate, independently testable modules.
 7. Each module exposes the smallest practical public API and keeps implementation details internal.
@@ -43,7 +44,7 @@ Choose the language that is native to the module's responsibility and officially
 | Android application, UI, and lifecycle | Kotlin | Android framework integration and app orchestration |
 | Runtime API and Runtime Manager | Kotlin | Runtime-neutral contracts and lifecycle coordination only |
 | Official CPython embedding and JNI bridge | C (C11-compatible) | CPython C API, native interpreter lifecycle, and JNI entry points |
-| Chaquopy adapter | Kotlin or Java | Chaquopy's documented Android integration; isolated from Official CPython |
+| Optional external tooling | Use the tool's native language | Add only when a documented product requirement and maintenance case justify the dependency; it must not introduce another Python runtime |
 | Android environment and package orchestration | Kotlin by default | Delegate Python-specific package behavior to Python tooling where appropriate |
 | User scripts and Python packages | Python | Code executed by the embedded interpreter |
 | Gradle project configuration | Kotlin DSL | Android and JVM module build configuration |
@@ -53,7 +54,7 @@ Choose the language that is native to the module's responsibility and officially
 
 1. Prefer upstream-documented APIs, supported toolchains, and platform-native integration.
 2. Do not introduce JNI, FFI, code generation, or an additional language solely for stylistic consistency.
-3. Keep Official CPython and Chaquopy as independent Runtime implementations. Neither backend may depend on or control the other's implementation.
+3. Keep Official CPython as the only product interpreter; do not create a parallel runtime backend.
 4. Keep CPython interpreter internals in the native runtime module; keep Android UI and lifecycle responsibilities in Kotlin.
 5. Validate Android ABI, NDK/toolchain compatibility, Python ABI, native shared-library dependencies, and packaging boundaries independently.
 6. Test each module in its natural language and add explicit integration tests at language or module boundaries.
@@ -92,9 +93,9 @@ The official upstream Android Testbed at CPython tag `v3.15.3` is the implementa
 
 ## Status
 
-Implemented: runtime-neutral contracts, synchronized lifecycle coordinator, Android application host, launcher icon resources, and focused unit tests.
+Implemented: runtime-neutral contracts, synchronized lifecycle coordinator, Android application host, launcher icon resources, and focused unit tests. The Official CPython native runtime integration is present in the repository and has passed the currently configured build and focused emulator checks; that does not establish completion of package installation, full lifecycle behavior, or every device compatibility requirement.
 
-Not implemented yet: native CPython binaries, NDK/CMake integration, JNI methods, embedded interpreter, Chaquopy integration, Android environment packaging, or pip/package installation.
+Migration note: the repository still contains a legacy Chaquopy adapter, flavor, and CI/build setup. They are transitional implementation remnants, not intended architecture. Remove them through separate, verified changes after their references and any required tests have been migrated.
 
 
 ## Official CPython Runtime module
@@ -110,7 +111,7 @@ The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
 
 The native interpreter is process-scoped. `Py_FinalizeEx` is irreversible for this adapter, so after `shutdown()` the Official CPython backend cannot be initialized again in the same Android process; the app process must be restarted. This constraint is explicit rather than silently pretending that a finalized interpreter can be restarted.
 
-The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip, interactive stdin/REPL, Chaquopy, and application UI integration are not included in this first native-runtime step.
+The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip integration, interactive stdin/REPL, and full application UI integration are not included in this first native-runtime step. Chaquopy is not part of the product runtime design.
 
 Before distributing the bundled upstream libraries, complete a per-file license inventory for all `lib*_python.so` dependencies and ship the required notices. A successful native build is not evidence that all third-party redistribution obligations have been met.
 
