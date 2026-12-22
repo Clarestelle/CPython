@@ -21,14 +21,14 @@ The app owns runtime setup and lifecycle, Python execution, environment manageme
 | official-cpython-runtime | Official CPython 3.15.3 embedding, standard-library deployment, and JNI bridge. |
 | app | Android application host and integration boundary. |
 
-The repository still contains a legacy \u0060chaquopy-runtime\u0060 module, product flavor, and related CI/build configuration during migration. They are transitional code only, not a second supported product target. They will be removed in isolated changes after each remaining behavior and test dependency has been accounted for.
+The repository still contains a legacy `chaquopy-runtime` module, product flavor, and related CI/build configuration during migration. They are transitional code only, not a second supported product target. They will be removed in isolated changes after each remaining behavior and test dependency has been accounted for.
 
 ## Runtime baseline
 
 The Official CPython integration targets Android embedded mode and currently packages the upstream CPython 3.15.3 Android distributions for:
 
-- \u0060arm64-v8a\u0060
-- \u0060x86_64\u0060
+- `arm64-v8a`
+- `x86_64`
 
 The Android app packages the required native libraries and standard-library assets. Native initialization and execution cross the Kotlin/C boundary through JNI. A desktop-style system Python executable or system-wide pip installation is not assumed.
 
@@ -36,9 +36,9 @@ The exact archive sources, SHA-256 values, toolchain baseline, ABI requirements,
 
 ## Module boundaries
 
-- \u0060runtime-api\u0060 contains platform- and runtime-neutral contracts.
-- \u0060runtime-manager\u0060 coordinates lifecycle through those contracts.
-- \u0060official-cpython-runtime\u0060 owns CPython initialization, native execution, output/error capture, and shutdown behavior.
+- `runtime-api` contains platform- and runtime-neutral contracts.
+- `runtime-manager` coordinates lifecycle through those contracts.
+- `official-cpython-runtime` owns CPython initialization, native execution, output/error capture, and shutdown behavior.
 - Android-facing code depends on stable module interfaces rather than CPython implementation details.
 
 Keep modules independently testable. A change to one responsibility should not require unrelated modules to be rewritten.
@@ -55,9 +55,9 @@ For every external source or binary retained in the product, record its exact or
 
 The project uses JDK 17 and Gradle 8.14.3.
 
-\u0060\u0060\u0060shell
+```shell
 gradle :runtime-api:test :runtime-manager:test
 gradle check
-\u0060\u0060\u0060
+```
 
 During the migration period, the existing build configuration still contains legacy Chaquopy plugin/Python setup. That setup is not part of the intended runtime architecture and will be removed after the remaining build and test paths are migrated to Official CPython.
