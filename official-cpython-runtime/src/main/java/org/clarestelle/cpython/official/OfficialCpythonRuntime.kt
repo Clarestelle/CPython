@@ -27,7 +27,7 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
 
     override val descriptor: RuntimeDescriptor
         get() {
-            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+            val abi = Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED_ABIS } ?: "unknown"
             return RuntimeDescriptor(
                 id = "official-cpython-3.15.3",
                 target = RuntimeTarget.OFFICIAL_CPYTHON,
@@ -42,7 +42,7 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
     override fun initialize(config: RuntimeConfig) {
         check(!initialized) { "Official CPython is already initialized." }
         check(!finalized) { "Official CPython was finalized; restart the Android process before reinitializing." }
-        require(Build.SUPPORTED_ABIS.any { it == "arm64-v8a" || it == "x86_64" }) {
+        require(Build.SUPPORTED_ABIS.any { it in SUPPORTED_ABIS }) {
             "This Official CPython build supports arm64-v8a and x86_64 only."
         }
         require(config.isolated) { "Official CPython currently requires an isolated RuntimeConfig." }
@@ -186,5 +186,9 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
 
     private fun isInside(parent: File, child: File): Boolean =
         child.path.startsWith(parent.path + File.separator)
+
+    companion object {
+        private val SUPPORTED_ABIS = setOf("arm64-v8a", "x86_64")
+    }
 
 }
