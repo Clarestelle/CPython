@@ -75,8 +75,9 @@ kotlin {
 
 dependencies {
     implementation(project(":runtime-manager"))
-    officialImplementation(project(":official-cpython-runtime"))
-    chaquopyImplementation(project(":chaquopy-runtime"))
+    // Kotlin DSL 對動態 flavor configuration 不一定產生型別安全 accessor，使用 add 明確指定。
+    add("officialImplementation", project(":official-cpython-runtime"))
+    add("chaquopyImplementation", project(":chaquopy-runtime"))
 }
 
 // 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
