@@ -117,7 +117,7 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
                 } catch (_: AtomicMoveNotSupportedException) {
                     Files.move(stagedFile, destination)
                 }
-                createdFiles += destination
+                createdFiles.add(destination)
                 installed++
             }
 
@@ -419,7 +419,7 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
         val missing = mutableListOf<Path>()
         var current: Path? = path
         while (current != null && current.startsWith(root) && !Files.exists(current)) {
-            missing += current
+            missing.add(current)
             current = current.parent
         }
         Files.createDirectories(path)
