@@ -603,26 +603,6 @@ jobs:
           path: ${{ steps.release_apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
-      - name: Publish direct Official CPython APK download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APK_PATH: ${{ steps.release_apk.outputs.path }}
-          BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag_name="apk-build-$BUILD_NUMBER"
-          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
-          apk_sha256="$(sha256sum "$APK_PATH" | cut -d ' ' -f 1)"
-          gh release create "$tag_name" "$APK_PATH#$apk_name" --prerelease --title "CPython 0.1.0-alpha (Build $BUILD_NUMBER)" --notes "Official CPython 3.15.3 Android R8-minified and release-signed APK. Build: $BUILD_NUMBER. Commit: $GITHUB_SHA. SHA-256: $apk_sha256. Signing certificate SHA-256: ${{ steps.release_apk.outputs.certificate_sha256 }}."
-
-          release_json="$(gh release view "$tag_name" --json tagName,isPrerelease,assets)"
-          printf '%s' "$release_json" | jq -e --arg tag "$tag_name" --arg apk "$apk_name" '.tagName == $tag and .isPrerelease == true and any(.assets[]; .name == $apk and .size > 0)' >/dev/null || {
-              echo "::error::Release exists but the direct Official CPython APK asset failed verification."
-              exit 1
-            }
-          echo "Direct Official CPython APK release verified: $tag_name"
       - name: Remove temporary release Keystore
         if: always()
         shell: bash
