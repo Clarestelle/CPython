@@ -1,4 +1,4 @@
-name: CPython core tests
+name: CPython Android and core tests
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  core-tests:
-    name: Runtime contracts and manager tests
+  android-and-core:
+    name: Android app and runtime module checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -21,11 +21,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
       - name: Test runtime modules
         run: gradle --no-daemon :runtime-api:test :runtime-manager:test
+      - name: Build Android debug APK
+        run: gradle --no-daemon :app:assembleDebug
       - name: Verify complete project checks
         run: gradle --no-daemon check
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-android-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
