@@ -1,0 +1,71 @@
+package org.clarestelle.cpython.api
+
+enum class RuntimeTarget { OFFICIAL_CPYTHON, CHAQUOPY }
+
+enum class RuntimeCapability {
+    NATIVE_EXTENSIONS, PACKAGE_INSTALLATION, HOST_CALLBACKS, ASYNC_EXECUTION
+}
+
+data class RuntimeDescriptor(
+    val id: String,
+    val target: RuntimeTarget,
+    val pythonVersion: String,
+    val abi: String,
+    val architecture: String,
+    val capabilities: Set<RuntimeCapability> = emptySet()
+) {
+    init {
+        require(id.isNotBlank()) { "Runtime id must not be blank." }
+        require(pythonVersion.isNotBlank()) { "Python version must not be blank." }
+        require(abi.isNotBlank()) { "Runtime ABI must not be blank." }
+        require(architecture.isNotBlank()) { "Runtime architecture must not be blank." }
+    }
+}
+
+/** String paths keep this contract compatible with Android API levels below 26. */
+data class RuntimeConfig(
+    val runtimeHome: String,
+    val standardLibraryPath: String,
+    val sitePackagesPath: String,
+    val environment: Map<String, String> = emptyMap(),
+    val isolated: Boolean = true
+) {
+    init {
+        require(runtimeHome.isNotBlank()) { "Runtime home must not be blank." }
+        require(standardLibraryPath.isNotBlank()) { "Standard library path must not be blank." }
+        require(sitePackagesPath.isNotBlank()) { "Site-packages path must not be blank." }
+        require(environment.keys.none(String::isBlank)) { "Environment variable names must not be blank." }
+    }
+}
+
+data class PythonExecutionRequest(
+    val code: String,
+    val sourceName: String = "<embedded>",
+    val workingDirectory: String? = null
+) {
+    init {
+        require(code.isNotBlank()) { "Python source code must not be blank." }
+        require(sourceName.isNotBlank()) { "Source name must not be blank." }
+        require(workingDirectory == null || workingDirectory.isNotBlank()) {
+            "Working directory must be null or non-blank."
+        }
+    }
+}
+
+data class PythonExecutionResult(
+    val standardOutput: String,
+    val standardError: String,
+    val exitCode: Int,
+    val durationMillis: Long
+) {
+    init { require(durationMillis >= 0) { "Execution duration must not be negative." } }
+}
+
+interface PythonRuntime {
+    val descriptor: RuntimeDescriptor
+    @Throws(Exception::class) fun initialize(config: RuntimeConfig)
+    @Throws(Exception::class) fun execute(request: PythonExecutionRequest): PythonExecutionResult
+    @Throws(Exception::class) fun shutdown()
+}
+
+class PythonRuntimeException(message: String, cause: Throwable? = null) : Exception(message, cause)

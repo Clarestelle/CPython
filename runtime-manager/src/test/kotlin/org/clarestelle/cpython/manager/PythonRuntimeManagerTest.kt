@@ -1,0 +1,59 @@
+package org.clarestelle.cpython.manager
+
+import org.clarestelle.cpython.api.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+class PythonRuntimeManagerTest {
+    private val config = RuntimeConfig("/runtime", "/runtime/lib", "/runtime/site-packages")
+
+    @Test fun managerStartsExecutesAndStopsRuntime() {
+        val runtime = FakeRuntime(RuntimeTarget.OFFICIAL_CPYTHON)
+        val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)))
+        assertEquals(RuntimeManagerState.READY, manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config).state)
+        assertEquals("ok", manager.execute(PythonExecutionRequest("print('ok')")).standardOutput)
+        assertEquals(RuntimeManagerState.STOPPED, manager.stop().state)
+        assertEquals(1, runtime.initializeCount)
+        assertEquals(1, runtime.shutdownCount)
+    }
+
+    @Test fun managerRefusesSecondActiveRuntime() {
+        val runtime = FakeRuntime(RuntimeTarget.OFFICIAL_CPYTHON)
+        val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)))
+        manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        assertFailsWith<IllegalStateException> {
+            manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        }
+    }
+
+    @Test fun managerRejectsFactoryReturningWrongTarget() {
+        val runtime = FakeRuntime(RuntimeTarget.CHAQUOPY)
+        val factory = object : PythonRuntimeFactory {
+            override val target = RuntimeTarget.OFFICIAL_CPYTHON
+            override fun create(): PythonRuntime = runtime
+        }
+        val manager = PythonRuntimeManager(listOf(factory))
+        assertFailsWith<IllegalArgumentException> {
+            manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        }
+        assertEquals(RuntimeManagerState.FAILED, manager.snapshot().state)
+        assertEquals(1, runtime.shutdownCount)
+    }
+
+    private class FakeFactory(private val runtime: FakeRuntime) : PythonRuntimeFactory {
+        override val target = runtime.descriptor.target
+        override fun create(): PythonRuntime = runtime
+    }
+
+    private class FakeRuntime(target: RuntimeTarget) : PythonRuntime {
+        override val descriptor = RuntimeDescriptor(
+            "test-${target.name.lowercase()}", target, "3.15.3", "test-abi", "test-arch"
+        )
+        var initializeCount = 0
+        var shutdownCount = 0
+        override fun initialize(config: RuntimeConfig) { initializeCount++ }
+        override fun execute(request: PythonExecutionRequest) = PythonExecutionResult("ok", "", 0, 1)
+        override fun shutdown() { shutdownCount++ }
+    }
+}
