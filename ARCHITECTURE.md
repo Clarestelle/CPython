@@ -66,6 +66,30 @@ Official CPython runs in embedded mode inside the Android application. The app p
 
 Use the official CPython Android build process and its documented Android artifacts. Do not substitute desktop/Linux wheels or binaries for Android artifacts. Keep ABI-specific binaries and their provenance, version, license, and integrity metadata explicit.
 
+## Official CPython Android artifact baseline
+
+The initial Official CPython integration baseline is pinned to the upstream CPython 3.15.3 Android release (published 2026-12-08). Do not silently replace this artifact with a desktop build, a third-party fork, or an unverified mirror.
+
+| Android ABI | Upstream archive | SHA-256 |
+| --- | --- | --- |
+| arm64-v8a | https://www.python.org/ftp/python/3.15.3/python-3.15.3-aarch64-linux-android.tar.gz | `d15c5fd798d5e159754a75ac7a20af3915a6204f2afa49fbc82b49eb367dbdeb` |
+| x86_64 | https://www.python.org/ftp/python/3.15.3/python-3.15.3-x86_64-linux-android.tar.gz | `afa3a725a5ac5855b266d2da4e81b83971dcd85a064c42c5409943c2827d3350` |
+
+The archive is an upstream Android embeddable distribution. Its `prefix` contains the headers, ABI-specific shared libraries, and standard-library files used by the Android application. The upstream CPython 3.15.3 Android Testbed maps the `aarch64-linux-android` triplet to Android `arm64-v8a` and `x86_64-linux-android` to `x86_64`.
+
+The upstream CPython 3.15.3 Android build configuration specifies Android API level 24 by default and NDK `27.3.13750724`. Keep the app's minimum API level and the native build API baseline aligned unless a documented compatibility test justifies changing them. Preserve the upstream flexible-page-size linker configuration and validate 16 KB page-size compatibility for every packaged native library.
+
+### Provenance, integrity, and licensing
+
+1. Download Android runtime archives only from the pinned python.org release URLs above.
+2. Verify the complete archive SHA-256 before extraction; fail the build on any mismatch, missing archive, or empty file.
+3. Record the CPython release, archive URL, ABI, checksum, and upstream source tag `v3.15.3` in build provenance.
+4. Preserve the upstream CPython license and copyright notices in the distributed application. CPython core is under the Python Software Foundation License Version 2; bundled components may have separate licenses and must be inventoried independently before redistribution.
+5. If CPython source is modified, include the brief summary of changes required by PSF License Version 2.
+6. Do not claim the embedded interpreter works based only on archive extraction or APK linking. Verify native loading, interpreter initialization, script execution, and ABI-specific device/emulator behavior separately.
+
+The official upstream Android Testbed at CPython tag `v3.15.3` is the implementation reference for Gradle asset/JNI-library packaging, CMake linking, Kotlin asset extraction, and C/JNI interpreter startup. Adapt its responsibilities to this project's module boundaries; do not copy the testbed's test-runner UI or treat it as the product architecture.
+
 ## Status
 
 Implemented: runtime-neutral contracts, synchronized lifecycle coordinator, Android application host, launcher icon resources, and focused unit tests.
