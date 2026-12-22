@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "CPython"
-include(":app", ":runtime-api", ":runtime-manager", ":official-cpython-runtime")
+include(":app", ":runtime-api", ":runtime-manager", ":official-cpython-runtime", ":package-manager")

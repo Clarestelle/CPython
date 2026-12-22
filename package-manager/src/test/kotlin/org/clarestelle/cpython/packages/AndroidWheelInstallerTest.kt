@@ -1,0 +1,176 @@
+package org.clarestelle.cpython.packages
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+class AndroidWheelInstallerTest {
+    @Test
+    fun installsAndReinstallsVerifiedUniversalWheel() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val sitePackages = home.resolve("site-packages")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any"
+        )
+        val installer = AndroidWheelInstaller(target(home, sitePackages))
+
+        val inspection = installer.inspect(wheel)
+        assertEquals("demo-pkg", inspection.distribution)
+        assertEquals("1.0", inspection.version)
+        assertEquals("py3-none-any", inspection.compatibleTag.python + "-" + inspection.compatibleTag.abi + "-" + inspection.compatibleTag.platform)
+
+        val first = installer.install(wheel)
+        assertEquals(4, first.installedFiles)
+        assertEquals(0, first.alreadyPresentFiles)
+        assertEquals("VALUE = 42\n", Files.readString(sitePackages.resolve("demo_pkg/__init__.py")))
+        assertTrue(Files.isRegularFile(sitePackages.resolve("demo_pkg-1.0.dist-info/RECORD")))
+
+        val second = installer.install(wheel)
+        assertEquals(0, second.installedFiles)
+        assertEquals(4, second.alreadyPresentFiles)
+    }
+
+    @Test
+    fun acceptsAndroidWheelForMatchingAbiAndApiFloor() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-cp315-cp315-android_21_x86_64.whl"),
+            "demo_pkg-1.0-cp315-cp315-android_21_x86_64.whl",
+            "cp315-cp315-android_21_x86_64"
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages"), abi = "x86_64"))
+        assertEquals("android_21_x86_64", installer.inspect(wheel).compatibleTag.platform)
+    }
+
+    @Test
+    fun rejectsWrongAbiAndTooNewAndroidApi() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wrongAbi = createWheel(
+            root.resolve("demo_pkg-1.0-cp315-cp315-android_24_x86_64.whl"),
+            "demo_pkg-1.0-cp315-cp315-android_24_x86_64.whl",
+            "cp315-cp315-android_24_x86_64"
+        )
+        val wrongApi = createWheel(
+            root.resolve("demo_pkg-1.0-cp315-cp315-android_25_arm64_v8a.whl"),
+            "demo_pkg-1.0-cp315-cp315-android_25_arm64_v8a.whl",
+            "cp315-cp315-android_25_arm64_v8a"
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongAbi) }
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongApi) }
+    }
+
+    @Test
+    fun verifiesRecordHashesBeforeInstalling() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            corruptRecord = true
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wheel) }
+        assertTrue(!Files.exists(home))
+    }
+
+    @Test
+    fun rejectsPathTraversalAndMapsWheelDataSchemes() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val unsafe = createWheel(
+            root.resolve("unsafe-1.0-py3-none-any.whl"),
+            "unsafe-1.0-py3-none-any.whl",
+            "py3-none-any",
+            distribution = "unsafe",
+            extraFiles = mapOf("../escape.py" to "raise RuntimeError('bad')".toByteArray())
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+        assertFailsWith<IllegalArgumentException> { installer.inspect(unsafe) }
+
+        val mapped = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            extraFiles = mapOf(
+                "demo_pkg-1.0.data/scripts/demo-tool" to "print('ok')".toByteArray(),
+                "demo_pkg-1.0.data/data/share/demo/data.txt" to "data".toByteArray()
+            )
+        )
+        val result = installer.install(mapped)
+        assertEquals(6, result.installedFiles)
+        assertEquals("print('ok')", Files.readString(home.resolve("bin/demo-tool")))
+        assertEquals("data", Files.readString(home.resolve("share/demo/data.txt")))
+    }
+
+    private fun target(
+        home: Path,
+        sitePackages: Path,
+        abi: String = "arm64-v8a"
+    ) = AndroidWheelTarget(
+        pythonVersion = "3.15.3",
+        abi = abi,
+        minAndroidApi = 24,
+        runtimeHome = home,
+        sitePackages = sitePackages
+    )
+
+    private fun createWheel(
+        output: Path,
+        filename: String,
+        tag: String,
+        distribution: String = "demo-pkg",
+        extraFiles: Map<String, ByteArray> = emptyMap(),
+        corruptRecord: Boolean = false
+    ): Path {
+        val version = "1.0"
+        val distInfo = distribution.lowercase().replace("-", "_") + "-1.0.dist-info"
+        val files = linkedMapOf(
+            "demo_pkg/__init__.py" to "VALUE = 42\n".toByteArray(),
+            "${distInfo}/METADATA" to (
+                "Metadata-Version: 2.4\nName: ${distribution}\nVersion: ${version}\n\n"
+            ).toByteArray(),
+            "${distInfo}/WHEEL" to (
+                "Wheel-Version: 1.0\nGenerator: package-manager-test\nRoot-Is-Purelib: true\nTag: ${tag}\n"
+            ).toByteArray()
+        )
+        files.putAll(extraFiles)
+        val recordLines = files.map { (name, bytes) ->
+            val digest = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+            val actualDigest = if (corruptRecord && name == "demo_pkg/__init__.py") "invalid" else digest
+            "${name},sha256=${actualDigest},${bytes.size}"
+        }.toMutableList()
+        recordLines += "${distInfo}/RECORD,,"
+        files["${distInfo}/RECORD"] = (recordLines.joinToString("\n") + "\n").toByteArray()
+
+        ZipOutputStream(Files.newOutputStream(output)).use { zip ->
+            for ((name, bytes) in files) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        require(Files.isRegularFile(output) && Files.size(output) > 0L) {
+            "Test wheel creation failed: ${filename}"
+        }
+        return output
+    }
+
+    private inline fun withTempDirectory(block: (Path) -> Unit) {
+        val root = Files.createTempDirectory("cpython-wheel-test-")
+        try {
+            block(root)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+}

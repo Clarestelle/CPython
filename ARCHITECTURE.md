@@ -31,7 +31,7 @@ This is the intended product architecture: one embedded Official CPython interpr
 3. The official CPython adapter owns interpreter initialization, configuration, GIL/thread handling, native loading, and finalization.
 4. Official CPython is the only product runtime backend. No second interpreter adapter is part of the intended architecture.
 5. Android-facing APIs depend on stable contracts, not concrete native implementation classes.
-6. Package management and native build tooling remain separate, independently testable modules.
+6. Package management and native build tooling remain separate, independently testable modules. The `package-manager` module owns Android wheel compatibility and safe wheel installation; it must not invoke a Python executable or shell subprocess.
 7. Each module exposes the smallest practical public API and keeps implementation details internal.
 8. Cross-module changes require contract tests.
 
@@ -111,7 +111,7 @@ The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
 
 The native interpreter is process-scoped. `Py_FinalizeEx` is irreversible for this adapter, so after `shutdown()` the Official CPython backend cannot be initialized again in the same Android process; the app process must be restarted. This constraint is explicit rather than silently pretending that a finalized interpreter can be restarted.
 
-The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip integration, interactive stdin/REPL, and full application UI integration are not included in this first native-runtime step.
+The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. PyPI network resolution, dependency solving, package upgrades/removal, interactive stdin/REPL, and full application UI integration are not included in the current runtime step.
 
 Before distributing the bundled upstream libraries, complete a per-file license inventory for all `lib*_python.so` dependencies and ship the required notices. A successful native build is not evidence that all third-party redistribution obligations have been met.
 
@@ -120,3 +120,10 @@ Before distributing the bundled upstream libraries, complete a per-file license 
 Implemented: Official CPython 3.15.3 Android library module, ABI-specific JNI library/asset packaging, C11 JNI initialization and source execution bridge, runtime contract adapter, and CI installation of the pinned NDK/CMake toolchain.
 
 Still requiring runtime validation: emulator/device loading of both ABIs, interpreter initialization, stdout/stderr capture, repeated execution, error propagation, shutdown behavior, and 16 KB page-size behavior on supported devices. These are not claimed as passed by a successful compile or APK packaging check.
+
+
+## Android package-management foundation
+
+The `package-manager` module provides a project-owned wheel installation foundation for the embedded Official CPython environment. It recognizes universal Python 3 wheels and PEP 738 Android wheels for the selected CPython version, Android ABI, and app minimum API level. Before installation it checks wheel metadata, filename tags, every listed file's SHA-256 and size in `RECORD`, ZIP path traversal, duplicate paths, and archive size limits. Installation stages files under the app-private runtime home and rolls back files created by a failed transaction.
+
+The initial installer accepts already-downloaded wheel files only. It does not yet resolve PyPI dependencies, download packages, upgrade or uninstall existing distributions, or build source distributions. These are separate stages; source builds must be supplied as compatible Android wheels rather than relying on unsupported Android subprocess workflows.

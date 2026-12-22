@@ -19,6 +19,7 @@ The app owns runtime setup and lifecycle, Python execution, environment manageme
 | runtime-api | Runtime-neutral descriptors, configuration, execution contracts, and capabilities. |
 | runtime-manager | Runtime lifecycle coordination without native implementation details. |
 | official-cpython-runtime | Official CPython 3.15.3 embedding, standard-library deployment, and JNI bridge. |
+| package-manager | Android wheel compatibility validation and transactional local wheel installation. |
 | app | Android application host and integration boundary. |
 
 The product build has one application variant and one embedded Python interpreter. There is no parallel Python runtime module or runtime-specific APK flavor.
@@ -40,6 +41,7 @@ The exact archive sources, SHA-256 values, toolchain baseline, ABI requirements,
 - `runtime-manager` coordinates lifecycle through those contracts.
 - `official-cpython-runtime` owns CPython initialization, native execution, output/error capture, and shutdown behavior.
 - Android-facing code depends on stable module interfaces rather than CPython implementation details.
+- `package-manager` validates Android wheel tags and wheel integrity before installing into the app-private runtime home; PyPI resolution and dependency solving remain separate follow-up work.
 
 Keep modules independently testable. A change to one responsibility should not require unrelated modules to be rewritten.
 
