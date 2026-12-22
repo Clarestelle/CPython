@@ -1,0 +1,85 @@
+package org.clarestelle.cpython.official
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.clarestelle.cpython.api.PythonExecutionRequest
+import org.clarestelle.cpython.api.RuntimeConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 真正透過 Android Instrumentation 啟動官方 CPython，不以 JVM 假物件代替原生 Runtime。
+ * 單一測試流程只初始化一次，符合 CPython process-scoped lifecycle 限制。
+ */
+@RunWith(AndroidJUnit4::class)
+class OfficialCpythonRuntimeInstrumentedTest {
+    @Test
+    fun initializesImportsNativeModulesCapturesOutputAndContinuesAfterPythonError() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val runtimeHome = File(context.filesDir, "official-cpython-instrumented")
+        val standardLibrary = File(runtimeHome, "lib/python3.15")
+        val sitePackages = File(runtimeHome, "site-packages")
+        val runtime = OfficialCpythonRuntime(context)
+
+        try {
+            runtime.initialize(
+                RuntimeConfig(
+                    runtimeHome = runtimeHome.absolutePath,
+                    standardLibraryPath = standardLibrary.absolutePath,
+                    sitePackagesPath = sitePackages.absolutePath
+                )
+            )
+
+            val smoke = runtime.execute(
+                PythonExecutionRequest(
+                    code = """
+                        import hashlib
+                        import json
+                        import math
+                        import sqlite3
+                        import ssl
+                        import sys
+                        import zlib
+
+                        database = sqlite3.connect(":memory:")
+                        database.execute("CREATE TABLE smoke (value INTEGER)")
+                        database.execute("INSERT INTO smoke VALUES (42)")
+                        payload = zlib.decompress(zlib.compress(b"android-cpython"))
+                        print("CPYTHON_RUNTIME_SMOKE_OK")
+                        print(sys.version.split()[0])
+                        print(json.dumps({
+                            "sqrt": math.isqrt(81),
+                            "sqlite": database.execute("SELECT value FROM smoke").fetchone()[0],
+                            "sha256": hashlib.sha256(b"runtime").hexdigest()[:8],
+                            "zlib": payload.decode(),
+                            "ssl": ssl.OPENSSL_VERSION.split()[0]
+                        }))
+                    """.trimIndent()
+                )
+            )
+
+            assertEquals("Python smoke execution must succeed. stderr=${smoke.standardError}", 0, smoke.exitCode)
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("CPYTHON_RUNTIME_SMOKE_OK"))
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("3.15.3"))
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))
+
+            val expectedFailure = runtime.execute(
+                PythonExecutionRequest("raise ValueError('EXPECTED_TRACEBACK')")
+            )
+            assertEquals(1, expectedFailure.exitCode)
+            assertTrue(expectedFailure.standardError, expectedFailure.standardError.contains("ValueError: EXPECTED_TRACEBACK"))
+
+            val afterFailure = runtime.execute(
+                PythonExecutionRequest("print('AFTER_EXCEPTION_OK')")
+            )
+            assertEquals("Runtime should remain usable after a Python exception.", 0, afterFailure.exitCode)
+            assertTrue(afterFailure.standardOutput, afterFailure.standardOutput.contains("AFTER_EXCEPTION_OK"))
+        } finally {
+            runtime.shutdown()
+        }
+    }
+}

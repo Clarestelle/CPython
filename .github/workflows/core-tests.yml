@@ -205,6 +205,16 @@ jobs:
           echo "Verified APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
       - name: Verify complete project checks
         run: gradle --no-daemon check
+      - name: Run Official CPython on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
       - name: Upload directly installable APK artifact
         uses: actions/upload-artifact@v4
         with:
