@@ -414,6 +414,36 @@ jobs:
                   "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a/x86_64."
               )
           PY
+      # Emulator 37.x 在 TCG 模式下冷啟動極慢；先啟用 runner 已存在的 KVM 裝置。
+      - name: Enable KVM for Android emulator
+        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::KVM device /dev/kvm is unavailable on this runner."
+            exit 1
+          fi
+
+          # 依照 Android Emulator Runner 官方建議，讓 runner 可讀寫 KVM。
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+          for attempt in $(seq 1 10); do
+            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+              echo "KVM is available to the GitHub Actions runner."
+              stat -c 'KVM device: %n mode=%a owner=%U group=%G' /dev/kvm
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "::error::KVM exists but remains unreadable or unwritable after udev permission setup."
+          id
+          ls -l /dev/kvm || true
+          exit 1
       - name: Run Official CPython and Chaquopy on Android emulator
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: reactivecircus/android-emulator-runner@v2
