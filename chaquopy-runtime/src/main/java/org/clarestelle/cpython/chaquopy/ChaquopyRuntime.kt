@@ -140,23 +140,44 @@ class ChaquopyRuntime(context: Context) : PythonRuntime {
         sitePackages: File,
         config: RuntimeConfig
     ) {
-        val environment = activePython.getModule("os").get("environ").asMap()
+        // Chaquopy 的 getModule/get 回傳可空 PyObject，逐層驗證避免空值一路傳入 JNI。
+        val osModule = requireNotNull(activePython.getModule("os")) {
+            "Chaquopy could not load the os module."
+        }
+        val environmentObject = requireNotNull(osModule.get("environ")) {
+            "Chaquopy os.environ is unavailable."
+        }
+        val environment = environmentObject.asMap()
         config.environment.forEach { (key, value) ->
             environment[PyObject.fromJava(key)] = PyObject.fromJava(value)
         }
         environment[PyObject.fromJava("HOME")] = PyObject.fromJava(home.absolutePath)
         environment[PyObject.fromJava("TMPDIR")] = PyObject.fromJava(appContext.cacheDir.absolutePath)
 
-        val pythonPath = activePython.getModule("sys").get("path")
+        val sysModule = requireNotNull(activePython.getModule("sys")) {
+            "Chaquopy could not load the sys module."
+        }
+        val pythonPath = requireNotNull(sysModule.get("path")) {
+            "Chaquopy sys.path is unavailable."
+        }
         appendPathIfMissing(pythonPath, standardLibraryOverlay.absolutePath)
         appendPathIfMissing(pythonPath, sitePackages.absolutePath)
     }
 
     private fun installExecutor(activePython: Python): PyObject {
-        val mainModule = activePython.getModule("__main__")
-        val globals = mainModule.get("__dict__")
-        activePython.getBuiltins().callAttr("exec", EXECUTOR_SOURCE, globals, globals)
-        return mainModule.get(EXECUTOR_NAME)
+        val mainModule = requireNotNull(activePython.getModule("__main__")) {
+            "Chaquopy __main__ module is unavailable."
+        }
+        val globals = requireNotNull(mainModule.get("__dict__")) {
+            "Chaquopy __main__.__dict__ is unavailable."
+        }
+        val builtins = requireNotNull(activePython.getBuiltins()) {
+            "Chaquopy builtins are unavailable."
+        }
+        builtins.callAttr("exec", EXECUTOR_SOURCE, globals, globals)
+        return requireNotNull(mainModule.get(EXECUTOR_NAME)) {
+            "Chaquopy execution bridge was not installed."
+        }
     }
 
     private fun appendPathIfMissing(pathList: PyObject, path: String) {
