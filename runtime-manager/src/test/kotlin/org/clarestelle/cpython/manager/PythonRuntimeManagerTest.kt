@@ -27,6 +27,22 @@ class PythonRuntimeManagerTest {
         }
     }
 
+    @Test fun managerRecordsFactoryCreationFailure() {
+        val factory = object : PythonRuntimeFactory {
+            override val target = RuntimeTarget.OFFICIAL_CPYTHON
+            override fun create(): PythonRuntime {
+                throw IllegalStateException("factory creation failed")
+            }
+        }
+        val manager = PythonRuntimeManager(listOf(factory))
+        val failure = assertFailsWith<IllegalStateException> {
+            manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        }
+        assertEquals("factory creation failed", failure.message)
+        assertEquals(RuntimeManagerState.FAILED, manager.snapshot().state)
+        assertEquals("factory creation failed", manager.snapshot().lastFailure)
+    }
+
     @Test fun managerRejectsFactoryReturningWrongTarget() {
         val runtime = FakeRuntime(RuntimeTarget.CHAQUOPY)
         val factory = object : PythonRuntimeFactory {

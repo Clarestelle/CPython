@@ -41,19 +41,22 @@ class PythonRuntimeManager(factories: Iterable<PythonRuntimeFactory>) {
 
         state = RuntimeManagerState.STARTING
         lastFailure = null
-        val runtime = factory.create()
+        var runtime: PythonRuntime? = null
         try {
-            require(runtime.descriptor.target == target) {
-                "Factory for $target created ${runtime.descriptor.target}."
+            // 工廠建立也屬於啟動流程，失敗時必須更新管理器狀態。
+            val createdRuntime = factory.create()
+            runtime = createdRuntime
+            require(createdRuntime.descriptor.target == target) {
+                "Factory for $target created ${createdRuntime.descriptor.target}."
             }
-            runtime.initialize(config)
-            activeRuntime = runtime
+            createdRuntime.initialize(config)
+            activeRuntime = createdRuntime
             state = RuntimeManagerState.READY
             return snapshot()
         } catch (failure: Exception) {
-            // 初始化失敗時盡力釋放資源，並保留原始錯誤。
+            // 已建立 Runtime 才執行清理；保留原始錯誤及清理錯誤。
             try {
-                runtime.shutdown()
+                runtime?.shutdown()
             } catch (cleanupFailure: Exception) {
                 failure.addSuppressed(cleanupFailure)
             }
