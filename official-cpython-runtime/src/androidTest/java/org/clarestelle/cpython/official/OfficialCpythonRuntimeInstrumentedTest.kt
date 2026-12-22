@@ -116,7 +116,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
             val executionReady = CountDownLatch(parallelDirectories.size)
             val executionStart = CountDownLatch(1)
             val parallelAttempts = parallelDirectories.mapIndexed { index, directory ->
-                executor.submit {
+                executor.submit<org.clarestelle.cpython.api.PythonExecutionResult> {
                     executionReady.countDown()
                     check(executionStart.await(10, TimeUnit.SECONDS)) {
                         "Timed out waiting to start concurrent Python execution."
