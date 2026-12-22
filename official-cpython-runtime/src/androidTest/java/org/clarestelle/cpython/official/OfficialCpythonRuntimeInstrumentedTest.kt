@@ -3,6 +3,9 @@ package org.clarestelle.cpython.official
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.clarestelle.cpython.api.PythonExecutionRequest
 import org.clarestelle.cpython.api.RuntimeConfig
 import org.junit.Assert.assertEquals
@@ -19,20 +22,49 @@ class OfficialCpythonRuntimeInstrumentedTest {
     @Test
     fun initializesImportsNativeModulesCapturesOutputAndContinuesAfterPythonError() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val runtimeHome = File(context.filesDir, "official-cpython-instrumented")
-        val standardLibrary = File(runtimeHome, "lib/python3.15")
-        val sitePackages = File(runtimeHome, "site-packages")
-        val runtime = OfficialCpythonRuntime(context)
+        val candidates = listOf(OfficialCpythonRuntime(context), OfficialCpythonRuntime(context))
+        val runtimeHomes = listOf(
+            File(context.filesDir, "official-cpython-instrumented-a"),
+            File(context.filesDir, "official-cpython-instrumented-b")
+        )
+        val configs = runtimeHomes.map { home ->
+            RuntimeConfig(
+                runtimeHome = home.absolutePath,
+                standardLibraryPath = File(home, "lib/python3.15").absolutePath,
+                sitePackagesPath = File(home, "site-packages").absolutePath
+            )
+        }
+        val ready = CountDownLatch(candidates.size)
+        val start = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(candidates.size)
 
         try {
-            runtime.initialize(
-                RuntimeConfig(
-                    runtimeHome = runtimeHome.absolutePath,
-                    standardLibraryPath = standardLibrary.absolutePath,
-                    sitePackagesPath = sitePackages.absolutePath
-                )
+            val attempts = candidates.mapIndexed { index, candidate ->
+                executor.submit<Result<OfficialCpythonRuntime>> {
+                    ready.countDown()
+                    check(start.await(10, TimeUnit.SECONDS)) {
+                        "Timed out waiting to start concurrent CPython initialization."
+                    }
+                    runCatching {
+                        candidate.initialize(configs[index])
+                        candidate
+                    }
+                }
+            }
+            assertTrue("Both Runtime instances must reach the initialization barrier.", ready.await(10, TimeUnit.SECONDS))
+            start.countDown()
+
+            val results = attempts.map { it.get(90, TimeUnit.SECONDS) }
+            val successfulRuntimes = results.mapNotNull { it.getOrNull() }
+            val failures = results.mapNotNull { it.exceptionOrNull() }
+            assertEquals("Only one process-wide CPython initialization may succeed.", 1, successfulRuntimes.size)
+            assertEquals("The competing Runtime must be rejected.", 1, failures.size)
+            assertTrue(
+                "The competing Runtime must receive the process-wide initialization guard.",
+                failures.single().message.orEmpty().contains("only be initialized once per Android process.")
             )
 
+            val runtime = successfulRuntimes.single()
             val smoke = runtime.execute(
                 PythonExecutionRequest(
                     code = """
@@ -94,7 +126,12 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertEquals("Runtime should remain usable after a Python exception.", 0, afterFailure.exitCode)
             assertTrue(afterFailure.standardOutput, afterFailure.standardOutput.contains("AFTER_EXCEPTION_OK"))
         } finally {
-            runtime.shutdown()
+            start.countDown()
+            executor.shutdownNow()
+            // 不論測試在哪個斷言失敗，都嘗試關閉已成功初始化的候選 Runtime。
+            candidates.forEach { candidate ->
+                runCatching { candidate.shutdown() }
+            }
         }
     }
 }

@@ -40,6 +40,12 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
 
     @Synchronized
     override fun initialize(config: RuntimeConfig) {
+        synchronized(PROCESS_LOCK) {
+            initializeProcessLocked(config)
+        }
+    }
+
+    private fun initializeProcessLocked(config: RuntimeConfig) {
         check(!initialized) { "Official CPython is already initialized." }
         check(!finalized) { "Official CPython was finalized; restart the Android process before reinitializing." }
         require(Build.SUPPORTED_ABIS.any { it in SUPPORTED_ABIS }) {
@@ -80,7 +86,12 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
     }
 
     @Synchronized
-    override fun execute(request: PythonExecutionRequest): PythonExecutionResult {
+    override fun execute(request: PythonExecutionRequest): PythonExecutionResult =
+        synchronized(PROCESS_LOCK) {
+            executeProcessLocked(request)
+        }
+
+    private fun executeProcessLocked(request: PythonExecutionRequest): PythonExecutionResult {
         check(initialized && !finalized) { "Official CPython is not ready." }
         val startedAt = System.nanoTime()
         val values = OfficialCpythonNative.execute(
@@ -101,6 +112,12 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
 
     @Synchronized
     override fun shutdown() {
+        synchronized(PROCESS_LOCK) {
+            shutdownProcessLocked()
+        }
+    }
+
+    private fun shutdownProcessLocked() {
         if (!initialized || finalized) return
         OfficialCpythonNative.shutdown()
         initialized = false
@@ -188,6 +205,8 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
         child.path.startsWith(parent.path + File.separator)
 
     companion object {
+        // CPython 與 JNI 狀態屬於整個 Android process，不能只鎖單一 Runtime 物件。
+        private val PROCESS_LOCK = Any()
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "x86_64")
     }
 
