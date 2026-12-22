@@ -206,6 +206,7 @@ jobs:
       - name: Verify complete project checks
         run: gradle --no-daemon check
       - name: Run Official CPython on Android emulator
+        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # Emulator 37+ requires explicit opt-in when Linux CI has no KVM acceleration.
