@@ -103,6 +103,51 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))
 
+            // 兩個 Java 執行緒同時送出工作，驗證 process lock 保護 cwd 與 stdout/stderr。
+            val parallelDirectories = listOf(
+                File(context.cacheDir, "cpython-parallel-a"),
+                File(context.cacheDir, "cpython-parallel-b")
+            )
+            parallelDirectories.forEach { directory ->
+                check(directory.isDirectory || directory.mkdirs()) {
+                    "Unable to create parallel execution directory: $directory"
+                }
+            }
+            val executionReady = CountDownLatch(parallelDirectories.size)
+            val executionStart = CountDownLatch(1)
+            val parallelAttempts = parallelDirectories.mapIndexed { index, directory ->
+                executor.submit {
+                    executionReady.countDown()
+                    check(executionStart.await(10, TimeUnit.SECONDS)) {
+                        "Timed out waiting to start concurrent Python execution."
+                    }
+                    runtime.execute(
+                        PythonExecutionRequest(
+                            code = "import os; print('PARALLEL_MARKER_$index'); print('PARALLEL_CWD:' + os.getcwd())",
+                            workingDirectory = directory.absolutePath
+                        )
+                    )
+                }
+            }
+            assertTrue(
+                "Both Python executions must reach the concurrency barrier.",
+                executionReady.await(10, TimeUnit.SECONDS)
+            )
+            executionStart.countDown()
+            val parallelResults = parallelAttempts.map { it.get(90, TimeUnit.SECONDS) }
+            parallelResults.forEachIndexed { index, result ->
+                assertEquals("Concurrent Python execution $index failed: ${result.standardError}", 0, result.exitCode)
+                assertTrue(result.standardOutput, result.standardOutput.contains("PARALLEL_MARKER_$index"))
+                assertTrue(
+                    result.standardOutput,
+                    result.standardOutput.contains("PARALLEL_CWD:${parallelDirectories[index].canonicalPath}")
+                )
+                assertTrue(
+                    "Execution $index must not capture the other execution's output: ${result.standardOutput}",
+                    !result.standardOutput.contains("PARALLEL_MARKER_${1 - index}")
+                )
+            }
+
             val unicodeSource = runtime.execute(
                 PythonExecutionRequest(
                     code = "label = '繁體中文🌸'; print('SOURCE_UNICODE:' + label)"
