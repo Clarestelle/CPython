@@ -63,6 +63,7 @@ kotlin {
 dependencies {
     implementation(project(":runtime-manager"))
     implementation(project(":official-cpython-runtime"))
+    implementation(project(":chaquopy-runtime"))
 }
 
 // 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。

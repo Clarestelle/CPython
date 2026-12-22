@@ -27,6 +27,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Python 3.15 for Chaquopy
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - name: Verify Chaquopy build Python
+        run: python -c "import sys; assert sys.version_info[:2] == (3, 15), sys.version"
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -242,6 +248,10 @@ jobs:
             echo "::error::R8 mapping does not preserve the Official CPython Runtime Adapter."
             exit 1
           }
+          grep -Fq 'org.clarestelle.cpython.chaquopy.ChaquopyRuntime -> org.clarestelle.cpython.chaquopy.ChaquopyRuntime:' "$mapping" || {
+            echo "::error::R8 mapping does not preserve the Chaquopy Runtime Adapter."
+            exit 1
+          }
 
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
           if [[ -z "$aapt" || ! -x "$aapt" ]]; then
@@ -263,7 +273,7 @@ jobs:
           echo "Verified non-empty R8 mapping: $mapping ($(stat -c '%s' "$mapping") bytes)"
           echo "Release APK is intentionally unsigned in this validation-only step; the direct downloadable APK remains the separately verified debug build."
 
-      - name: Run Official CPython on Android emulator
+      - name: Run Official CPython and Chaquopy on Android emulator
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -276,7 +286,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+          script: gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest :chaquopy-runtime:connectedDebugAndroidTest
       - name: Upload directly installable APK artifact
         uses: actions/upload-artifact@v4
         with:
