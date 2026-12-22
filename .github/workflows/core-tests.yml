@@ -278,6 +278,142 @@ jobs:
           sha256sum "$release_apk" "$mapping"
           echo "Verified Chaquopy R8 APK and mapping."
 
+      - name: Verify 16 KB native library compatibility in all APK variants
+        shell: bash
+        env:
+          OFFICIAL_DEBUG_APK: dist/CPython-0.1.0-alpha-official-build-\${{ steps.build_number.outputs.official }}.apk
+          CHAQUOPY_DEBUG_APK: dist/CPython-0.1.0-alpha-chaquopy-build-\${{ steps.build_number.outputs.chaquopy }}.apk
+          OFFICIAL_RELEASE_APK: app/build/outputs/apk/official/release/app-official-release-unsigned.apk
+          CHAQUOPY_RELEASE_APK: app/build/outputs/apk/chaquopy/release/app-chaquopy-release-unsigned.apk
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import re
+          import struct
+          import subprocess
+          import tempfile
+          import zipfile
+
+          apk_paths = {
+              "official-debug": os.environ["OFFICIAL_DEBUG_APK"],
+              "chaquopy-debug": os.environ["CHAQUOPY_DEBUG_APK"],
+              "official-release": os.environ["OFFICIAL_RELEASE_APK"],
+              "chaquopy-release": os.environ["CHAQUOPY_RELEASE_APK"],
+          }
+          page_size = 16 * 1024
+          expected_abis = {"arm64-v8a", "x86_64"}
+
+          for label, apk_path in apk_paths.items():
+              if not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
+                  raise SystemExit(f"ERROR: {label} APK is missing or empty: {apk_path}")
+
+              abi_counts = {abi: 0 for abi in expected_abis}
+              elf_count = 0
+              native_count = 0
+
+              with zipfile.ZipFile(apk_path) as archive, open(apk_path, "rb") as apk_file:
+                  for entry in archive.infolist():
+                      if not entry.filename.endswith(".so"):
+                          continue
+                      payload = archive.read(entry)
+                      if not payload.startswith(b"\x7fELF"):
+                          raise SystemExit(
+                              f"ERROR: Shared object is not ELF: {label}:{entry.filename}"
+                          )
+
+                      with tempfile.NamedTemporaryFile(suffix=".so") as native_file:
+                          native_file.write(payload)
+                          native_file.flush()
+                          result = subprocess.run(
+                              ["readelf", "-lW", native_file.name],
+                              check=False,
+                              capture_output=True,
+                              text=True,
+                          )
+                      if result.returncode != 0:
+                          detail = result.stderr.strip() or result.stdout.strip()
+                          raise SystemExit(
+                              f"ERROR: readelf failed for {label}:{entry.filename}: {detail}"
+                          )
+
+                      load_alignments = []
+                      for line in result.stdout.splitlines():
+                          if re.match(r"\s*LOAD\s", line):
+                              fields = line.split()
+                              try:
+                                  load_alignments.append(int(fields[-1], 16))
+                              except (IndexError, ValueError) as failure:
+                                  raise SystemExit(
+                                      f"ERROR: Cannot parse PT_LOAD alignment for "
+                                      f"{label}:{entry.filename}: {line}"
+                                  ) from failure
+
+                      if not load_alignments:
+                          raise SystemExit(
+                              f"ERROR: No PT_LOAD segments found: {label}:{entry.filename}"
+                          )
+                      if any(
+                          alignment < page_size or alignment % page_size != 0
+                          for alignment in load_alignments
+                      ):
+                          values = ", ".join(hex(value) for value in load_alignments)
+                          raise SystemExit(
+                              f"ERROR: ELF PT_LOAD alignment is below 16 KB for "
+                              f"{label}:{entry.filename}: {values}"
+                          )
+                      elf_count += 1
+
+                      if entry.filename.startswith("lib/"):
+                          parts = entry.filename.split("/")
+                          if len(parts) < 3 or parts[1] not in expected_abis:
+                              raise SystemExit(
+                                  f"ERROR: Unexpected packaged native ABI path: {entry.filename}"
+                              )
+                          abi_counts[parts[1]] += 1
+                          native_count += 1
+                          if entry.compress_type != zipfile.ZIP_STORED:
+                              raise SystemExit(
+                                  f"ERROR: Packaged native library is compressed: "
+                                  f"{label}:{entry.filename}"
+                              )
+
+                          apk_file.seek(entry.header_offset)
+                          header = apk_file.read(30)
+                          if len(header) != 30:
+                              raise SystemExit(
+                                  f"ERROR: Truncated ZIP local header: {label}:{entry.filename}"
+                              )
+                          fields = struct.unpack("<IHHHHHIIIHH", header)
+                          signature, name_length, extra_length = (
+                              fields[0], fields[-2], fields[-1]
+                          )
+                          if signature != 0x04034B50:
+                              raise SystemExit(
+                                  f"ERROR: Invalid ZIP local header: {label}:{entry.filename}"
+                              )
+                          data_offset = entry.header_offset + 30 + name_length + extra_length
+                          if data_offset % page_size != 0:
+                              raise SystemExit(
+                                  f"ERROR: APK native library data is not 16 KB aligned: "
+                                  f"{label}:{entry.filename} offset={data_offset}"
+                              )
+
+              missing_abis = sorted(
+                  abi for abi, count in abi_counts.items() if count == 0
+              )
+              if missing_abis:
+                  raise SystemExit(
+                      f"ERROR: {label} APK is missing native libraries for ABI(s): "
+                      f"{', '.join(missing_abis)}"
+                  )
+
+              print(
+                  f"Verified {label}: {os.path.getsize(apk_path)} bytes, "
+                  f"{elf_count} ELF shared objects, {native_count} APK-native libraries, "
+                  "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a/x86_64."
+              )
+          PY
       - name: Run Official CPython and Chaquopy on Android emulator
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
