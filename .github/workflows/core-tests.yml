@@ -35,6 +35,85 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.14.3"
+      - name: Cache official CPython Android archives
+        uses: actions/cache@v4
+        with:
+          path: build/official-cpython/downloads
+          key: cpython-3.15.3-android-${{ runner.os }}-v1
+      - name: Download and verify official CPython Android distributions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/official-cpython/downloads build/official-cpython/extracted
+
+          declare -A urls=(
+            [arm64-v8a]="https://www.python.org/ftp/python/3.15.3/python-3.15.3-aarch64-linux-android.tar.gz"
+            [x86_64]="https://www.python.org/ftp/python/3.15.3/python-3.15.3-x86_64-linux-android.tar.gz"
+          )
+          declare -A hashes=(
+            [arm64-v8a]="d15c5fd798d5e159754a75ac7a20af3915a6204f2afa49fbc82b49eb367dbdeb"
+            [x86_64]="afa3a725a5ac5855b266d2da4e81b83971dcd85a064c42c5409943c2827d3350"
+          )
+          declare -A trips=(
+            [arm64-v8a]="aarch64-linux-android"
+            [x86_64]="x86_64-linux-android"
+          )
+          declare -A machines=(
+            [arm64-v8a]="AArch64"
+            [x86_64]="Advanced Micro Devices X86-64"
+          )
+
+          for abi in arm64-v8a x86_64; do
+            archive="build/official-cpython/downloads/python-3.15.3-${abi}.tar.gz"
+            if [[ ! -s "$archive" ]]; then
+              curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 \
+                "${urls[$abi]}" --output "$archive"
+            fi
+            if [[ ! -s "$archive" ]]; then
+              echo "::error::Official CPython archive is missing or empty: $archive"
+              exit 1
+            fi
+            printf '%s  %s\n' "${hashes[$abi]}" "$archive" | sha256sum --check --strict
+
+            destination="build/official-cpython/extracted/$abi"
+            rm -rf "$destination"
+            mkdir -p "$destination"
+            tar --extract --gzip --file "$archive" --directory "$destination" \
+              --no-same-owner --no-same-permissions
+            prefix="$destination/prefix"
+            for required in \
+              "$prefix/include/python3.15/Python.h" \
+              "$prefix/lib/libpython3.15.so" \
+              "$prefix/lib/python3.15/os.py"; do
+              if [[ ! -s "$required" ]]; then
+                echo "::error::Required CPython $abi file missing or empty: $required"
+                exit 1
+              fi
+            done
+
+            sysconfig="$prefix/lib/python3.15/_sysconfigdata_*_android_${trips[$abi]}.py"
+            compgen -G "$sysconfig" >/dev/null || {
+              echo "::error::Android sysconfigdata missing for $abi"
+              exit 1
+            }
+
+            library_count=0
+            while IFS= read -r -d '' library; do
+              machine="$(readelf -h "$library" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p')"
+              if [[ "$machine" != "${machines[$abi]}" ]]; then
+                echo "::error::Wrong ELF machine in $library: $machine"
+                exit 1
+              fi
+              ((library_count+=1))
+            done < <(find "$prefix/lib" \( -type f -o -type l \) -name '*.so' -print0)
+            if (( library_count == 0 )); then
+              echo "::error::No shared libraries found for $abi"
+              exit 1
+            fi
+
+            echo "Verified CPython 3.15.3 $abi: $library_count ELF shared libraries"
+            sha256sum "$archive"
+          done
       - name: Allocate APK build number
         id: build_number
         shell: bash
