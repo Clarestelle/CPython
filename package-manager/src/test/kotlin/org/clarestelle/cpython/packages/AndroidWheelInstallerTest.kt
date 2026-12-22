@@ -65,8 +65,8 @@ class AndroidWheelInstallerTest {
             "cp315-cp315-android_25_arm64_v8a"
         )
         val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
-        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongAbi) }
-        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongApi) }
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongAbi.toFile()) }
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wrongApi.toFile()) }
     }
 
     @Test
