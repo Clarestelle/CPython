@@ -49,6 +49,8 @@ class OfficialCpythonRuntimeInstrumentedTest {
                         database.execute("INSERT INTO smoke VALUES (42)")
                         payload = zlib.decompress(zlib.compress(b"android-cpython"))
                         print("CPYTHON_RUNTIME_SMOKE_OK")
+                        print("UNICODE_OUTPUT: 雪🌸")
+                        print("NUL_OUTPUT:" + "A" + chr(0) + "B")
                         print(sys.version.split()[0])
                         print(json.dumps({
                             "sqrt": math.isqrt(81),
@@ -63,6 +65,8 @@ class OfficialCpythonRuntimeInstrumentedTest {
 
             assertEquals("Python smoke execution must succeed. stderr=${smoke.standardError}", 0, smoke.exitCode)
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("CPYTHON_RUNTIME_SMOKE_OK"))
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("UNICODE_OUTPUT: 雪🌸"))
+            assertTrue(smoke.standardOutput, smoke.standardOutput.contains("NUL_OUTPUT:A\u0000B"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("3.15.3"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))

@@ -113,20 +113,106 @@ initialization_failed:
     throw_java(env, error[0] != '\0' ? error : "Official CPython initialization failed.");
 }
 
-static jobjectArray create_execution_result(JNIEnv *env, const char *stdout_text, const char *stderr_text, int exit_code) {
+static jstring create_java_string_from_python(JNIEnv *env, PyObject *value) {
+    if (value == NULL || !PyUnicode_Check(value)) {
+        throw_java(env, "CPython output is not a valid Unicode string.");
+        return NULL;
+    }
+
+    // JNI NewStringUTF 僅接受 Modified UTF-8；Python UTF-8 必須先轉成 UTF-16。
+    PyObject *encoded = PyUnicode_AsUTF16String(value);
+    if (encoded == NULL) {
+        PyErr_Clear();
+        throw_java(env, "Unable to encode CPython output as UTF-16.");
+        return NULL;
+    }
+
+    char *bytes = NULL;
+    Py_ssize_t byte_length = 0;
+    if (PyBytes_AsStringAndSize(encoded, &bytes, &byte_length) != 0 ||
+        byte_length < 2 || ((byte_length - 2) % 2) != 0) {
+        Py_DECREF(encoded);
+        PyErr_Clear();
+        throw_java(env, "CPython returned an invalid UTF-16 output buffer.");
+        return NULL;
+    }
+
+    const unsigned char *raw = (const unsigned char *)bytes;
+    int little_endian;
+    if (raw[0] == 0xFF && raw[1] == 0xFE) {
+        little_endian = 1;
+    } else if (raw[0] == 0xFE && raw[1] == 0xFF) {
+        little_endian = 0;
+    } else {
+        Py_DECREF(encoded);
+        throw_java(env, "CPython UTF-16 output is missing its byte-order marker.");
+        return NULL;
+    }
+
+    Py_ssize_t character_count = (byte_length - 2) / 2;
+    if (character_count > INT_MAX) {
+        Py_DECREF(encoded);
+        throw_java(env, "CPython output exceeds the maximum Java string length.");
+        return NULL;
+    }
+
+    jchar *characters = character_count > 0
+        ? (jchar *)malloc((size_t)character_count * sizeof(jchar))
+        : NULL;
+    if (character_count > 0 && characters == NULL) {
+        Py_DECREF(encoded);
+        throw_java(env, "Unable to allocate Java string buffer for CPython output.");
+        return NULL;
+    }
+
+    for (Py_ssize_t index = 0; index < character_count; index++) {
+        unsigned char first = raw[2 + index * 2];
+        unsigned char second = raw[3 + index * 2];
+        characters[index] = little_endian
+            ? (jchar)((unsigned int)first | ((unsigned int)second << 8))
+            : (jchar)(((unsigned int)first << 8) | (unsigned int)second);
+    }
+
+    jstring result = (*env)->NewString(env, characters, (jsize)character_count);
+    free(characters);
+    Py_DECREF(encoded);
+    return result;
+}
+
+static jobjectArray create_execution_result(JNIEnv *env, PyObject *stdout_value, PyObject *stderr_value, int exit_code) {
     jclass string_class = (*env)->FindClass(env, "java/lang/String");
     if (string_class == NULL) return NULL;
     jobjectArray result = (*env)->NewObjectArray(env, 3, string_class, NULL);
     if (result == NULL) return NULL;
-    jstring output = (*env)->NewStringUTF(env, stdout_text != NULL ? stdout_text : "");
-    jstring errors = (*env)->NewStringUTF(env, stderr_text != NULL ? stderr_text : "");
+
+    jstring output = create_java_string_from_python(env, stdout_value);
+    if (output == NULL) {
+        (*env)->DeleteLocalRef(env, result);
+        return NULL;
+    }
+    jstring errors = create_java_string_from_python(env, stderr_value);
+    if (errors == NULL) {
+        (*env)->DeleteLocalRef(env, output);
+        (*env)->DeleteLocalRef(env, result);
+        return NULL;
+    }
+
     char code[16];
     snprintf(code, sizeof(code), "%d", exit_code);
     jstring status = (*env)->NewStringUTF(env, code);
-    if (output == NULL || errors == NULL || status == NULL) return NULL;
+    if (status == NULL) {
+        (*env)->DeleteLocalRef(env, output);
+        (*env)->DeleteLocalRef(env, errors);
+        (*env)->DeleteLocalRef(env, result);
+        return NULL;
+    }
+
     (*env)->SetObjectArrayElement(env, result, 0, output);
     (*env)->SetObjectArrayElement(env, result, 1, errors);
     (*env)->SetObjectArrayElement(env, result, 2, status);
+    (*env)->DeleteLocalRef(env, output);
+    (*env)->DeleteLocalRef(env, errors);
+    (*env)->DeleteLocalRef(env, status);
     return result;
 }
 
@@ -165,8 +251,6 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         restore_cwd = 1;
     }
     int exit_code = 0;
-    const char *stdout_text = "";
-    const char *stderr_text = "";
     PyObject *io_module = PyImport_ImportModule("io");
     PyObject *string_io = io_module != NULL ? PyObject_GetAttrString(io_module, "StringIO") : NULL;
     PyObject *stdout_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
@@ -196,13 +280,11 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
 
     PyObject *stdout_value = stdout_capture != NULL ? PyObject_CallMethod(stdout_capture, "getvalue", NULL) : NULL;
     PyObject *stderr_value = stderr_capture != NULL ? PyObject_CallMethod(stderr_capture, "getvalue", NULL) : NULL;
-    if (stdout_value != NULL && PyUnicode_Check(stdout_value)) stdout_text = PyUnicode_AsUTF8(stdout_value);
-    if (stderr_value != NULL && PyUnicode_Check(stderr_value)) stderr_text = PyUnicode_AsUTF8(stderr_value);
 
     if (original_stdout != NULL) PySys_SetObject("stdout", original_stdout);
     if (original_stderr != NULL) PySys_SetObject("stderr", original_stderr);
 
-    jobjectArray result = create_execution_result(env, stdout_text, stderr_text, exit_code);
+    jobjectArray result = create_execution_result(env, stdout_value, stderr_value, exit_code);
 
     Py_XDECREF(stdout_value);
     Py_XDECREF(stderr_value);
