@@ -242,7 +242,6 @@ jobs:
           set -euo pipefail
           python - <<'PY'
           import os
-          import os
           import re
           import struct
           import subprocess
@@ -433,8 +432,7 @@ jobs:
           gh release create "$tag_name" "$APK_PATH#$apk_name" --prerelease --title "CPython 0.1.0-alpha (Build $BUILD_NUMBER)" --notes "Official CPython 3.15.3 Android APK. Build: $BUILD_NUMBER. Commit: $GITHUB_SHA. SHA-256: $apk_sha256."
 
           release_json="$(gh release view "$tag_name" --json tagName,isPrerelease,assets)"
-          printf '%s' "$release_json" | jq -e --arg tag "$tag_name" --arg apk "$apk_name" '
-            ' >/dev/null || {
+          printf '%s' "$release_json" | jq -e --arg tag "$tag_name" --arg apk "$apk_name" '.tagName == $tag and .isPrerelease == true and any(.assets[]; .name == $apk and .size > 0)' >/dev/null || {
               echo "::error::Release exists but the direct Official CPython APK asset failed verification."
               exit 1
             }
