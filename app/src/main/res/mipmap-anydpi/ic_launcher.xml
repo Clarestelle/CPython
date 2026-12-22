@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Android 7.1 及更舊版本使用完整背景的向量圖示。 -->
+    <path android:fillColor="#30283B" android:pathData="M0,0 H108 V108 H0 Z" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M78,34 C70,25 59,21 47,23 C32,26 22,39 22,54 C22,69 33,81 48,83 C61,85 72,78 79,68"
+        android:strokeColor="#F2C6B2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="8" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M45,43 L35,54 L45,65 M63,43 L73,54 L63,65"
+        android:strokeColor="#FFF4EE"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.5" />
+    <path android:fillColor="#B9ADD8" android:pathData="M78,25 A4,4 0,1 0,78.01 25 Z" />
+</vector>

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ADB 單次呼叫與整體等待都設上限，避免裝置 shell 無回應時卡住 CI。
+emulator_id="emulator-5554"
+total_timeout_sec=240
+adb_timeout_sec=12
+poll_interval_sec=5
+required_stable_checks=3
+deadline=$((SECONDS + total_timeout_sec))
+stable_checks=0
+device_ready=false
+detected_api=""
+
+# 正常輪詢不輸出命令或錯誤；每次呼叫最長只等剩餘期限或 12 秒。
+run_adb_quietly() {
+  local remaining="$1"
+  shift
+  local command_timeout="$adb_timeout_sec"
+  if (( remaining < command_timeout )); then
+    command_timeout="$remaining"
+  fi
+  (( command_timeout > 0 )) || return 124
+  timeout --signal=TERM --kill-after=2s "${command_timeout}s" adb "$@" 2>/dev/null
+}
+
+while (( SECONDS < deadline )); do
+  remaining=$((deadline - SECONDS))
+  device_state="$(run_adb_quietly "$remaining" -s "$emulator_id" get-state || true)"
+
+  if [[ "$device_state" == "device" ]]; then
+    remaining=$((deadline - SECONDS))
+    probe="$(run_adb_quietly "$remaining" -s "$emulator_id" shell \
+      'boot=$(getprop sys.boot_completed); api=$(getprop ro.build.version.sdk); framework=$(pm path android); printf "%s|%s|%s" "$boot" "$api" "$framework"' || true)"
+
+    IFS='|' read -r boot_completed api_level framework_path <<< "$probe"
+    if [[ "$boot_completed" == "1" && "$api_level" =~ ^[0-9]+$ ]] \
+      && (( api_level >= 21 )) && [[ "$framework_path" == package:* ]]; then
+      detected_api="$api_level"
+      ((stable_checks+=1))
+      if (( stable_checks >= required_stable_checks )); then
+        device_ready=true
+        break
+      fi
+      sleep 2
+    else
+      stable_checks=0
+      remaining=$((deadline - SECONDS))
+      if (( remaining > 0 )); then
+        run_adb_quietly "$remaining" reconnect offline >/dev/null || true
+      fi
+      sleep "$poll_interval_sec"
+    fi
+  else
+    stable_checks=0
+    remaining=$((deadline - SECONDS))
+    if (( remaining > 0 )); then
+      run_adb_quietly "$remaining" reconnect offline >/dev/null || true
+    fi
+    sleep "$poll_interval_sec"
+  fi
+done
+
+if [[ "$device_ready" != "true" ]]; then
+  echo "::error::Android emulator did not become stably responsive within ${total_timeout_sec}s."
+  echo "ADB device state:"
+  timeout --signal=TERM --kill-after=2s 10s adb devices -l || true
+  echo "Android boot/API diagnostics:"
+  timeout --signal=TERM --kill-after=2s 10s adb -s "$emulator_id" shell \
+    'printf "boot_completed="; getprop sys.boot_completed; printf "api_level="; getprop ro.build.version.sdk' || true
+  echo "Last 50 Android logcat lines:"
+  timeout --signal=TERM --kill-after=2s 10s adb -s "$emulator_id" logcat -d -t 50 || true
+  exit 1
+fi
+
+echo "Android emulator is stable: API $detected_api; $required_stable_checks consecutive shell checks passed in ${SECONDS}s."
+
+# 只測試產品唯一的 Official CPython Runtime；失敗時保留 Gradle 原始錯誤。
+gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+
+# Install and launch the exact R8-minified APK that will be uploaded and published.
+release_apk="${OFFICIAL_RELEASE_APK:-}"
+if [[ -z "$release_apk" || ! -s "$release_apk" ]]; then
+  echo "::error::The final R8 Official CPython APK is missing or empty: $release_apk"
+  exit 1
+fi
+
+adb install -r "$release_apk"
+installed_apk="$(adb shell pm path org.clarestelle.cpython | tr -d '\r' | head -n 1)"
+if [[ "$installed_apk" != package:* ]]; then
+  echo "::error::The R8 Official CPython APK was not installed as org.clarestelle.cpython."
+  exit 1
+fi
+
+launch_result="$(adb shell am start -W -n org.clarestelle.cpython/.MainActivity 2>&1)"
+printf '%s\n' "$launch_result"
+printf '%s\n' "$launch_result" | grep -Fq 'Status: ok' || {
+  echo "::error::The installed R8 Official CPython APK failed to launch."
+  exit 1
+}
+app_pid="$(adb shell pidof org.clarestelle.cpython | tr -d '\r' || true)"
+if [[ -z "$app_pid" ]]; then
+  echo "::error::The R8 Official CPython app process did not remain alive after launch."
+  exit 1
+fi
+
+echo "R8 Official CPython APK installed and launched successfully: $installed_apk (pid $app_pid)."
