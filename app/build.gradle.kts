@@ -36,6 +36,19 @@ android {
         versionName = "0.1.0-alpha"
     }
 
+    // 兩套 Runtime 使用獨立 APK，避免不同 OpenSSL 原生函式庫在同一 APK 中撞名。
+    flavorDimensions += "pythonRuntime"
+    productFlavors {
+        create("official") {
+            dimension = "pythonRuntime"
+            applicationIdSuffix = ".official"
+        }
+        create("chaquopy") {
+            dimension = "pythonRuntime"
+            applicationIdSuffix = ".chaquopy"
+        }
+    }
+
     buildTypes {
         getByName("release") {
             // Release 使用 R8 縮減程式碼與 Android resources。
@@ -62,8 +75,8 @@ kotlin {
 
 dependencies {
     implementation(project(":runtime-manager"))
-    implementation(project(":official-cpython-runtime"))
-    implementation(project(":chaquopy-runtime"))
+    officialImplementation(project(":official-cpython-runtime"))
+    chaquopyImplementation(project(":chaquopy-runtime"))
 }
 
 // 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
