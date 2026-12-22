@@ -71,6 +71,17 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))
 
+            val unicodeSource = runtime.execute(
+                PythonExecutionRequest(
+                    code = "label = '繁體中文🌸'; print('SOURCE_UNICODE:' + label)"
+                )
+            )
+            assertEquals("Unicode source must compile and execute. stderr=${unicodeSource.standardError}", 0, unicodeSource.exitCode)
+            assertTrue(
+                unicodeSource.standardOutput,
+                unicodeSource.standardOutput.contains("SOURCE_UNICODE:繁體中文🌸")
+            )
+
             val expectedFailure = runtime.execute(
                 PythonExecutionRequest("raise ValueError('EXPECTED_TRACEBACK')")
             )

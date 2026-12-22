@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <Python.h>
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,80 @@ static void throw_java(JNIEnv *env, const char *message) {
     if (exception_class != NULL) {
         (*env)->ThrowNew(env, exception_class, message != NULL ? message : "Unknown CPython error.");
     }
+}
+
+/* JNI Modified UTF-8 is not standard UTF-8; convert Java UTF-16 explicitly. */
+static char *java_string_to_utf8(JNIEnv *env, jstring value, const char *label) {
+    if (value == NULL) {
+        char message[256];
+        snprintf(message, sizeof(message), "Missing Java string: %s.", label);
+        throw_java(env, message);
+        return NULL;
+    }
+    jsize length = (*env)->GetStringLength(env, value);
+    const jchar *characters = (*env)->GetStringChars(env, value, NULL);
+    if (characters == NULL) return NULL;
+    if ((size_t)length > (SIZE_MAX - 1) / 3) {
+        (*env)->ReleaseStringChars(env, value, characters);
+        throw_java(env, "Java string is too large to convert to UTF-8.");
+        return NULL;
+    }
+    char *result = (char *)malloc((size_t)length * 3 + 1);
+    if (result == NULL) {
+        (*env)->ReleaseStringChars(env, value, characters);
+        throw_java(env, "Unable to allocate UTF-8 buffer for Java string.");
+        return NULL;
+    }
+    size_t output_length = 0;
+    for (jsize index = 0; index < length; index++) {
+        uint32_t codepoint = characters[index];
+        if (codepoint == 0) {
+            free(result);
+            (*env)->ReleaseStringChars(env, value, characters);
+            char message[256];
+            snprintf(message, sizeof(message), "Java string contains a NUL character: %s.", label);
+            throw_java(env, message);
+            return NULL;
+        }
+        if (codepoint >= 0xD800 && codepoint <= 0xDBFF) {
+            if (index + 1 >= length) {
+                free(result);
+                (*env)->ReleaseStringChars(env, value, characters);
+                throw_java(env, "Java string ends with an unmatched UTF-16 high surrogate.");
+                return NULL;
+            }
+            uint32_t low = characters[++index];
+            if (low < 0xDC00 || low > 0xDFFF) {
+                free(result);
+                (*env)->ReleaseStringChars(env, value, characters);
+                throw_java(env, "Java string contains an invalid UTF-16 surrogate pair.");
+                return NULL;
+            }
+            codepoint = 0x10000 + (((codepoint - 0xD800) << 10) | (low - 0xDC00));
+        } else if (codepoint >= 0xDC00 && codepoint <= 0xDFFF) {
+            free(result);
+            (*env)->ReleaseStringChars(env, value, characters);
+            throw_java(env, "Java string contains an unmatched UTF-16 low surrogate.");
+            return NULL;
+        }
+        if (codepoint <= 0x7F) result[output_length++] = (char)codepoint;
+        else if (codepoint <= 0x7FF) {
+            result[output_length++] = (char)(0xC0 | (codepoint >> 6));
+            result[output_length++] = (char)(0x80 | (codepoint & 0x3F));
+        } else if (codepoint <= 0xFFFF) {
+            result[output_length++] = (char)(0xE0 | (codepoint >> 12));
+            result[output_length++] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+            result[output_length++] = (char)(0x80 | (codepoint & 0x3F));
+        } else {
+            result[output_length++] = (char)(0xF0 | (codepoint >> 18));
+            result[output_length++] = (char)(0x80 | ((codepoint >> 12) & 0x3F));
+            result[output_length++] = (char)(0x80 | ((codepoint >> 6) & 0x3F));
+            result[output_length++] = (char)(0x80 | (codepoint & 0x3F));
+        }
+    }
+    result[output_length] = '\0';
+    (*env)->ReleaseStringChars(env, value, characters);
+    return result;
 }
 
 static wchar_t *decode_path(const char *value) {
@@ -43,18 +118,13 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
         throw_java(env, "Official CPython can only be initialized once per Android process.");
         return;
     }
-
-    const char *home = (*env)->GetStringUTFChars(env, home_value, NULL);
-    const char *stdlib = (*env)->GetStringUTFChars(env, stdlib_value, NULL);
-    const char *site = (*env)->GetStringUTFChars(env, site_value, NULL);
+    char *home = java_string_to_utf8(env, home_value, "runtime home");
+    char *stdlib = home != NULL ? java_string_to_utf8(env, stdlib_value, "standard library path") : NULL;
+    char *site = stdlib != NULL ? java_string_to_utf8(env, site_value, "site-packages path") : NULL;
     if (home == NULL || stdlib == NULL || site == NULL) {
-        if (home != NULL) (*env)->ReleaseStringUTFChars(env, home_value, home);
-        if (stdlib != NULL) (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
-        if (site != NULL) (*env)->ReleaseStringUTFChars(env, site_value, site);
-        throw_java(env, "Unable to read CPython runtime paths from Java.");
+        free(home); free(stdlib); free(site);
         return;
     }
-
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
     config.use_environment = 0;
@@ -62,7 +132,6 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
     config.install_signal_handlers = 0;
     config.write_bytecode = 0;
     config.module_search_paths_set = 1;
-
     char error[1024] = {0};
     wchar_t *wide_home = decode_path(home);
     PyStatus status;
@@ -76,40 +145,27 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
         snprintf(error, sizeof(error), "%s", status.err_msg != NULL ? status.err_msg : "Unable to set CPython home.");
         goto initialization_failed;
     }
-
     if (append_search_path(&config, stdlib, error, sizeof(error)) != 0 ||
-        append_search_path(&config, site, error, sizeof(error)) != 0) {
-        goto initialization_failed;
-    }
-
+        append_search_path(&config, site, error, sizeof(error)) != 0) goto initialization_failed;
     {
         char dynload[PATH_MAX];
         if (snprintf(dynload, sizeof(dynload), "%s/lib-dynload", stdlib) < (int)sizeof(dynload) &&
             access(dynload, R_OK) == 0 &&
-            append_search_path(&config, dynload, error, sizeof(error)) != 0) {
-            goto initialization_failed;
-        }
+            append_search_path(&config, dynload, error, sizeof(error)) != 0) goto initialization_failed;
     }
-
     status = Py_InitializeFromConfig(&config);
     if (PyStatus_Exception(status)) {
         snprintf(error, sizeof(error), "%s", status.err_msg != NULL ? status.err_msg : "Py_InitializeFromConfig failed.");
         goto initialization_failed;
     }
-
     PyConfig_Clear(&config);
-    (*env)->ReleaseStringUTFChars(env, home_value, home);
-    (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
-    (*env)->ReleaseStringUTFChars(env, site_value, site);
+    free(home); free(stdlib); free(site);
     g_python_initialized = 1;
     PyEval_SaveThread();
     return;
-
 initialization_failed:
     PyConfig_Clear(&config);
-    (*env)->ReleaseStringUTFChars(env, home_value, home);
-    (*env)->ReleaseStringUTFChars(env, stdlib_value, stdlib);
-    (*env)->ReleaseStringUTFChars(env, site_value, site);
+    free(home); free(stdlib); free(site);
     throw_java(env, error[0] != '\0' ? error : "Official CPython initialization failed.");
 }
 
@@ -225,14 +281,13 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         return NULL;
     }
 
-    const char *code = (*env)->GetStringUTFChars(env, code_value, NULL);
-    const char *filename = (*env)->GetStringUTFChars(env, filename_value, NULL);
-    const char *cwd = cwd_value != NULL ? (*env)->GetStringUTFChars(env, cwd_value, NULL) : NULL;
+    char *code = java_string_to_utf8(env, code_value, "Python source");
+    char *filename = code != NULL ? java_string_to_utf8(env, filename_value, "Python source name") : NULL;
+    char *cwd = filename != NULL && cwd_value != NULL
+        ? java_string_to_utf8(env, cwd_value, "Python working directory")
+        : NULL;
     if (code == NULL || filename == NULL || (cwd_value != NULL && cwd == NULL)) {
-        if (code != NULL) (*env)->ReleaseStringUTFChars(env, code_value, code);
-        if (filename != NULL) (*env)->ReleaseStringUTFChars(env, filename_value, filename);
-        if (cwd != NULL) (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
-        throw_java(env, "Unable to read Python execution request.");
+        free(code); free(filename); free(cwd);
         return NULL;
     }
 
@@ -242,9 +297,9 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
     if (cwd != NULL) {
         if (getcwd(previous_cwd, sizeof(previous_cwd)) == NULL || chdir(cwd) != 0) {
             PyGILState_Release(gil);
-            (*env)->ReleaseStringUTFChars(env, code_value, code);
-            (*env)->ReleaseStringUTFChars(env, filename_value, filename);
-            (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+            free(code);
+            free(filename);
+            free(cwd);
             throw_java(env, "Unable to change to the requested Python working directory.");
             return NULL;
         }
@@ -296,9 +351,9 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
     Py_XDECREF(original_stderr);
     int restore_failed = restore_cwd && chdir(previous_cwd) != 0;
     PyGILState_Release(gil);
-    (*env)->ReleaseStringUTFChars(env, code_value, code);
-    (*env)->ReleaseStringUTFChars(env, filename_value, filename);
-    if (cwd != NULL) (*env)->ReleaseStringUTFChars(env, cwd_value, cwd);
+    free(code);
+    free(filename);
+    free(cwd);
     if (restore_failed) {
         throw_java(env, "Python execution completed but the process working directory could not be restored.");
         return NULL;
