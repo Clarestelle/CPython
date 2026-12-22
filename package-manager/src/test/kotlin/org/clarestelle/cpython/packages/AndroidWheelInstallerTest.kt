@@ -23,18 +23,18 @@ class AndroidWheelInstallerTest {
         )
         val installer = AndroidWheelInstaller(target(home, sitePackages))
 
-        val inspection = installer.inspect(wheel)
+        val inspection = installer.inspect(wheel.toFile())
         assertEquals("demo-pkg", inspection.distribution)
         assertEquals("1.0", inspection.version)
         assertEquals("py3-none-any", inspection.compatibleTag.python + "-" + inspection.compatibleTag.abi + "-" + inspection.compatibleTag.platform)
 
-        val first = installer.install(wheel)
+        val first = installer.install(wheel.toFile())
         assertEquals(4, first.installedFiles)
         assertEquals(0, first.alreadyPresentFiles)
         assertEquals("VALUE = 42\n", Files.readString(sitePackages.resolve("demo_pkg/__init__.py")))
         assertTrue(Files.isRegularFile(sitePackages.resolve("demo_pkg-1.0.dist-info/RECORD")))
 
-        val second = installer.install(wheel)
+        val second = installer.install(wheel.toFile())
         assertEquals(0, second.installedFiles)
         assertEquals(4, second.alreadyPresentFiles)
     }
@@ -48,7 +48,7 @@ class AndroidWheelInstallerTest {
             "cp315-cp315-android_21_x86_64"
         )
         val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages"), abi = "x86_64"))
-        assertEquals("android_21_x86_64", installer.inspect(wheel).compatibleTag.platform)
+        assertEquals("android_21_x86_64", installer.inspect(wheel.toFile()).compatibleTag.platform)
     }
 
     @Test
@@ -79,7 +79,7 @@ class AndroidWheelInstallerTest {
             corruptRecord = true
         )
         val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
-        assertFailsWith<IllegalArgumentException> { installer.inspect(wheel) }
+        assertFailsWith<IllegalArgumentException> { installer.inspect(wheel.toFile()) }
         assertTrue(!Files.exists(home))
     }
 
@@ -94,7 +94,7 @@ class AndroidWheelInstallerTest {
             extraFiles = mapOf("../escape.py" to "raise RuntimeError('bad')".toByteArray())
         )
         val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
-        assertFailsWith<IllegalArgumentException> { installer.inspect(unsafe) }
+        assertFailsWith<IllegalArgumentException> { installer.inspect(unsafe.toFile()) }
 
         val mapped = createWheel(
             root.resolve("demo_pkg-1.0-py3-none-any.whl"),
@@ -105,7 +105,7 @@ class AndroidWheelInstallerTest {
                 "demo_pkg-1.0.data/data/share/demo/data.txt" to "data".toByteArray()
             )
         )
-        val result = installer.install(mapped)
+        val result = installer.install(mapped.toFile())
         assertEquals(6, result.installedFiles)
         assertEquals("print('ok')", Files.readString(home.resolve("bin/demo-tool")))
         assertEquals("data", Files.readString(home.resolve("share/demo/data.txt")))
@@ -119,8 +119,8 @@ class AndroidWheelInstallerTest {
         pythonVersion = "3.15.3",
         abi = abi,
         minAndroidApi = 24,
-        runtimeHome = home,
-        sitePackages = sitePackages
+        runtimeHome = home.toFile(),
+        sitePackages = sitePackages.toFile()
     )
 
     private fun createWheel(
