@@ -27,6 +27,20 @@ class PythonRuntimeManagerTest {
         }
     }
 
+    @Test fun managerCanRetryShutdownAfterFailure() {
+        val runtime = RetryableShutdownRuntime()
+        val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)))
+
+        manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        val failure = assertFailsWith<IllegalStateException> { manager.stop() }
+
+        assertEquals("temporary shutdown failure", failure.message)
+        assertEquals(RuntimeManagerState.FAILED, manager.snapshot().state)
+        assertEquals(runtime.descriptor.id, manager.snapshot().runtimeId)
+        assertEquals(RuntimeManagerState.STOPPED, manager.stop().state)
+        assertEquals(2, runtime.shutdownAttempts)
+    }
+
     @Test fun managerRecordsFactoryCreationFailure() {
         val factory = object : PythonRuntimeFactory {
             override val target = RuntimeTarget.OFFICIAL_CPYTHON
@@ -57,7 +71,20 @@ class PythonRuntimeManagerTest {
         assertEquals(1, runtime.shutdownCount)
     }
 
-    private class FakeFactory(private val runtime: FakeRuntime) : PythonRuntimeFactory {
+    private class RetryableShutdownRuntime : PythonRuntime {
+        override val descriptor = RuntimeDescriptor(
+            "retryable-shutdown", RuntimeTarget.OFFICIAL_CPYTHON, "3.15.3", "test-abi", "test-arch"
+        )
+        var shutdownAttempts = 0
+        override fun initialize(config: RuntimeConfig) = Unit
+        override fun execute(request: PythonExecutionRequest) = PythonExecutionResult("", "", 0, 0)
+        override fun shutdown() {
+            shutdownAttempts++
+            if (shutdownAttempts == 1) throw IllegalStateException("temporary shutdown failure")
+        }
+    }
+
+    private class FakeFactory(private val runtime: PythonRuntime) : PythonRuntimeFactory {
         override val target = runtime.descriptor.target
         override fun create(): PythonRuntime = runtime
     }

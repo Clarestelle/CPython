@@ -98,8 +98,7 @@ class PythonRuntimeManager(factories: Iterable<PythonRuntimeFactory>) {
             state = RuntimeManagerState.STOPPED
             snapshot()
         } catch (failure: Exception) {
-            // 即使 shutdown 失敗，也清除管理器持有的 Runtime 參照。
-            activeRuntime = null
+            // 保留 Runtime 參照，讓呼叫端能在修復暫時性錯誤後重試 shutdown。
             state = RuntimeManagerState.FAILED
             lastFailure = failure.message ?: failure.javaClass.name
             throw failure
