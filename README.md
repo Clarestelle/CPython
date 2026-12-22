@@ -10,7 +10,7 @@ The app owns runtime setup and lifecycle, Python execution, environment manageme
 - **Project-owned integration:** Kotlin owns Android application and lifecycle responsibilities; C11/JNI owns the native CPython boundary.
 - **Official platform interfaces first:** prefer CPython APIs, Android SDK/NDK, and JNI over adding another runtime framework.
 - **Focused dependencies:** introduce external libraries only when a concrete technical benefit justifies their maintenance, security, compatibility, and licensing costs.
-- **No parallel interpreter:** Chaquopy is not a product runtime, required dependency, or architectural foundation.
+- **Single runtime:** the app embeds and manages Official CPython directly.
 
 ## Current modules
 
@@ -21,7 +21,7 @@ The app owns runtime setup and lifecycle, Python execution, environment manageme
 | official-cpython-runtime | Official CPython 3.15.3 embedding, standard-library deployment, and JNI bridge. |
 | app | Android application host and integration boundary. |
 
-The repository still contains a legacy `chaquopy-runtime` module, product flavor, and related CI/build configuration during migration. They are transitional code only, not a second supported product target. They will be removed in isolated changes after each remaining behavior and test dependency has been accounted for.
+The product build has one application variant and one embedded Python interpreter. There is no parallel Python runtime module or runtime-specific APK flavor.
 
 ## Runtime baseline
 
@@ -47,8 +47,6 @@ Keep modules independently testable. A change to one responsibility should not r
 
 Official CPython is distributed under the Python Software Foundation License Version 2, with separate license review required for bundled components and native dependencies.
 
-The legacy Chaquopy 17.2.0 integration currently present in the repository is documented upstream as MIT-licensed. That license does not cover every package, wheel, native library, or transitive component obtained through its build system. Chaquopy is not required by the intended product architecture and is scheduled for removal.
-
 For every external source or binary retained in the product, record its exact origin, version, checksum where applicable, license, redistribution conditions, and compatibility with the Official CPython ABI and supported Android ABIs.
 
 ## Build and test
@@ -60,4 +58,4 @@ gradle :runtime-api:test :runtime-manager:test
 gradle check
 ```
 
-During the migration period, the existing build configuration still contains legacy Chaquopy plugin/Python setup. That setup is not part of the intended runtime architecture and will be removed after the remaining build and test paths are migrated to Official CPython.
+The Android build and instrumentation workflow target only the Official CPython runtime.

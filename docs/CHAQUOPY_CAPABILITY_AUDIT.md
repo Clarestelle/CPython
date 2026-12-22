@@ -18,7 +18,7 @@ For every new capability or dependency:
 2. Check whether the required behavior already exists in CPython, the Android SDK, NDK, JNI, Kotlin, or the project's current modules.
 3. Prefer a small, project-owned implementation with a narrow interface when it is practical to build, test, and maintain.
 4. Introduce a third-party library only when its concrete benefit outweighs the added dependency, integration surface, update burden, security exposure, and licensing obligations.
-5. Treat Chaquopy as optional comparison material only; do not make product or architecture decisions depend on its availability.
+5. Treat Chaquopy solely as historical comparison material; the product does not depend on its plugin, runtime, binaries, or build setup.
 6. Record ABI, Android API, Python ABI, native dependencies, data layout, security implications, provenance, version, maintenance status, and all applicable licenses for every external component.
 7. Require focused tests against Official CPython and the Android integration boundary before enabling production behavior.
 8. Remove obsolete second-runtime code and build paths in isolated changes after checking that no retained product behavior depends on them.
@@ -49,25 +49,23 @@ For every new capability or dependency:
 - Its current public contract exposes initialization, source execution, output/error capture, exit status and shutdown.
 - Current known adapter restrictions (including environment overrides and process-scoped finalization) must be treated as implementation gaps to assess, not as reasons to retain a second interpreter.
 
-### Current Chaquopy implementation
+### Removed legacy Chaquopy implementation (historical record)
 
-- chaquopy-runtime applies the Chaquopy Gradle plugin 17.2.0.
-- ChaquopyRuntime.initialize calls Python.start(AndroidPlatform(...)) and Python.getInstance().
-- Execution uses PyObject and a Python function installed into __main__.
-- shutdown releases this adapter's references but cannot stop the process-scoped Chaquopy interpreter.
-- The current module and its instrumentation test therefore validate a second Python interpreter, not a generic Android service.
-- app/build.gradle.kts currently creates official and chaquopy product flavors, and CI builds/releases both APKs. These are legacy product-structure decisions to migrate only after the capability inventory and replacement tests are complete.
+- The former module applied Chaquopy Gradle Plugin 17.2.0 and launched a separate process-scoped interpreter.
+- Its adapter used `Python.start(AndroidPlatform(...))`, `Python.getInstance()`, and `PyObject` execution.
+- Its instrumentation test validated that second interpreter, not a generic Android service.
+- The module, plugin alias, product flavor, second APK pipeline, and Chaquopy-specific CI setup have now been removed. Official CPython is the only product runtime.
 
 ### Version and compatibility observations
 
 - The repository pins Official CPython 3.15.3.
-- The repository pins Chaquopy 17.2.0 and configures Python 3.15.
+- The removed legacy integration used Chaquopy 17.2.0 and configured Python 3.15; this is historical information only.
 - Chaquopy's 17.2.0 changelog records support for Python 3.15 beginning in 17.1.0 and describes its own runtime updates. Matching the major/minor Python version does not prove binary compatibility with the Official CPython 3.15.3 distribution.
 - The current repository builds only arm64-v8a and x86_64; every candidate native library must be checked against both target ABIs, the Official CPython ABI, Android API requirements, ELF dependencies and 16 KB page-size requirements.
 
 ## Licensing and provenance gate
 
-Chaquopy 17.2.0 is documented by its upstream project and Maven metadata as MIT-licensed. That does not automatically license every package, wheel, native library, generated file, or bundled dependency which may be obtained through its build system.
+The former Chaquopy 17.2.0 integration was documented by its upstream project and Maven metadata as MIT-licensed. This historical note does not imply that Chaquopy code or binaries remain in the product, and that license did not automatically cover every package, wheel, native library, generated file, or bundled dependency obtained through its build system.
 
 Before adopting any source or binary:
 
@@ -85,10 +83,8 @@ Before adopting any source or binary:
 - [Chaquopy 17.2 changelog](https://chaquo.com/chaquopy/doc/current/changelog.html)
 - [Chaquopy runtime artifact 17.2.0 metadata](https://central.sonatype.com/artifact/com.chaquo.python.runtime/chaquopy)
 
-## Next steps
+## Migration result
 
-1. Update the top-level README and architecture diagram to describe one Official CPython product runtime and a project-owned native integration.
-2. Inventory current modules, Gradle configuration, app flavors, dependencies, instrumentation tests, and CI references to identify every remaining Chaquopy-specific path.
-3. For each retained behavior, decide whether it is genuinely required by the product and implement the smallest Official CPython / Android-native solution where needed.
-4. Remove the Chaquopy runtime, plugin, flavor, second APK publishing, and Chaquopy-only CI setup in isolated, testable changes; do not preserve them as a parallel product path.
-5. Keep only third-party components with a documented technical justification, verified provenance, license compliance, and focused tests.
+The second interpreter and its build path have been removed from the product. The app now has one Official CPython application variant, one APK build number per successful main-branch release, and one Official CPython instrumentation target.
+
+The capability inventory above is retained only as a historical comparison record. It does not authorize reintroducing Chaquopy or its runtime artifacts. Any future external dependency must pass the project's independent technical, provenance, compatibility, security, and licensing review.

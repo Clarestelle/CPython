@@ -27,12 +27,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Set up Python 3.15 for Chaquopy
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-      - name: Verify Chaquopy build Python
-        run: python -c "import sys; assert sys.version_info[:2] == (3, 15), sys.version"
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -142,7 +136,7 @@ jobs:
             echo "Verified CPython 3.15.3 $abi: $library_count ELF shared libraries"
             sha256sum "$archive"
           done
-      - name: Allocate unique APK build numbers
+      - name: Allocate unique APK build number
         id: build_number
         shell: bash
         run: |
@@ -150,99 +144,80 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
             git fetch --force --tags
             latest_build_number="$(git tag --list 'apk-build-*' | sed -nE 's/^apk-build-([0-9]+)$/\1/p' | sort -n | tail -n 1)"
-            latest_build_number="${latest_build_number:-9}"
-            official_number=$((latest_build_number + 1))
+            latest_build_number="${latest_build_number:-25}"
+            build_number=$((latest_build_number + 1))
           else
-            official_number=$((GITHUB_RUN_NUMBER * 2))
+            build_number=$((GITHUB_RUN_NUMBER))
           fi
-          chaquopy_number=$((official_number + 1))
-          if (( official_number < 1 || chaquopy_number > 2100000000 )); then
-            echo "::error::APK build numbers are outside Android versionCode limits."
+          if (( build_number < 1 || build_number > 2100000000 )); then
+            echo "::error::APK build number is outside Android versionCode limits."
             exit 1
           fi
-          echo "official=$official_number" >> "$GITHUB_OUTPUT"
-          echo "chaquopy=$chaquopy_number" >> "$GITHUB_OUTPUT"
-          echo "Allocated Official CPython APK build: $official_number"
-          echo "Allocated Chaquopy APK build: $chaquopy_number"
+          echo "build=$build_number" >> "$GITHUB_OUTPUT"
+          echo "Allocated Official CPython APK build: $build_number"
       - name: Test runtime modules
         run: gradle --no-daemon :runtime-api:test :runtime-manager:test
       - name: Build Official CPython debug APK
-        run: gradle --no-daemon -PbuildNumber=${{ steps.build_number.outputs.official }} :app:assembleOfficialDebug
-      - name: Build Chaquopy debug APK
-        run: gradle --no-daemon -PbuildNumber=${{ steps.build_number.outputs.chaquopy }} :app:assembleChaquopyDebug
-      - name: Verify and name both installable APKs
+        run: gradle --no-daemon -PbuildNumber=${{ steps.build_number.outputs.build }} :app:assembleDebug
+      - name: Verify and name Official CPython APK
         id: apk
         shell: bash
         env:
-          OFFICIAL_BUILD_NUMBER: ${{ steps.build_number.outputs.official }}
-          CHAQUOPY_BUILD_NUMBER: ${{ steps.build_number.outputs.chaquopy }}
+          BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
         run: |
           set -euo pipefail
           mkdir -p dist
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           if [[ -z "$aapt" || ! -x "$aapt" ]]; then
-            echo "::error::Android aapt tool was not found; cannot verify APK manifests."
+            echo "::error::Android aapt tool was not found; cannot verify APK manifest."
             exit 1
           fi
           if [[ -z "$apksigner" || ! -x "$apksigner" ]]; then
-            echo "::error::Android apksigner tool was not found; cannot verify APK signatures."
+            echo "::error::Android apksigner tool was not found; cannot verify APK signature."
             exit 1
           fi
 
-          verify_apk() {
-            local flavor="$1"
-            local build_number="$2"
-            local source_apk="$3"
-            local apk_name="CPython-0.1.0-alpha-${flavor}-build-${build_number}.apk"
-            local apk_path="dist/$apk_name"
+          source_apk="app/build/outputs/apk/debug/app-debug.apk"
+          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
+          apk_path="dist/$apk_name"
+          if [[ ! -s "$source_apk" ]]; then
+            echo "::error::Gradle completed but Official CPython APK is missing or empty: $source_apk"
+            exit 1
+          fi
+          cp "$source_apk" "$apk_path"
+          if [[ ! -s "$apk_path" ]]; then
+            echo "::error::Official CPython APK copy is missing or empty: $apk_path"
+            exit 1
+          fi
 
-            if [[ ! -s "$source_apk" ]]; then
-              echo "::error::Gradle completed but $flavor APK is missing or empty: $source_apk"
-              return 1
-            fi
-            cp "$source_apk" "$apk_path"
-            if [[ ! -s "$apk_path" ]]; then
-              echo "::error::$flavor APK copy is missing or empty: $apk_path"
-              return 1
-            fi
-
-            local badging
-            badging="$("$aapt" dump badging "$apk_path")"
-            printf '%s\n' "$badging" | grep -Eq "versionCode='$build_number'([[:space:]]|$)" || {
-              echo "::error::$flavor APK versionCode does not match $build_number."
-              return 1
-            }
-            printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
-              echo "::error::$flavor APK versionName does not match 0.1.0-alpha."
-              return 1
-            }
-            "$apksigner" verify --verbose --print-certs "$apk_path" || {
-              echo "::error::$flavor APK signature verification failed: $apk_path"
-              return 1
-            }
-            echo "Verified $flavor APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
-            sha256sum "$apk_path"
+          badging="$("$aapt" dump badging "$apk_path")"
+          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
+            echo "::error::Official CPython APK versionCode does not match $BUILD_NUMBER."
+            exit 1
           }
-
-          verify_apk "official" "$OFFICIAL_BUILD_NUMBER" \
-            "app/build/outputs/apk/official/debug/app-official-debug.apk"
-          verify_apk "chaquopy" "$CHAQUOPY_BUILD_NUMBER" \
-            "app/build/outputs/apk/chaquopy/debug/app-chaquopy-debug.apk"
-
-          echo "official_path=dist/CPython-0.1.0-alpha-official-build-$OFFICIAL_BUILD_NUMBER.apk" >> "$GITHUB_OUTPUT"
-          echo "chaquopy_path=dist/CPython-0.1.0-alpha-chaquopy-build-$CHAQUOPY_BUILD_NUMBER.apk" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
+            echo "::error::Official CPython APK versionName does not match 0.1.0-alpha."
+            exit 1
+          }
+          "$apksigner" verify --verbose --print-certs "$apk_path" || {
+            echo "::error::Official CPython APK signature verification failed: $apk_path"
+            exit 1
+          }
+          echo "Verified Official CPython APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
+          sha256sum "$apk_path"
+          echo "path=$apk_path" >> "$GITHUB_OUTPUT"
       - name: Verify complete project checks
         run: gradle --no-daemon check
       - name: Build and verify R8-minified Official CPython release APK
         shell: bash
         env:
-          BUILD_NUMBER: ${{ steps.build_number.outputs.official }}
+          BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
         run: |
           set -euo pipefail
-          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleOfficialRelease
-          release_apk="app/build/outputs/apk/official/release/app-official-release-unsigned.apk"
-          mapping="app/build/outputs/mapping/officialRelease/mapping.txt"
+          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleRelease
+          release_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+          mapping="app/build/outputs/mapping/release/mapping.txt"
           if [[ ! -s "$release_apk" || ! -s "$mapping" ]]; then
             echo "::error::Official R8 APK or mapping is missing or empty."
             exit 1
@@ -258,36 +233,15 @@ jobs:
           sha256sum "$release_apk" "$mapping"
           echo "Verified Official CPython R8 APK and mapping."
 
-      - name: Build and verify R8-minified Chaquopy release APK
+      - name: Verify 16 KB native library compatibility in both Official CPython APK variants
         shell: bash
         env:
-          BUILD_NUMBER: ${{ steps.build_number.outputs.chaquopy }}
-        run: |
-          set -euo pipefail
-          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleChaquopyRelease
-          release_apk="app/build/outputs/apk/chaquopy/release/app-chaquopy-release-unsigned.apk"
-          mapping="app/build/outputs/mapping/chaquopyRelease/mapping.txt"
-          if [[ ! -s "$release_apk" || ! -s "$mapping" ]]; then
-            echo "::error::Chaquopy R8 APK or mapping is missing or empty."
-            exit 1
-          fi
-          grep -Fq 'org.clarestelle.cpython.chaquopy.ChaquopyRuntime -> org.clarestelle.cpython.chaquopy.ChaquopyRuntime:' "$mapping" || {
-            echo "::error::Chaquopy R8 mapping does not preserve the Chaquopy Runtime Adapter."
-            exit 1
-          }
-          sha256sum "$release_apk" "$mapping"
-          echo "Verified Chaquopy R8 APK and mapping."
-
-      - name: Verify 16 KB native library compatibility in all APK variants
-        shell: bash
-        env:
-          OFFICIAL_DEBUG_APK: dist/CPython-0.1.0-alpha-official-build-${{ steps.build_number.outputs.official }}.apk
-          CHAQUOPY_DEBUG_APK: dist/CPython-0.1.0-alpha-chaquopy-build-${{ steps.build_number.outputs.chaquopy }}.apk
-          OFFICIAL_RELEASE_APK: app/build/outputs/apk/official/release/app-official-release-unsigned.apk
-          CHAQUOPY_RELEASE_APK: app/build/outputs/apk/chaquopy/release/app-chaquopy-release-unsigned.apk
+          OFFICIAL_DEBUG_APK: ${{ steps.apk.outputs.path }}
+          OFFICIAL_RELEASE_APK: app/build/outputs/apk/release/app-release-unsigned.apk
         run: |
           set -euo pipefail
           python - <<'PY'
+          import os
           import os
           import re
           import struct
@@ -297,9 +251,7 @@ jobs:
 
           apk_paths = {
               "official-debug": os.environ["OFFICIAL_DEBUG_APK"],
-              "chaquopy-debug": os.environ["CHAQUOPY_DEBUG_APK"],
               "official-release": os.environ["OFFICIAL_RELEASE_APK"],
-              "chaquopy-release": os.environ["CHAQUOPY_RELEASE_APK"],
           }
           page_size = 16 * 1024
           expected_abis = {"arm64-v8a", "x86_64"}
@@ -444,7 +396,7 @@ jobs:
           id
           ls -l /dev/kvm || true
           exit 1
-      - name: Run Official CPython and Chaquopy on Android emulator
+      - name: Run Official CPython on Android emulator
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
@@ -459,44 +411,31 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash .github/run-android-instrumentation.sh
-      - name: Upload both directly installable APK artifacts
+      - name: Upload directly installable Official CPython APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: cpython-android-builds-${{ steps.build_number.outputs.official }}-${{ steps.build_number.outputs.chaquopy }}
-          path: |
-            ${{ steps.apk.outputs.official_path }}
-            ${{ steps.apk.outputs.chaquopy_path }}
+          name: cpython-android-build-${{ steps.build_number.outputs.build }}
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
-      - name: Publish both direct APK downloads
+      - name: Publish direct Official CPython APK download
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OFFICIAL_APK_PATH: ${{ steps.apk.outputs.official_path }}
-          CHAQUOPY_APK_PATH: ${{ steps.apk.outputs.chaquopy_path }}
-          OFFICIAL_BUILD_NUMBER: ${{ steps.build_number.outputs.official }}
-          CHAQUOPY_BUILD_NUMBER: ${{ steps.build_number.outputs.chaquopy }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+          BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
         shell: bash
         run: |
           set -euo pipefail
-          tag_name="apk-build-$CHAQUOPY_BUILD_NUMBER"
-          gh release create "$tag_name" \
-            "$OFFICIAL_APK_PATH#CPython-0.1.0-alpha-official-build-$OFFICIAL_BUILD_NUMBER.apk" \
-            "$CHAQUOPY_APK_PATH#CPython-0.1.0-alpha-chaquopy-build-$CHAQUOPY_BUILD_NUMBER.apk" \
-            --prerelease \
-            --title "CPython 0.1.0-alpha (Builds $OFFICIAL_BUILD_NUMBER-$CHAQUOPY_BUILD_NUMBER)" \
-            --notes "Two isolated Android runtime APKs. Official CPython build: $OFFICIAL_BUILD_NUMBER. Chaquopy build: $CHAQUOPY_BUILD_NUMBER. Commit: $GITHUB_SHA. Official SHA-256: $(sha256sum "$OFFICIAL_APK_PATH" | cut -d ' ' -f 1). Chaquopy SHA-256: $(sha256sum "$CHAQUOPY_APK_PATH" | cut -d ' ' -f 1)."
+          tag_name="apk-build-$BUILD_NUMBER"
+          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
+          apk_sha256="$(sha256sum "$APK_PATH" | cut -d ' ' -f 1)"
+          gh release create "$tag_name" "$APK_PATH#$apk_name" --prerelease --title "CPython 0.1.0-alpha (Build $BUILD_NUMBER)" --notes "Official CPython 3.15.3 Android APK. Build: $BUILD_NUMBER. Commit: $GITHUB_SHA. SHA-256: $apk_sha256."
 
           release_json="$(gh release view "$tag_name" --json tagName,isPrerelease,assets)"
-          printf '%s' "$release_json" | jq -e \
-            --arg tag "$tag_name" \
-            --arg official "CPython-0.1.0-alpha-official-build-$OFFICIAL_BUILD_NUMBER.apk" \
-            --arg chaquopy "CPython-0.1.0-alpha-chaquopy-build-$CHAQUOPY_BUILD_NUMBER.apk" '
-              .tagName == $tag and .isPrerelease == true and
-              any(.assets[]; .name == $official and .size > 0) and
-              any(.assets[]; .name == $chaquopy and .size > 0)
+          printf '%s' "$release_json" | jq -e --arg tag "$tag_name" --arg apk "$apk_name" '
             ' >/dev/null || {
-              echo "::error::Release exists but one or both direct APK assets failed verification."
+              echo "::error::Release exists but the direct Official CPython APK asset failed verification."
               exit 1
             }
-          echo "Both direct APK releases verified: $tag_name"
+          echo "Direct Official CPython APK release verified: $tag_name"

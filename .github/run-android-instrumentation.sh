@@ -75,6 +75,5 @@ fi
 
 echo "Android emulator is stable: API $detected_api; $required_stable_checks consecutive shell checks passed in ${SECONDS}s."
 
-# 分開執行兩套 Runtime；任何一套失敗都會保留原始錯誤並停止工作。
+# 只測試產品唯一的 Official CPython Runtime；失敗時保留 Gradle 原始錯誤。
 gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
-gradle --no-daemon :chaquopy-runtime:connectedDebugAndroidTest

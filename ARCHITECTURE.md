@@ -95,12 +95,12 @@ The official upstream Android Testbed at CPython tag `v3.15.3` is the implementa
 
 Implemented: runtime-neutral contracts, synchronized lifecycle coordinator, Android application host, launcher icon resources, and focused unit tests. The Official CPython native runtime integration is present in the repository and has passed the currently configured build and focused emulator checks; that does not establish completion of package installation, full lifecycle behavior, or every device compatibility requirement.
 
-Migration note: the repository still contains a legacy Chaquopy adapter, flavor, and CI/build setup. They are transitional implementation remnants, not intended architecture. Remove them through separate, verified changes after their references and any required tests have been migrated.
+The legacy second-runtime adapter, product flavor, Gradle plugin, and CI path have been removed. The app now builds and tests only the Official CPython runtime.
 
 
 ## Official CPython Runtime module
 
-The `:official-cpython-runtime` Android library is the concrete Official CPython backend. It depends on `:runtime-api`; it does not depend on `:runtime-manager`, Chaquopy, DroidPy, or Frostwork. The Android app may register its factory with `:runtime-manager` at the application boundary.
+The `:official-cpython-runtime` Android library is the sole product Python backend. It depends on `:runtime-api`; it does not depend on `:runtime-manager`, DroidPy, or Frostwork. The Android app may register its factory with `:runtime-manager` at the application boundary.
 
 The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
 
@@ -111,7 +111,7 @@ The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
 
 The native interpreter is process-scoped. `Py_FinalizeEx` is irreversible for this adapter, so after `shutdown()` the Official CPython backend cannot be initialized again in the same Android process; the app process must be restarted. This constraint is explicit rather than silently pretending that a finalized interpreter can be restarted.
 
-The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip integration, interactive stdin/REPL, and full application UI integration are not included in this first native-runtime step. Chaquopy is not part of the product runtime design.
+The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. Package installation, pip integration, interactive stdin/REPL, and full application UI integration are not included in this first native-runtime step.
 
 Before distributing the bundled upstream libraries, complete a per-file license inventory for all `lib*_python.so` dependencies and ship the required notices. A successful native build is not evidence that all third-party redistribution obligations have been met.
 
