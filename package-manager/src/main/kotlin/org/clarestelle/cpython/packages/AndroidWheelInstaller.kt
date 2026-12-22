@@ -457,8 +457,12 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
             missing.add(current)
             current = current.parentFile
         }
-        require(current != null && current.path == canonicalRoot.path && current.isDirectory) {
-            "Runtime Home is missing or is not a directory: $canonicalRoot"
+        require(
+            current != null &&
+                current.isDirectory &&
+                (current.path == canonicalRoot.path || current.path.startsWith(rootPrefix))
+        ) {
+            "Wheel parent path is not a directory inside Runtime Home: $current (root=$canonicalRoot)"
         }
         require(canonicalPath.isDirectory || canonicalPath.mkdirs()) {
             "Unable to create wheel destination directory: $canonicalPath"

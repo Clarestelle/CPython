@@ -28,13 +28,7 @@ class AndroidWheelInstallerTest {
         assertEquals("1.0", inspection.version)
         assertEquals("py3-none-any", inspection.compatibleTag.python + "-" + inspection.compatibleTag.abi + "-" + inspection.compatibleTag.platform)
 
-        val first = try {
-            installer.install(wheel.toFile())
-        } catch (failure: Exception) {
-            System.err.println("Universal wheel install diagnostic:")
-            failure.printStackTrace()
-            throw failure
-        }
+        val first = installer.install(wheel.toFile())
         assertEquals(4, first.installedFiles)
         assertEquals(0, first.alreadyPresentFiles)
         assertEquals("VALUE = 42\n", Files.readString(sitePackages.resolve("demo_pkg/__init__.py")))
@@ -111,13 +105,7 @@ class AndroidWheelInstallerTest {
                 "demo_pkg-1.0.data/data/share/demo/data.txt" to "data".toByteArray()
             )
         )
-        val result = try {
-            installer.install(mapped.toFile())
-        } catch (failure: Exception) {
-            System.err.println("Mapped wheel install diagnostic:")
-            failure.printStackTrace()
-            throw failure
-        }
+        val result = installer.install(mapped.toFile())
         assertEquals(6, result.installedFiles)
         assertEquals("print('ok')", Files.readString(home.resolve("bin/demo-tool")))
         assertEquals("data", Files.readString(home.resolve("share/demo/data.txt")))
