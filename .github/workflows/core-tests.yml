@@ -420,9 +420,11 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 30
-          target: default
+          api-level: 35
+          system-image-api-level: 35
+          target: google_apis
           arch: x86_64
+          emulator-boot-timeout: 600
           profile: pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
