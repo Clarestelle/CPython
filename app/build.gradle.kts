@@ -54,12 +54,19 @@ dependencies {
 
 // 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
 val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
-    onlyIf { !providers.gradleProperty("buildNumber").isPresent }
+    onlyIf {
+        val assembleDebug = tasks.findByName("assembleDebug")
+        !providers.gradleProperty("buildNumber").isPresent &&
+            assembleDebug != null &&
+            assembleDebug.state.executed &&
+            assembleDebug.state.failure == null
+    }
     doLast {
         localBuildCounterFile.writeText("${buildNumberProvider.get()}\n")
     }
 }
 
-tasks.named("assembleDebug") {
+// Android Gradle Plugin 會延後註冊 Variant 任務，因此使用 matching/configureEach。
+tasks.matching { it.name == "assembleDebug" }.configureEach {
     finalizedBy(recordLocalBuildNumber)
 }
