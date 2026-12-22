@@ -24,6 +24,17 @@ val buildNumberProvider = providers.gradleProperty("buildNumber")
         previousBuildNumber + 1
     })
 
+val releaseStoreFile = providers.environmentVariable("CPYTHON_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+val hasReleaseSigning = listOf(
+    releaseStoreFile,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "org.clarestelle.cpython"
     compileSdk = 36
@@ -36,9 +47,26 @@ android {
         versionName = "0.1.0-alpha"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             // Release 使用 R8 縮減程式碼與 Android resources。
+            // 正式 main 建置使用既有長期 Keystore；無 Secrets 的 PR 使用 Debug key。
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

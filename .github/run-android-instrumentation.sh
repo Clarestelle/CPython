@@ -77,3 +77,31 @@ echo "Android emulator is stable: API $detected_api; $required_stable_checks con
 
 # 只測試產品唯一的 Official CPython Runtime；失敗時保留 Gradle 原始錯誤。
 gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+
+# Install and launch the exact R8-minified APK that will be uploaded and published.
+release_apk="${OFFICIAL_RELEASE_APK:-}"
+if [[ -z "$release_apk" || ! -s "$release_apk" ]]; then
+  echo "::error::The final R8 Official CPython APK is missing or empty: $release_apk"
+  exit 1
+fi
+
+adb install -r "$release_apk"
+installed_apk="$(adb shell pm path org.clarestelle.cpython | tr -d '\r' | head -n 1)"
+if [[ "$installed_apk" != package:* ]]; then
+  echo "::error::The R8 Official CPython APK was not installed as org.clarestelle.cpython."
+  exit 1
+fi
+
+launch_result="$(adb shell am start -W -n org.clarestelle.cpython/.MainActivity 2>&1)"
+printf '%s\n' "$launch_result"
+printf '%s\n' "$launch_result" | grep -Fq 'Status: ok' || {
+  echo "::error::The installed R8 Official CPython APK failed to launch."
+  exit 1
+}
+app_pid="$(adb shell pidof org.clarestelle.cpython | tr -d '\r' || true)"
+if [[ -z "$app_pid" ]]; then
+  echo "::error::The R8 Official CPython app process did not remain alive after launch."
+  exit 1
+fi
+
+echo "R8 Official CPython APK installed and launched successfully: $installed_apk (pid $app_pid)."

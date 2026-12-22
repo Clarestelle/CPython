@@ -209,17 +209,52 @@ jobs:
           echo "path=$apk_path" >> "$GITHUB_OUTPUT"
       - name: Verify complete project checks
         run: gradle --no-daemon check
+      - name: Prepare Official CPython release signing key
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for secret_name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Required GitHub Secret $secret_name is missing or empty."
+              exit 1
+            fi
+          done
+
+          keystore_path="$RUNNER_TEMP/cpython-release-keystore.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          if [[ ! -s "$keystore_path" ]]; then
+            echo "::error::Decoded release Keystore is missing or empty."
+            exit 1
+          fi
+          keytool -list -keystore "$keystore_path" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null || {
+            echo "::error::Release Keystore, store password, or key alias validation failed."
+            exit 1
+          }
+          echo "CPYTHON_RELEASE_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
+          echo "Verified the configured Official CPython release Keystore and alias."
       - name: Build and verify R8-minified Official CPython release APK
+        id: release_apk
         shell: bash
         env:
           BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleRelease
-          release_apk="app/build/outputs/apk/release/app-release-unsigned.apk"
+
+          source_apk="app/build/outputs/apk/release/app-release.apk"
           mapping="app/build/outputs/mapping/release/mapping.txt"
-          if [[ ! -s "$release_apk" || ! -s "$mapping" ]]; then
-            echo "::error::Official R8 APK or mapping is missing or empty."
+          if [[ ! -s "$source_apk" || ! -s "$mapping" ]]; then
+            echo "::error::Signed R8 APK or mapping is missing or empty."
             exit 1
           fi
           grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping" || {
@@ -230,14 +265,51 @@ jobs:
             echo "::error::Official R8 mapping does not preserve the Official CPython Runtime Adapter."
             exit 1
           }
-          sha256sum "$release_apk" "$mapping"
-          echo "Verified Official CPython R8 APK and mapping."
+
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          if [[ -z "$aapt" || ! -x "$aapt" || -z "$apksigner" || ! -x "$apksigner" ]]; then
+            echo "::error::Android aapt or apksigner tool was not found."
+            exit 1
+          fi
+          badging="$("$aapt" dump badging "$source_apk")"
+          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
+            echo "::error::R8 APK versionCode does not match $BUILD_NUMBER."
+            exit 1
+          }
+          printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
+            echo "::error::R8 APK versionName does not match 0.1.0-alpha."
+            exit 1
+          }
+          "$apksigner" verify --verbose --print-certs "$source_apk" || {
+            echo "::error::R8 APK signature verification failed."
+            exit 1
+          }
+          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -n 1)"
+          if [[ -z "$cert_sha256" ]]; then
+            echo "::error::Could not read the R8 APK signing certificate SHA-256 fingerprint."
+            exit 1
+          fi
+
+          mkdir -p dist
+          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
+          apk_path="dist/$apk_name"
+          cp "$source_apk" "$apk_path"
+          if [[ ! -s "$apk_path" ]]; then
+            echo "::error::Final R8 APK is missing or empty: $apk_path"
+            exit 1
+          fi
+          echo "Verified final R8-minified APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
+          echo "Signing certificate SHA-256: $cert_sha256"
+          sha256sum "$apk_path" "$mapping"
+          echo "path=$apk_path" >> "$GITHUB_OUTPUT"
+          echo "certificate_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
 
       - name: Verify 16 KB native library compatibility in both Official CPython APK variants
         shell: bash
         env:
           OFFICIAL_DEBUG_APK: ${{ steps.apk.outputs.path }}
-          OFFICIAL_RELEASE_APK: app/build/outputs/apk/release/app-release-unsigned.apk
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -400,6 +472,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
         with:
           api-level: 35
           system-image-api-level: 35
@@ -414,14 +487,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpython-android-build-${{ steps.build_number.outputs.build }}
-          path: ${{ steps.apk.outputs.path }}
+          path: ${{ steps.release_apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
       - name: Publish direct Official CPython APK download
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APK_PATH: ${{ steps.apk.outputs.path }}
+          APK_PATH: ${{ steps.release_apk.outputs.path }}
           BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
         shell: bash
         run: |
@@ -429,7 +502,7 @@ jobs:
           tag_name="apk-build-$BUILD_NUMBER"
           apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
           apk_sha256="$(sha256sum "$APK_PATH" | cut -d ' ' -f 1)"
-          gh release create "$tag_name" "$APK_PATH#$apk_name" --prerelease --title "CPython 0.1.0-alpha (Build $BUILD_NUMBER)" --notes "Official CPython 3.15.3 Android APK. Build: $BUILD_NUMBER. Commit: $GITHUB_SHA. SHA-256: $apk_sha256."
+          gh release create "$tag_name" "$APK_PATH#$apk_name" --prerelease --title "CPython 0.1.0-alpha (Build $BUILD_NUMBER)" --notes "Official CPython 3.15.3 Android R8-minified and release-signed APK. Build: $BUILD_NUMBER. Commit: $GITHUB_SHA. SHA-256: $apk_sha256. Signing certificate SHA-256: ${{ steps.release_apk.outputs.certificate_sha256 }}."
 
           release_json="$(gh release view "$tag_name" --json tagName,isPrerelease,assets)"
           printf '%s' "$release_json" | jq -e --arg tag "$tag_name" --arg apk "$apk_name" '.tagName == $tag and .isPrerelease == true and any(.assets[]; .name == $apk and .size > 0)' >/dev/null || {
@@ -437,3 +510,9 @@ jobs:
               exit 1
             }
           echo "Direct Official CPython APK release verified: $tag_name"
+      - name: Remove temporary release Keystore
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/cpython-release-keystore.jks"
