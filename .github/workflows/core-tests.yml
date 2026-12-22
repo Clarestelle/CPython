@@ -141,14 +141,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF" == "refs/heads/main" ]]; then
-            git fetch --force --tags
-            latest_build_number="$(git tag --list 'apk-build-*' | sed -nE 's/^apk-build-([0-9]+)$/\1/p' | sort -n | tail -n 1)"
-            latest_build_number="${latest_build_number:-25}"
-            build_number=$((latest_build_number + 1))
-          else
-            build_number=$((GITHUB_RUN_NUMBER))
-          fi
+          # 使用 Workflow Run Number + Attempt，避免依賴可被清理的 Release Tag，
+          # 同一輪重新執行也會取得不同的 APK versionCode。
+          build_number=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
           if (( build_number < 1 || build_number > 2100000000 )); then
             echo "::error::APK build number is outside Android versionCode limits."
             exit 1
