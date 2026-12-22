@@ -1,0 +1,2 @@
+# Local APK build counter; CI uses immutable apk-build-N release tags.
+.local-build-number

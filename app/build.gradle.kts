@@ -3,6 +3,27 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+val localBuildCounterFile = rootProject.file(".local-build-number")
+val buildNumberProvider = providers.gradleProperty("buildNumber")
+    .map { rawValue ->
+        rawValue.toIntOrNull()
+            ?.takeIf { it in 1..2_100_000_000 }
+            ?: throw GradleException("buildNumber must be an integer between 1 and 2100000000.")
+    }
+    .orElse(providers.provider {
+        // 本機建置使用忽略追蹤的計數檔；首次從既有 Build 2 接續。
+        val previousBuildNumber = if (localBuildCounterFile.isFile) {
+            localBuildCounterFile.readText().trim().toIntOrNull()
+                ?: throw GradleException("Invalid local build counter: ${localBuildCounterFile.absolutePath}")
+        } else {
+            2
+        }
+        if (previousBuildNumber !in 0 until 2_100_000_000) {
+            throw GradleException("Local build counter is outside the supported Android versionCode range.")
+        }
+        previousBuildNumber + 1
+    })
+
 android {
     namespace = "org.clarestelle.cpython"
     compileSdk = 36
@@ -11,7 +32,7 @@ android {
         applicationId = "org.clarestelle.cpython"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = buildNumberProvider.get()
         versionName = "0.1.0-alpha"
     }
 
@@ -29,4 +50,16 @@ kotlin {
 
 dependencies {
     implementation(project(":runtime-manager"))
+}
+
+// 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
+val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
+    onlyIf { !providers.gradleProperty("buildNumber").isPresent }
+    doLast {
+        localBuildCounterFile.writeText("${buildNumberProvider.get()}\n")
+    }
+}
+
+tasks.named("assembleDebug") {
+    finalizedBy(recordLocalBuildNumber)
 }
