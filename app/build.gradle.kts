@@ -96,7 +96,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
-// 只有 APK 建置任務成功後才更新本機計數，CI 由成功發布的 build tag 管理全域序號。
+// 只有 APK 建置任務成功後才更新本機計數；CI 由 Workflow Run Number + Attempt 傳入 buildNumber。
 val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
     onlyIf {
         val successfulApkAssembly = listOf("assembleDebug", "assembleRelease").any { taskName ->
