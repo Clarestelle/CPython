@@ -1,0 +1,91 @@
+package org.clarestelle.cpython
+
+import android.app.Application
+import android.util.Log
+import org.clarestelle.cpython.api.PythonExecutionRequest
+import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.api.RuntimeConfig
+import org.clarestelle.cpython.api.RuntimeTarget
+import org.clarestelle.cpython.manager.PythonRuntimeFactory
+import org.clarestelle.cpython.manager.PythonRuntimeManager
+import org.clarestelle.cpython.manager.RuntimeManagerSnapshot
+import org.clarestelle.cpython.manager.RuntimeManagerState
+import org.clarestelle.cpython.official.OfficialCpythonRuntime
+import java.io.File
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+/**
+ * App-scoped owner of the process-scoped Official CPython interpreter.
+ *
+ * Activity recreation must not create or finalize another interpreter.
+ */
+class CpythonApplication : Application() {
+    private val runtimeManager: PythonRuntimeManager by lazy {
+        PythonRuntimeManager(
+            listOf(
+                object : PythonRuntimeFactory {
+                    override val target = RuntimeTarget.OFFICIAL_CPYTHON
+                    override fun create() = OfficialCpythonRuntime(this@CpythonApplication)
+                }
+            )
+        )
+    }
+
+    /** Serializes initialization and script execution away from the Android UI thread. */
+    val runtimeExecutor: ExecutorService by lazy {
+        Executors.newSingleThreadExecutor { task ->
+            Thread(task, "cpython-runtime-worker").apply { isDaemon = true }
+        }
+    }
+
+    @Synchronized
+    fun ensureRuntime(): RuntimeManagerSnapshot {
+        val current = runtimeManager.snapshot()
+        if (current.state == RuntimeManagerState.READY) return current
+        check(current.state == RuntimeManagerState.IDLE) {
+            "Official CPython cannot be started from Runtime Manager state ${current.state}: ${current.lastFailure.orEmpty()}"
+        }
+
+        Log.i(TAG, "Starting Official CPython 3.15.3.")
+        return try {
+            runtimeManager.start(RuntimeTarget.OFFICIAL_CPYTHON, createRuntimeConfig()).also { snapshot ->
+                Log.i(TAG, "Official CPython ready: id=${snapshot.runtimeId}, state=${snapshot.state}.")
+            }
+        } catch (failure: Exception) {
+            Log.e(TAG, "Official CPython initialization failed.", failure)
+            throw failure
+        }
+    }
+
+    fun executePython(source: String): PythonExecutionResult {
+        require(source.isNotBlank()) { "Python source code must not be blank." }
+        val result = runtimeManager.execute(
+            PythonExecutionRequest(
+                code = source,
+                sourceName = "<android-editor>"
+            )
+        )
+        Log.i(
+            TAG,
+            "Python execution completed: exitCode=${result.exitCode}, durationMs=${result.durationMillis}, stdoutChars=${result.standardOutput.length}, stderrChars=${result.standardError.length}."
+        )
+        if (result.exitCode != 0) {
+            Log.w(TAG, "Python execution returned a non-zero exit code: ${result.exitCode}.")
+        }
+        return result
+    }
+
+    private fun createRuntimeConfig(): RuntimeConfig {
+        val home = File(filesDir, "official-cpython")
+        return RuntimeConfig(
+            runtimeHome = home.absolutePath,
+            standardLibraryPath = File(home, "lib/python3.15").absolutePath,
+            sitePackagesPath = File(home, "site-packages").absolutePath
+        )
+    }
+
+    companion object {
+        private const val TAG = "CPythonApp"
+    }
+}

@@ -75,8 +75,9 @@ fi
 
 echo "Android emulator is stable: API $detected_api; $required_stable_checks consecutive shell checks passed in ${SECONDS}s."
 
-# 只測試產品唯一的 Official CPython Runtime；失敗時保留 Gradle 原始錯誤。
+# 先驗證 Runtime 模組本身，再驗證 App 層實際呼叫官方 CPython。
 gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+gradle --no-daemon :app:connectedDebugAndroidTest
 
 # Install and launch the exact R8-minified APK that will be uploaded and published.
 release_apk="${OFFICIAL_RELEASE_APK:-}"
