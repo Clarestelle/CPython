@@ -64,6 +64,11 @@ class MainActivityWheelUiInteractionTest {
                 "CPython main screen did not appear."
             }
 
+            assertTrue(
+                "Workspace must use the native Android Toolbar.",
+                device.wait(Until.hasObject(By.clazz("android.widget.Toolbar")), 5_000L)
+            )
+
             val runButton = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.run")), 20_000L)
             ) { "Run Python button was not found." }
