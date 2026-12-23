@@ -106,7 +106,11 @@ class MainActivityWheelUiInteractionTest {
                 wheelEntry != null
             )
             captureAndPublish(device, context, evidenceDirectory, "07-wheel-ui-picker.png")
-            requireNotNull(wheelEntry).click()
+            // 截圖會新增至 MediaStore，Recent 清單可能重新排序；重新取得節點避免點擊過期座標。
+            val refreshedWheelEntry = requireNotNull(
+                device.wait(Until.findObject(By.text(filename)), 8_000L)
+            ) { "Generated Wheel disappeared after publishing the picker screenshot: $filename" }
+            refreshedWheelEntry.click()
 
             assertTrue(
                 "Selecting the Wheel did not return to CPython.",
