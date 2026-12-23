@@ -32,13 +32,13 @@ class PythonRuntimeManagerTest {
             val execution = executor.submit<PythonExecutionResult> {
                 manager.execute(PythonExecutionRequest("while True: pass"))
             }
-            assertTrue("Execution must enter the runtime before cancellation.", runtime.started.await(10, TimeUnit.SECONDS))
-            assertTrue("Cancellation must be accepted while execute holds the manager monitor.", manager.cancelCurrentExecution())
+            assertTrue(runtime.started.await(10, TimeUnit.SECONDS), "Execution must enter the runtime before cancellation.")
+            assertTrue(manager.cancelCurrentExecution(), "Cancellation must be accepted while execute holds the manager monitor.")
             val result = execution.get(10, TimeUnit.SECONDS)
             assertTrue(result.wasCancelled)
             assertEquals(130, result.exitCode)
             assertEquals(RuntimeManagerState.READY, manager.snapshot().state)
-            assertFalse("A completed execution must not be cancellable.", manager.cancelCurrentExecution())
+            assertFalse(manager.cancelCurrentExecution(), "A completed execution must not be cancellable.")
         } finally {
             executor.shutdownNow()
         }
