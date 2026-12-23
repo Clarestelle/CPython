@@ -256,6 +256,9 @@ private fun JsonObject.optionalBoolean(name: String): Boolean? {
     return value.asBoolean
 }
 
+private fun JsonObject.optionalArray(name: String) =
+    get(name)?.takeUnless { it.isJsonNull }?.asArray("'$name'") ?: com.google.gson.JsonArray()
+
 private fun JsonObject.optionalStringArray(name: String): List<String> {
     val value = get(name) ?: return emptyList()
     if (value.isJsonNull) return emptyList()
