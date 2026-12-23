@@ -246,7 +246,7 @@ object PythonEnvironmentMarker {
                                     closed = true
                                     break
                                 }
-                                next == '\\\\' -> {
+                                next == '\\' -> {
                                     require(index < input.length) {
                                         "Incomplete escape in Python environment marker string."
                                     }
