@@ -1,6 +1,7 @@
 package org.clarestelle.cpython
 
 import android.content.Context
+import android.os.Environment
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -25,7 +26,7 @@ class MainActivityUiInteractionTest {
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
         val evidenceDirectory = File(
-            requireNotNull(context.getExternalFilesDir(Context.DIRECTORY_PICTURES)) {
+            requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)) {
                 "App external pictures directory is unavailable."
             },
             "ui-evidence"
