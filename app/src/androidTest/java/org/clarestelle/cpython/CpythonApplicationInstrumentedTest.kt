@@ -277,10 +277,17 @@ class CpythonApplicationInstrumentedTest {
             assertEquals("Queued Wheel task must complete after Activity recreation.", WheelInstallStatus.FAILED, completed.status)
             assertTrue("Failed task must retain an error message.", !completed.errorMessage.isNullOrBlank())
         } finally {
-            // 即使斷言失敗也釋放背景執行緒，並清除測試持久化資料。
+            // 先釋放測試屏障並關閉 Activity，再等待 Wheel 工作真正結束。
             releaseWorker.countDown()
             scenario.close()
-            assertTrue("Wheel lifecycle test preferences cleanup failed.", preferences.edit().clear().commit())
+            application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
+
+            // 同時重設 Application 單例快照與持久化狀態，避免污染後續 UI 測試。
+            application.wheelInstallCoordinator.resetForTesting()
+            assertEquals(
+                WheelInstallStatus.IDLE.name,
+                preferences.getString(WheelInstallCoordinator.KEY_STATUS, null)
+            )
         }
     }
 

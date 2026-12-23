@@ -299,7 +299,7 @@ if missing:
 
 for path in sorted(directory.glob("*.png")):
     payload = path.read_bytes()
-    if len(payload) <= 8 or payload[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    if len(payload) <= 8 or payload[:8] != bytes((0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)):
         raise SystemExit(f"ERROR: Screenshot is missing, empty, or not a valid PNG: {path}")
     width, height = struct.unpack(">II", payload[16:24])
     if width <= 0 or height <= 0:
@@ -347,7 +347,7 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 payload = path.read_bytes() if path.is_file() else b""
-if len(payload) <= 8 or payload[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+if len(payload) <= 8 or payload[:8] != bytes((0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)):
     raise SystemExit(f"ERROR: Release APK screenshot is missing, empty, or invalid: {path}")
 print(f"Verified R8 Release APK screenshot: {path} ({len(payload)} bytes)")
 PY

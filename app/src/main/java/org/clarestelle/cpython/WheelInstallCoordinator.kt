@@ -56,6 +56,21 @@ internal class WheelInstallCoordinator(
 
     fun currentSnapshot(): WheelInstallSnapshot = synchronized(lock) { snapshot }
 
+    /** 僅供 Instrumentation 清理測試產生的終態；禁止重設仍在執行的安裝工作。 */
+    internal fun resetForTesting() {
+        val idle = WheelInstallSnapshot(WheelInstallStatus.IDLE)
+        synchronized(lock) {
+            check(snapshot.status != WheelInstallStatus.INSTALLING) {
+                "Cannot reset Wheel installation state while a task is running."
+            }
+            check(persist(idle)) {
+                "Unable to persist the reset Wheel installation state."
+            }
+            snapshot = idle
+        }
+        dispatch(idle)
+    }
+
     /** 訂閱後續狀態變化；[emitCurrent] 控制是否先回傳目前快照。 */
     fun observe(
         listener: (WheelInstallSnapshot) -> Unit,
