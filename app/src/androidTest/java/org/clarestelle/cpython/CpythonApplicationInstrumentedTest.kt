@@ -232,8 +232,8 @@ class CpythonApplicationInstrumentedTest {
                 logLargeActivityStateCheckpoint("before-editor-setText")
                 editor.setText(source)
                 logLargeActivityStateCheckpoint("after-editor-setText")
-                val outputView = findViews(activity.window.decorView, TextView::class.java)
-                    .single { it.text.toString() == activity.getString(R.string.output_placeholder) }
+                // 輸出區是畫面最後一個 TextView；不要依賴可能被 Application 狀態更新的文字內容。
+                val outputView = findViews(activity.window.decorView, TextView::class.java).last()
                 assertTrue("Output text must be persisted only by ActivityStateStore.", !outputView.isSaveEnabled)
                 logLargeActivityStateCheckpoint("before-output-setText")
                 outputView.text = output
@@ -247,8 +247,7 @@ class CpythonApplicationInstrumentedTest {
                 val editor = findViews(activity.window.decorView, EditText::class.java).single()
                 logLargeActivityStateCheckpoint("after-editor-lookup")
                 assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
-                val restoredOutput = findViews(activity.window.decorView, TextView::class.java)
-                    .single { it.text.toString() == output }
+                val restoredOutput = findViews(activity.window.decorView, TextView::class.java).last()
                 logLargeActivityStateCheckpoint("after-output-lookup")
                 assertEquals("Large output content must survive Activity recreation.", output, restoredOutput.text.toString())
             }
