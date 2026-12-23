@@ -123,6 +123,18 @@ if (( app_test_status != 0 )); then
       sed -n '1,320p' "$result_details"
     fi
 
+    # UTP 與裝置記憶體快照可補足 instrumentation process crashed 的診斷資訊。
+    device_result_directory="$report_directory/emulator-5554 - 15"
+    for diagnostic_file in "$device_result_directory/utp.0.log" "$device_result_directory/meminfo"; do
+      if [[ -f "$diagnostic_file" && -s "$diagnostic_file" ]]; then
+        diagnostic_bytes="$(wc -c < "$diagnostic_file")"
+        echo "Android emulator diagnostic file: $diagnostic_file ($diagnostic_bytes bytes)"
+        sed -n '1,320p' "$diagnostic_file"
+      else
+        echo "::warning::Android emulator diagnostic file is missing or empty: $diagnostic_file"
+      fi
+    done
+
     # 測試平台的原始結果日誌可能包含 XML 未輸出的例外堆疊；讀取前驗證檔案。
     test_results_log="$report_directory/emulator-5554 - 15/testlog/test-results.log"
     if [[ -f "$test_results_log" && -s "$test_results_log" ]]; then
