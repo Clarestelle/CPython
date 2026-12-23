@@ -168,9 +168,15 @@ internal class WheelInstallCoordinator(
             file.isDirectory && file.name.startsWith(".wheel-staging-")
         }).orEmpty()
 
-        (cacheDirectories + stagingDirectories).forEach { directory ->
+        // 分別清理兩個獨立目錄來源，避免陣列合併造成 Kotlin 型別推斷歧義。
+        cacheDirectories.forEach { directory ->
             if (!directory.deleteRecursively()) {
-                Log.w(TAG, "Unable to remove interrupted Wheel temporary directory: ${directory.absolutePath}")
+                Log.w(TAG, "Unable to remove interrupted Wheel cache directory: ${directory.absolutePath}")
+            }
+        }
+        stagingDirectories.forEach { directory ->
+            if (!directory.deleteRecursively()) {
+                Log.w(TAG, "Unable to remove interrupted Wheel staging directory: ${directory.absolutePath}")
             }
         }
     }
