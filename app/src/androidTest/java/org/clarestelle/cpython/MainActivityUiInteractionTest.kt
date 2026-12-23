@@ -47,7 +47,7 @@ class MainActivityUiInteractionTest {
 
             // 等待 Runtime 真正就緒，不能只因畫面已開啟就假定按鈕可用。
             val runButton = requireNotNull(
-                device.wait(Until.findObject(By.text("執行 Python")), 20_000L)
+                device.wait(Until.findObject(By.desc("cpython.run")), 20_000L)
             ) { "Run Python button was not found." }
             val readyDeadline = SystemClock.uptimeMillis() + 45_000L
             while (!runButton.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
@@ -65,7 +65,7 @@ class MainActivityUiInteractionTest {
             device.pressBack()
 
             val executableButton = requireNotNull(
-                device.wait(Until.findObject(By.text("執行 Python")), 10_000L)
+                device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
             ) { "Run Python button disappeared after editing source." }
             assertTrue("Run Python button is disabled before execution.", executableButton.isEnabled)
             executableButton.click()
