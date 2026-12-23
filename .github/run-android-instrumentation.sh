@@ -238,6 +238,26 @@ if (( app_test_status != 0 )); then
   else
     echo "::warning::Android instrumentation XML report directory is missing: $report_directory"
   fi
+  # 即使 UI 操作失敗，也要把裝置端的失敗畫面拉回 CI，供人工檢視真正的畫面狀態。
+  evidence_dir="$RUNNER_TEMP/cpython-ui-evidence"
+  mkdir -p "$evidence_dir"
+  device_evidence_dir="/sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence"
+  if adb -s "$emulator_id" pull "$device_evidence_dir/." "$evidence_dir/"; then
+    evidence_count=0
+    while IFS= read -r -d '' evidence_file; do
+      if [[ -s "$evidence_file" ]]; then
+        ((evidence_count+=1))
+        printf 'Captured failure-state UI evidence: %s (%s bytes)\\n' \
+          "$evidence_file" "$(wc -c < "$evidence_file")"
+      fi
+    done < <(find "$evidence_dir" -maxdepth 1 -type f -name '*.png' -print0)
+    if (( evidence_count == 0 )); then
+      echo "::warning::UI test failed and no non-empty PNG evidence was recovered from the emulator."
+    fi
+  else
+    pull_status=$?
+    echo "::warning::Unable to pull UI failure screenshots from emulator (adb exit $pull_status)."
+  fi
   exit "$app_test_status"
 fi
 
