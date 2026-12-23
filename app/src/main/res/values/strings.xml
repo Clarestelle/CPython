@@ -26,8 +26,7 @@
     <string name="wheel_selection_failed">無法取得所選檔案。</string>
     <string name="wheel_selection_cancelled">已取消選取 Wheel 檔案。</string>
     <string name="code_editor_hint">在這裡輸入 Python 程式</string>
-    <string name="python_sample">print("Hello from Official CPython 3.15.3")
-print("繁體中文與 Unicode 🌸")</string>
+    <string name="python_sample">print(\"Hello from Official CPython 3.15.3\")\nprint(\"繁體中文與 Unicode 🌸\")</string>
     <string name="output_title">執行輸出</string>
     <string name="output_placeholder">執行結果會顯示在這裡。</string>
     <string name="output_empty">（沒有輸出）</string>
