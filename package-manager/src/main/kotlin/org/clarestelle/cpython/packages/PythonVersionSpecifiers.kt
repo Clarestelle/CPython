@@ -131,7 +131,7 @@ class PythonVersionSpecifiers private constructor(
         val wildcardPrefix: List<Long>?
     ) {
         fun accepts(candidateText: String, candidate: PythonVersion?): Boolean {
-            if (operator == "===") return candidateText.equals(versionText, ignoreCase = true)
+            if (operator == "===") return candidateText == versionText
             if (wildcardPrefix != null) {
                 val matches = candidateText.substringBefore('+').substringBefore('!').split('.')
                     .mapNotNull { it.toLongOrNull() }
