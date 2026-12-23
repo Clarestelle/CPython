@@ -87,6 +87,8 @@ class MainActivity : Activity() {
         content.addView(statusView, matchWrap())
 
         sourceEditor = EditText(this).apply {
+            // 文字狀態由 ActivityStateStore 保存，避免大型內容再次進入 Android Bundle。
+            isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -124,6 +126,8 @@ class MainActivity : Activity() {
         content.addView(outputTitle, matchWrap())
 
         outputView = TextView(this).apply {
+            // 輸出文字同樣由 ActivityStateStore 管理，不使用 View hierarchy 自動保存。
+            isSaveEnabled = false
             typeface = Typeface.MONOSPACE
             textSize = 13f
             text = getString(R.string.output_placeholder)

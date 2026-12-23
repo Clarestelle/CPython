@@ -224,9 +224,11 @@ class CpythonApplicationInstrumentedTest {
             application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
             scenario.onActivity { activity ->
                 val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                assertTrue("Editor text must be persisted only by ActivityStateStore.", !editor.isSaveEnabled)
                 editor.setText(source)
                 val outputView = findViews(activity.window.decorView, TextView::class.java)
                     .single { it.text.toString() == activity.getString(R.string.output_placeholder) }
+                assertTrue("Output text must be persisted only by ActivityStateStore.", !outputView.isSaveEnabled)
                 outputView.text = output
             }
 
