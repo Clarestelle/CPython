@@ -160,13 +160,13 @@ internal class WheelInstallCoordinator(
 
     /** 進程遭回收後只清理明確屬於未完成 Wheel 任務的暫存目錄。 */
     private fun cleanupInterruptedTemporaryFiles() {
-        val cacheDirectories = application.cacheDir.listFiles { file ->
+        val cacheDirectories = application.cacheDir.listFiles(java.io.FileFilter { file ->
             file.isDirectory && file.name.startsWith("wheel-import-")
-        }.orEmpty()
+        }).orEmpty()
         val runtimeHome = File(application.filesDir, "official-cpython")
-        val stagingDirectories = runtimeHome.listFiles { file ->
+        val stagingDirectories = runtimeHome.listFiles(java.io.FileFilter { file ->
             file.isDirectory && file.name.startsWith(".wheel-staging-")
-        }.orEmpty()
+        }).orEmpty()
 
         (cacheDirectories + stagingDirectories).forEach { directory ->
             if (!directory.deleteRecursively()) {
