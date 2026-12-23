@@ -167,6 +167,11 @@ class MainActivity : Activity() {
     }
 
     private fun buildWorkspaceShell(workspaceContent: LinearLayout): LinearLayout {
+        // 先保留既有 View 實例，再重新組織容器；不重新建立或替換任何功能控制項。
+        val outputTitle = workspaceContent.getChildAt(4) as TextView
+        val outputScroll = workspaceContent.getChildAt(5) as ScrollView
+        workspaceContent.removeAllViews()
+
         val backgroundColor = android.graphics.Color.rgb(247, 244, 239)
         val surfaceColor = android.graphics.Color.rgb(255, 254, 251)
         val inkColor = android.graphics.Color.rgb(55, 47, 58)
@@ -175,152 +180,260 @@ class MainActivity : Activity() {
         val accentSoftColor = android.graphics.Color.rgb(239, 232, 243)
         val editorColor = android.graphics.Color.rgb(249, 247, 250)
         val borderColor = android.graphics.Color.rgb(232, 224, 234)
+        val outputColor = android.graphics.Color.rgb(249, 247, 244)
+        val wideLayout = resources.configuration.screenWidthDp >= 600
 
-        // 原本頁首標題移至新工具列，避免重複顯示。
-        if (workspaceContent.childCount > 0) workspaceContent.removeViewAt(0)
+        fun roundedSurface(fill: Int, stroke: Int, radius: Int = 22) =
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(fill)
+                cornerRadius = dp(radius).toFloat()
+                setStroke(dp(1), stroke)
+            }
 
-        // 只調整既有 View 的外觀與間距；所有按鈕事件及 Runtime 狀態仍沿用原實作。
-        workspaceContent.setPadding(dp(22), dp(20), dp(22), dp(20))
+        fun sectionLabel(text: String, color: Int, size: Float, medium: Boolean = false) =
+            TextView(this).apply {
+                this.text = text
+                textSize = size
+                setTextColor(color)
+                if (medium) typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
 
-        statusView.apply {
-            textSize = 13f
-            setTextColor(android.graphics.Color.rgb(83, 105, 91))
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(237, 244, 237))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), android.graphics.Color.rgb(220, 232, 220))
-            }
-            layoutParams = matchWrap().apply {
-                bottomMargin = dp(18)
-            }
-        }
-
-        sourceEditor.apply {
-            textSize = 15f
-            setTextColor(inkColor)
-            setHintTextColor(mutedColor)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(editorColor)
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), borderColor)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(236)
-            ).apply {
-                bottomMargin = dp(16)
-            }
-        }
-
-        runButton.apply {
-            textSize = 15f
-            isAllCaps = false
-            setTextColor(android.graphics.Color.WHITE)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(accentColor)
-                cornerRadius = dp(15).toFloat()
-            }
-            elevation = dp(2).toFloat()
-            minHeight = dp(52)
-            layoutParams = matchWrap().apply {
-                bottomMargin = dp(10)
-            }
-        }
-
-        installWheelButton.apply {
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(accentColor)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(accentSoftColor)
-                cornerRadius = dp(15).toFloat()
-                setStroke(dp(1), borderColor)
-            }
-            elevation = 0f
-            minHeight = dp(50)
-            layoutParams = matchWrap().apply {
-                bottomMargin = dp(18)
-            }
-        }
-
-        val outputTitle = workspaceContent.getChildAt(4) as? TextView
-        outputTitle?.apply {
-            textSize = 15f
-            setTextColor(inkColor)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, dp(2), 0, dp(9))
-        }
-
-        outputView.apply {
-            textSize = 13f
-            setTextColor(android.graphics.Color.rgb(69, 63, 72))
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(250, 248, 246))
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1), android.graphics.Color.rgb(237, 231, 226))
-            }
-        }
-
+        // 頂部品牌列：狀態仍使用原本 statusView，Runtime 回報流程不變。
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(backgroundColor)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
+            setPadding(dp(20), dp(16), dp(20), dp(16))
         }
 
-        val heading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(8), dp(4), dp(18))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(18))
         }
-        val eyebrow = TextView(this).apply {
-            text = "OFFICIAL PYTHON ENVIRONMENT"
-            textSize = 10f
-            letterSpacing = 0.14f
-            setTextColor(accentColor)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(0, 0, 0, dp(5))
+        val brandMark = TextView(this).apply {
+            text = "Py"
+            textSize = 19f
+            setTextColor(android.graphics.Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = roundedSurface(accentColor, accentColor, 16)
         }
-        val title = TextView(this).apply {
-            text = getString(R.string.app_name)
-            textSize = 29f
-            setTextColor(inkColor)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            contentDescription = "CPython"
-        }
-        val subtitle = TextView(this).apply {
-            text = "Python 工作台  ·  Official CPython 3.15.3"
-            textSize = 13f
-            setTextColor(mutedColor)
-            setPadding(0, dp(3), 0, 0)
-        }
-        heading.addView(eyebrow, matchWrap())
-        heading.addView(title, matchWrap())
-        heading.addView(subtitle, matchWrap())
-        shell.addView(heading, matchWrap())
-
-        val surface = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(surfaceColor)
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), android.graphics.Color.rgb(235, 228, 235))
+        header.addView(
+            brandMark,
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                rightMargin = dp(12)
             }
+        )
+
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brandText.addView(
+            sectionLabel("CPython", inkColor, 24f, medium = true),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        brandText.addView(
+            sectionLabel("Python 開發工作台 · Official CPython 3.15.3", mutedColor, 11f),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        )
+        header.addView(
+            brandText,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+
+        statusView.apply {
+            textSize = 11f
+            setTextColor(android.graphics.Color.rgb(72, 99, 79))
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            background = roundedSurface(
+                android.graphics.Color.rgb(237, 244, 237),
+                android.graphics.Color.rgb(220, 232, 220),
+                14
+            )
+        }
+        header.addView(
+            statusView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = dp(8)
+            }
+        )
+        shell.addView(header, matchWrap())
+
+        // 編輯器卡片：原本 EditText 與按鈕事件完整保留，只調整容器與外觀。
+        val editorCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedSurface(surfaceColor, borderColor, 24)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             clipToOutline = true
             elevation = dp(2).toFloat()
         }
-        // 保留既有內容 View、測試識別名稱及事件處理，不更動 Runtime 行為。
-        surface.addView(
-            workspaceContent,
+        val editorHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        editorHeading.addView(
+            sectionLabel("程式編輯器", inkColor, 17f, medium = true),
+            matchWrap()
+        )
+        editorHeading.addView(
+            sectionLabel("撰寫程式，使用下方工具執行或安裝套件", mutedColor, 11f),
+            matchWrap()
+        )
+        editorCard.addView(editorHeading, matchWrap())
+
+        sourceEditor.apply {
+            textSize = 14f
+            setTextColor(inkColor)
+            setHintTextColor(mutedColor)
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = roundedSurface(editorColor, borderColor, 16)
+            gravity = Gravity.TOP or Gravity.START
+            minHeight = dp(150)
+        }
+        editorCard.addView(
+            sourceEditor,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            ).apply {
+                bottomMargin = dp(14)
+            }
+        )
+
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        runButton.apply {
+            textSize = 14f
+            isAllCaps = false
+            setTextColor(android.graphics.Color.WHITE)
+            background = roundedSurface(accentColor, accentColor, 15)
+            elevation = dp(2).toFloat()
+            minHeight = dp(50)
+        }
+        actionRow.addView(
+            runButton,
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                rightMargin = dp(8)
+            }
+        )
+
+        installWheelButton.apply {
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(accentColor)
+            background = roundedSurface(accentSoftColor, borderColor, 15)
+            elevation = 0f
+            minHeight = dp(50)
+        }
+        actionRow.addView(
+            installWheelButton,
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply {
+                leftMargin = dp(8)
+            }
+        )
+        editorCard.addView(actionRow, matchWrap())
+
+        // 輸出卡片：保留原本 ScrollView 與 outputView，讓長輸出仍可捲動。
+        val outputCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedSurface(surfaceColor, borderColor, 24)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            clipToOutline = true
+            elevation = dp(2).toFloat()
+        }
+        val outputHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        outputTitle.apply {
+            textSize = 17f
+            setTextColor(inkColor)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, 0, 0, dp(3))
+        }
+        outputHeading.addView(outputTitle, matchWrap())
+        outputHeading.addView(
+            sectionLabel("Python 標準輸出與錯誤訊息", mutedColor, 11f),
+            matchWrap()
+        )
+        outputCard.addView(outputHeading, matchWrap())
+
+        outputView.apply {
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(69, 63, 72))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = roundedSurface(outputColor, borderColor, 16)
+        }
+        outputScroll.apply {
+            isFillViewport = true
+            clipToPadding = false
+            background = null
+        }
+        outputCard.addView(
+            outputScroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
             )
         )
+
+        // 手機採上下分區；平板／寬螢幕採左右分欄，避免單一長表單佔滿畫面。
+        val workspace = LinearLayout(this).apply {
+            orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        }
+        if (wideLayout) {
+            workspace.addView(
+                editorCard,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.12f).apply {
+                    rightMargin = dp(10)
+                }
+            )
+            workspace.addView(
+                outputCard,
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 0.88f).apply {
+                    leftMargin = dp(10)
+                }
+            )
+        } else {
+            workspace.addView(
+                editorCard,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    1.15f
+                ).apply {
+                    bottomMargin = dp(12)
+                }
+            )
+            workspace.addView(
+                outputCard,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    0,
+                    0.85f
+                ).apply {
+                    topMargin = dp(12)
+                }
+            )
+        }
         shell.addView(
-            surface,
+            workspace,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -329,6 +442,7 @@ class MainActivity : Activity() {
         )
         return shell
     }
+
     private fun initializeRuntime() {
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
