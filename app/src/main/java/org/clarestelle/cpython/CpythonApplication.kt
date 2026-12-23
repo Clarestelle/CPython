@@ -44,6 +44,11 @@ class CpythonApplication : Application() {
         CpythonPackageService(this, createRuntimeConfig())
     }
 
+    /** Keeps local Wheel installation alive across Activity recreation. */
+    internal val wheelInstallCoordinator: WheelInstallCoordinator by lazy {
+        WheelInstallCoordinator(this)
+    }
+
     @Synchronized
     fun ensureRuntime(): RuntimeManagerSnapshot {
         val current = runtimeManager.snapshot()

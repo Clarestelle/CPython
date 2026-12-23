@@ -18,6 +18,37 @@ import java.util.zip.ZipOutputStream
 @RunWith(AndroidJUnit4::class)
 class CpythonApplicationInstrumentedTest {
     @Test
+    fun wheelInstallCoordinatorRestoresInterruptedStateWithoutRetrying() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val application = context.applicationContext as CpythonApplication
+        val preferences = application.getSharedPreferences(
+            WheelInstallCoordinator.PREFERENCES_NAME,
+            android.content.Context.MODE_PRIVATE
+        )
+        assertTrue(
+            "Test must persist the simulated in-progress state.",
+            preferences.edit()
+                .clear()
+                .putString(WheelInstallCoordinator.KEY_STATUS, WheelInstallStatus.INSTALLING.name)
+                .commit()
+        )
+
+        try {
+            val restored = WheelInstallCoordinator(application).currentSnapshot()
+
+            assertEquals(WheelInstallStatus.INTERRUPTED, restored.status)
+            assertTrue("Interrupted tasks must not be treated as successful.", restored.result == null)
+            assertEquals(
+                "Interrupted state must be persisted so the UI does not retry it on recreation.",
+                WheelInstallStatus.INTERRUPTED.name,
+                preferences.getString(WheelInstallCoordinator.KEY_STATUS, null)
+            )
+        } finally {
+            assertTrue("Test preference cleanup failed.", preferences.edit().clear().commit())
+        }
+    }
+
+    @Test
     fun applicationStartsOfficialCpythonAndExecutesPythonSource() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val application = context.applicationContext as CpythonApplication

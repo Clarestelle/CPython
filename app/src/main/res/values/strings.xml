@@ -11,6 +11,10 @@
     <string name="install_wheel">安裝本機 Wheel 套件</string>
     <string name="wheel_installing">正在安裝 Python 套件…</string>
     <string name="wheel_install_wait">正在複製並驗證 Wheel，請稍候。</string>
+    <string name="wheel_install_already_running">Wheel 安裝已在進行中。</string>
+    <string name="wheel_install_interrupted">上次 Wheel 安裝中斷</string>
+    <string name="wheel_install_interrupted_detail">%1$s\n未自動重試。若要繼續，請重新選取 Wheel 檔案；安裝器會驗證已存在的檔案。</string>
+    <string name="unknown_error">未知錯誤</string>
     <string name="wheel_install_succeeded">套件安裝完成：%1$s %2$s</string>
     <string name="wheel_install_failed">套件安裝失敗：%1$s</string>
     <string name="wheel_install_summary">新增檔案：%1$d\n已存在檔案：%2$d</string>

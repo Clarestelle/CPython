@@ -2,13 +2,11 @@ package org.clarestelle.cpython
 
 import android.app.Activity
 import android.content.Intent
-import android.database.Cursor
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.OpenableColumns
 import android.util.Log
 import android.view.Gravity
 import android.text.InputType
@@ -18,15 +16,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
-import org.clarestelle.cpython.packages.WheelArchiveCache
-import org.clarestelle.cpython.packages.WheelInstallResult
-import java.io.File
-import java.util.UUID
 
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activityDestroyed = false
+    private var runtimeReady = false
+    private var executionRunning = false
+    private var wheelInstallSubscription: AutoCloseable? = null
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
@@ -36,7 +33,24 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildContent()
+        if (savedInstanceState != null) {
+            sourceEditor.setText(savedInstanceState.getString(STATE_SOURCE, getString(R.string.python_sample)))
+            outputView.text = savedInstanceState.getString(STATE_OUTPUT, getString(R.string.output_placeholder))
+            statusView.text = savedInstanceState.getString(STATE_STATUS, getString(R.string.runtime_initializing))
+        }
         initializeRuntime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val app = application as CpythonApplication
+        wheelInstallSubscription = app.wheelInstallCoordinator.observe(::renderWheelInstallSnapshot)
+    }
+
+    override fun onStop() {
+        wheelInstallSubscription?.close()
+        wheelInstallSubscription = null
+        super.onStop()
     }
 
     private fun buildContent() {
@@ -125,17 +139,17 @@ class MainActivity : Activity() {
                 if (activityDestroyed) return@post
                 result.onSuccess { snapshot ->
                     val runtimeId = snapshot.runtimeId ?: "Official CPython"
+                    runtimeReady = true
                     statusView.text = getString(R.string.runtime_ready, runtimeId)
-                    runButton.isEnabled = true
-                    installWheelButton.isEnabled = true
+                    updateActionButtons()
                 }.onFailure { failure ->
                     statusView.text = getString(
                         R.string.runtime_initialization_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
                     outputView.text = failure.stackTraceToString()
-                    runButton.isEnabled = false
-                    installWheelButton.isEnabled = false
+                    runtimeReady = false
+                    updateActionButtons()
                 }
             }
         }
@@ -148,16 +162,16 @@ class MainActivity : Activity() {
             return
         }
 
-        runButton.isEnabled = false
-        installWheelButton.isEnabled = false
+        executionRunning = true
+        updateActionButtons()
         statusView.text = getString(R.string.runtime_executing)
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
             val result = runCatching { app.executePython(source) }
             mainHandler.post {
                 if (activityDestroyed) return@post
-                runButton.isEnabled = true
-                installWheelButton.isEnabled = true
+                executionRunning = false
+                updateActionButtons()
                 result.onSuccess(::renderExecutionResult).onFailure { failure ->
                     statusView.text = getString(
                         R.string.runtime_execution_failed,
@@ -207,92 +221,77 @@ class MainActivity : Activity() {
         installWheelFromUri(uri)
     }
 
-    /** 在背景執行緒把 SAF URI 複製成 Installer 可讀取的真實檔案。 */
+    /** 將安裝工作交給 Application 管理，避免 Activity 重建時遺失結果。 */
     private fun installWheelFromUri(uri: Uri) {
-        runButton.isEnabled = false
-        installWheelButton.isEnabled = false
-        statusView.text = getString(R.string.wheel_installing)
-        outputView.text = getString(R.string.wheel_install_wait)
-
         val app = application as CpythonApplication
-        app.runtimeExecutor.execute {
-            val temporaryDirectory = File(cacheDir, "wheel-import-${UUID.randomUUID()}")
-            val result = runCatching {
-                check(temporaryDirectory.mkdirs()) {
-                    "Unable to create wheel import directory: ${temporaryDirectory.absolutePath}"
-                }
-
-                val displayName = queryDisplayName(uri)
-                require(
-                    displayName.endsWith(".whl", ignoreCase = true) &&
-                        !displayName.contains('/') &&
-                        !displayName.contains('\\')
-                ) {
-                    "Selected file is not a valid .whl filename: $displayName"
-                }
-
-                val wheelFile = File(temporaryDirectory, displayName)
-                val input = contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("Unable to open selected wheel URI: $uri")
-                input.use { source ->
-                    WheelArchiveCache.copy(
-                        source,
-                        wheelFile,
-                        WheelArchiveCache.MAX_ARCHIVE_BYTES
-                    )
-                }
-
-                app.packageService.installWheel(wheelFile)
+        try {
+            val started = app.wheelInstallCoordinator.start(uri)
+            if (!started) {
+                statusView.text = getString(R.string.wheel_install_already_running)
+            } else {
+                updateActionButtons()
             }
-
-            // 安裝成功或失敗都清除 App 私有暫存，不影響已安裝的套件。
-            runCatching {
-                if (temporaryDirectory.exists() && !temporaryDirectory.deleteRecursively()) {
-                    throw IllegalStateException(
-                        "Unable to remove temporary wheel directory: ${temporaryDirectory.absolutePath}"
-                    )
-                }
-            }.onFailure { cleanupFailure ->
-                Log.w(TAG, "Wheel import temporary-file cleanup failed.", cleanupFailure)
-            }
-
-            mainHandler.post {
-                if (activityDestroyed) return@post
-                runButton.isEnabled = true
-                installWheelButton.isEnabled = true
-                result.onSuccess(::renderWheelInstallResult).onFailure { failure ->
-                    Log.e(TAG, "Local wheel installation failed.", failure)
-                    statusView.text = getString(
-                        R.string.wheel_install_failed,
-                        failure.message ?: failure.javaClass.simpleName
-                    )
-                    outputView.text = failure.stackTraceToString()
-                }
-            }
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to start local wheel installation.", failure)
+            statusView.text = getString(
+                R.string.wheel_install_failed,
+                failure.message ?: failure.javaClass.simpleName
+            )
+            outputView.text = failure.stackTraceToString()
         }
     }
 
-    private fun queryDisplayName(uri: Uri): String {
-        val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
-        val displayName = contentResolver.query(uri, projection, null, null, null)?.use { cursor: Cursor ->
-            val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (nameColumn >= 0 && cursor.moveToFirst()) cursor.getString(nameColumn) else null
+    private fun renderWheelInstallSnapshot(snapshot: WheelInstallSnapshot) {
+        when (snapshot.status) {
+            WheelInstallStatus.IDLE -> Unit
+            WheelInstallStatus.INSTALLING -> {
+                statusView.text = getString(R.string.wheel_installing)
+                outputView.text = getString(R.string.wheel_install_wait)
+            }
+            WheelInstallStatus.SUCCEEDED -> {
+                val result = snapshot.result ?: return
+                statusView.text = getString(
+                    R.string.wheel_install_succeeded,
+                    result.distribution,
+                    result.version
+                )
+                outputView.text = getString(
+                    R.string.wheel_install_summary,
+                    result.installedFiles,
+                    result.alreadyPresentFiles
+                )
+            }
+            WheelInstallStatus.FAILED -> {
+                statusView.text = getString(
+                    R.string.wheel_install_failed,
+                    snapshot.errorMessage ?: getString(R.string.unknown_error)
+                )
+                outputView.text = snapshot.errorStackTrace.orEmpty()
+            }
+            WheelInstallStatus.INTERRUPTED -> {
+                statusView.text = getString(R.string.wheel_install_interrupted)
+                outputView.text = getString(
+                    R.string.wheel_install_interrupted_detail,
+                    snapshot.errorMessage.orEmpty()
+                )
+            }
         }
-        return displayName?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("The selected document provider did not supply a filename.")
+        updateActionButtons()
     }
 
-    private fun renderWheelInstallResult(result: WheelInstallResult) {
-        statusView.text = getString(
-            R.string.wheel_install_succeeded,
-            result.distribution,
-            result.version
-        )
-        outputView.text = getString(
-            R.string.wheel_install_summary,
-            result.installedFiles,
-            result.alreadyPresentFiles
-        )
+    private fun updateActionButtons() {
+        val app = application as CpythonApplication
+        val installing = app.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING
+        val enabled = runtimeReady && !executionRunning && !installing
+        runButton.isEnabled = enabled
+        installWheelButton.isEnabled = enabled
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SOURCE, sourceEditor.text.toString())
+        outState.putString(STATE_OUTPUT, outputView.text.toString())
+        outState.putString(STATE_STATUS, statusView.text.toString())
+        super.onSaveInstanceState(outState)
     }
 
     private fun renderExecutionResult(result: PythonExecutionResult) {
@@ -332,5 +331,8 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "CPythonWheelUI"
         private const val REQUEST_PICK_WHEEL = 4101
+        private const val STATE_SOURCE = "source"
+        private const val STATE_OUTPUT = "output"
+        private const val STATE_STATUS = "status"
     }
 }
