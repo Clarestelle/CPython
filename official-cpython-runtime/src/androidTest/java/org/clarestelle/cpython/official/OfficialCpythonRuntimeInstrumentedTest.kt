@@ -84,8 +84,9 @@ class OfficialCpythonRuntimeInstrumentedTest {
 
             val runtime = successfulRuntimes.single()
             val ownerExecutor = executors[successfulIndex]
-            fun executeOnInterpreter(request: PythonExecutionRequest) =
-                ownerExecutor.submit { runtime.execute(request) }.get(90, TimeUnit.SECONDS)
+            fun executeOnInterpreter(request: PythonExecutionRequest): org.clarestelle.cpython.api.PythonExecutionResult =
+                ownerExecutor.submit<org.clarestelle.cpython.api.PythonExecutionResult> { runtime.execute(request) }
+                    .get(90, TimeUnit.SECONDS)
 
             val smoke = executeOnInterpreter(
                 PythonExecutionRequest(
@@ -222,7 +223,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(afterFailure.standardOutput, afterFailure.standardOutput.contains("AFTER_EXCEPTION_OK"))
 
             // Python 位元碼迴圈應能在外部 Java 執行緒提出取消後安全中斷。
-            val cancellation = ownerExecutor.submit {
+            val cancellation = ownerExecutor.submit<org.clarestelle.cpython.api.PythonExecutionResult> {
                 runtime.execute(
                     PythonExecutionRequest(
                         code = "import _android\n_android.call('started', '')\nwhile True:\n    pass"
