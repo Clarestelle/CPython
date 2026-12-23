@@ -1,6 +1,7 @@
 package org.clarestelle.cpython.packages
 
 import java.nio.file.Files
+import java.io.RandomAccessFile
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.Base64
@@ -12,6 +13,21 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class AndroidWheelInstallerTest {
+    @Test
+    fun rejectsWheelArchiveLargerThanMaximumCompressedSize() = withTempDirectory { root ->
+        val wheel = root.resolve("oversized-1.0-py3-none-any.whl").toFile()
+        RandomAccessFile(wheel, "rw").use { file ->
+            file.setLength(AndroidWheelInstaller.MAX_ARCHIVE_BYTES + 1L)
+        }
+
+        val home = root.resolve("runtime")
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+        val failure = assertFailsWith<IllegalArgumentException> {
+            installer.inspect(wheel)
+        }
+        assertTrue(failure.message.orEmpty().contains("maximum compressed size"))
+    }
+
     @Test
     fun installsAndReinstallsVerifiedUniversalWheel() = withTempDirectory { root ->
         val home = root.resolve("runtime")

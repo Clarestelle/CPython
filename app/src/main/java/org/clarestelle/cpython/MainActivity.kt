@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.packages.AndroidWheelInstaller
 import org.clarestelle.cpython.packages.WheelInstallResult
 import java.io.File
 import java.util.UUID
@@ -227,11 +228,28 @@ class MainActivity : Activity() {
                     ?: throw IllegalStateException("Unable to open selected wheel URI: $uri")
                 input.use { source ->
                     wheelFile.outputStream().use { destination ->
-                        source.copyTo(destination)
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var copiedBytes = 0L
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            require(
+                                copiedBytes <= AndroidWheelInstaller.MAX_ARCHIVE_BYTES - count.toLong()
+                            ) {
+                                "Wheel archive exceeds the maximum compressed size of " +
+                                    "${AndroidWheelInstaller.MAX_ARCHIVE_BYTES} bytes."
+                            }
+                            destination.write(buffer, 0, count)
+                            copiedBytes += count
+                        }
                     }
                 }
-                require(wheelFile.isFile && wheelFile.length() > 0L) {
-                    "Copied wheel file is missing or empty: ${wheelFile.absolutePath}"
+                require(
+                    wheelFile.isFile &&
+                        wheelFile.length() > 0L &&
+                        wheelFile.length() <= AndroidWheelInstaller.MAX_ARCHIVE_BYTES
+                ) {
+                    "Copied wheel file is missing, empty, or exceeds the maximum size: ${wheelFile.absolutePath}"
                 }
 
                 app.packageService.installWheel(wheelFile)

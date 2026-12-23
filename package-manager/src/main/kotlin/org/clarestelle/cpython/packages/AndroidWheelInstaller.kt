@@ -163,6 +163,9 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
 
     private fun prepare(wheel: File): PreparedWheel {
         require(wheel.isFile && wheel.length() > 0L) { "Wheel file is missing or empty: $wheel" }
+        require(wheel.length() <= MAX_ARCHIVE_BYTES) {
+            "Wheel archive exceeds the maximum compressed size of $MAX_ARCHIVE_BYTES bytes."
+        }
         val parsed = parseFilename(wheel.name)
         val compatibleTag = findCompatibleTag(parsed)
             ?: throw IllegalArgumentException(
@@ -518,6 +521,7 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
         value.lowercase().replace(Regex("[-_.]+"), "-")
 
     companion object {
+        const val MAX_ARCHIVE_BYTES = 1024L * 1024 * 1024
         private const val MAX_ENTRIES = 50_000
         private const val MAX_ENTRY_BYTES = 512L * 1024 * 1024
         private const val MAX_TOTAL_BYTES = 1024L * 1024 * 1024
