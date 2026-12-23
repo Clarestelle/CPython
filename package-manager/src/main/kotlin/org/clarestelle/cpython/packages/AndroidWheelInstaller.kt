@@ -65,6 +65,19 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
         val entries: List<InstallEntry>
     )
 
+    /**
+     * Returns the first tag accepted by the installer's own target rules.
+     *
+     * This lets PyPI selection reject incompatible filenames before downloading
+     * large archives; the full archive and RECORD validation still runs at install.
+     */
+    fun compatibleTagFor(filename: String): WheelTag? =
+        try {
+            findCompatibleTag(parseFilename(filename))
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+
     fun inspect(wheel: File): WheelInspection = prepare(wheel).inspection
 
     @Synchronized
