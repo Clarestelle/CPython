@@ -1,13 +1,11 @@
 package org.clarestelle.cpython
 
-import android.content.Context
-import android.os.Environment
+import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
 import org.junit.Assert.assertTrue
@@ -25,9 +23,10 @@ class MainActivityUiInteractionTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
+        // 使用 App external-files 根目錄，與 CI 的 adb pull 路徑保持一致。
         val evidenceDirectory = File(
-            requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)) {
-                "App external pictures directory is unavailable."
+            requireNotNull(context.getExternalFilesDir(null)) {
+                "App external files directory is unavailable."
             },
             "ui-evidence"
         )
@@ -36,6 +35,12 @@ class MainActivityUiInteractionTest {
         }
 
         try {
+            // Instrumentation 不保證前一個測試留下的 Activity 仍在前景，明確啟動主畫面。
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            )
             val appTitle = device.wait(Until.findObject(By.text("CPython")), 20_000L)
             check(appTitle != null) { "CPython main screen did not appear." }
             capture(device, evidenceDirectory, "01-app-startup.png")
@@ -87,7 +92,7 @@ class MainActivityUiInteractionTest {
 
             val pickerOpened =
                 device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")), 15_000L) ||
-                device.wait(Until.hasObject(By.pkg("com.android.documentsui")), 5_000L)
+                    device.wait(Until.hasObject(By.pkg("com.android.documentsui")), 5_000L)
             assertTrue(
                 "Tapping Install Wheel did not open the Android document picker; current package=${device.currentPackageName}",
                 pickerOpened
