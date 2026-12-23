@@ -18,7 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
-import org.clarestelle.cpython.packages.AndroidWheelInstaller
+import org.clarestelle.cpython.packages.WheelArchiveCache
 import org.clarestelle.cpython.packages.WheelInstallResult
 import java.io.File
 import java.util.UUID
@@ -190,7 +190,15 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result callback to avoid adding another UI dependency.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_PICK_WHEEL || resultCode != RESULT_OK) return
+        if (requestCode != REQUEST_PICK_WHEEL) return
+        if (resultCode == RESULT_CANCELED) {
+            statusView.text = getString(R.string.wheel_selection_cancelled)
+            return
+        }
+        if (resultCode != RESULT_OK) {
+            statusView.text = getString(R.string.wheel_selection_failed)
+            return
+        }
         val uri = data?.data
         if (uri == null) {
             statusView.text = getString(R.string.wheel_selection_failed)
@@ -227,29 +235,11 @@ class MainActivity : Activity() {
                 val input = contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("Unable to open selected wheel URI: $uri")
                 input.use { source ->
-                    wheelFile.outputStream().use { destination ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        var copiedBytes = 0L
-                        while (true) {
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            require(
-                                copiedBytes <= AndroidWheelInstaller.MAX_ARCHIVE_BYTES - count.toLong()
-                            ) {
-                                "Wheel archive exceeds the maximum compressed size of " +
-                                    "${AndroidWheelInstaller.MAX_ARCHIVE_BYTES} bytes."
-                            }
-                            destination.write(buffer, 0, count)
-                            copiedBytes += count
-                        }
-                    }
-                }
-                require(
-                    wheelFile.isFile &&
-                        wheelFile.length() > 0L &&
-                        wheelFile.length() <= AndroidWheelInstaller.MAX_ARCHIVE_BYTES
-                ) {
-                    "Copied wheel file is missing, empty, or exceeds the maximum size: ${wheelFile.absolutePath}"
+                    WheelArchiveCache.copy(
+                        source,
+                        wheelFile,
+                        WheelArchiveCache.MAX_ARCHIVE_BYTES
+                    )
                 }
 
                 app.packageService.installWheel(wheelFile)
