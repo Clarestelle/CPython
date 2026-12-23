@@ -24,13 +24,16 @@ run_adb_quietly() {
   timeout --signal=TERM --kill-after=2s "${command_timeout}s" adb "$@" 2>/dev/null
 }
 
-# Android 11+ 可能限制 adb shell 直接讀取 Android/data；改由 App UID 打包證據。
+# UI 測試將截圖發布到共用 Pictures；測試 APK 移除後仍可由 adb shell 讀取。
 pull_ui_evidence() {
   local destination="$1"
+  local source="/sdcard/Pictures/CPython-UI-Evidence"
   mkdir -p "$destination"
-  adb -s "$emulator_id" exec-out run-as org.clarestelle.cpython \
-    sh -c 'cd /sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence && tar -cf - .' \
-    | tar -xf - -C "$destination"
+  adb -s "$emulator_id" shell test -d "$source" || {
+    echo "::error::Shared UI evidence directory is missing: $source"
+    return 1
+  }
+  adb -s "$emulator_id" pull "$source/." "$destination/"
 }
 
 while (( SECONDS < deadline )); do
@@ -274,8 +277,7 @@ evidence_dir="$RUNNER_TEMP/cpython-ui-evidence"
 mkdir -p "$evidence_dir"
 if ! pull_ui_evidence "$evidence_dir"; then
   echo "::error::Unable to recover UI evidence through the app UID."
-  adb -s "$emulator_id" shell run-as org.clarestelle.cpython \
-    sh -c 'ls -la /sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence' || true
+  adb -s "$emulator_id" shell ls -la /sdcard/Pictures/CPython-UI-Evidence || true
   exit 1
 fi
 python - "$evidence_dir" <<'PY'
