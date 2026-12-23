@@ -24,6 +24,15 @@ run_adb_quietly() {
   timeout --signal=TERM --kill-after=2s "${command_timeout}s" adb "$@" 2>/dev/null
 }
 
+# Android 11+ 可能限制 adb shell 直接讀取 Android/data；改由 App UID 打包證據。
+pull_ui_evidence() {
+  local destination="$1"
+  mkdir -p "$destination"
+  adb -s "$emulator_id" exec-out run-as org.clarestelle.cpython \
+    sh -c 'cd /sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence && tar -cf - .' \
+    | tar -xf - -C "$destination"
+}
+
 while (( SECONDS < deadline )); do
   remaining=$((deadline - SECONDS))
   device_state="$(run_adb_quietly "$remaining" -s "$emulator_id" get-state || true)"
@@ -241,8 +250,7 @@ if (( app_test_status != 0 )); then
   # 即使 UI 操作失敗，也要把裝置端的失敗畫面拉回 CI，供人工檢視真正的畫面狀態。
   evidence_dir="$RUNNER_TEMP/cpython-ui-evidence"
   mkdir -p "$evidence_dir"
-  device_evidence_dir="/sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence"
-  if adb -s "$emulator_id" pull "$device_evidence_dir/." "$evidence_dir/"; then
+  if pull_ui_evidence "$evidence_dir"; then
     evidence_count=0
     while IFS= read -r -d '' evidence_file; do
       if [[ -s "$evidence_file" ]]; then
@@ -264,8 +272,12 @@ fi
 # 擷取 UIAutomator 實際操作時保存的畫面，並驗證每張 PNG 都可讀且非空。
 evidence_dir="$RUNNER_TEMP/cpython-ui-evidence"
 mkdir -p "$evidence_dir"
-device_evidence_dir="/sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence"
-adb pull "$device_evidence_dir/." "$evidence_dir/"
+if ! pull_ui_evidence "$evidence_dir"; then
+  echo "::error::Unable to recover UI evidence through the app UID."
+  adb -s "$emulator_id" shell run-as org.clarestelle.cpython \
+    sh -c 'ls -la /sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence' || true
+  exit 1
+fi
 python - "$evidence_dir" <<'PY'
 import struct
 import sys
