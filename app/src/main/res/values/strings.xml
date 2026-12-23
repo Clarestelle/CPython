@@ -8,6 +8,14 @@
     <string name="runtime_execution_succeeded">執行完成 · %1$d ms</string>
     <string name="runtime_execution_failed">執行失敗：%1$s</string>
     <string name="run_python">執行 Python</string>
+    <string name="install_wheel">安裝本機 Wheel 套件</string>
+    <string name="wheel_installing">正在安裝 Python 套件…</string>
+    <string name="wheel_install_wait">正在複製並驗證 Wheel，請稍候。</string>
+    <string name="wheel_install_succeeded">套件安裝完成：%1$s %2$s</string>
+    <string name="wheel_install_failed">套件安裝失敗：%1$s</string>
+    <string name="wheel_install_summary">新增檔案：%1$d\n已存在檔案：%2$d</string>
+    <string name="wheel_picker_failed">無法開啟檔案選擇器：%1$s</string>
+    <string name="wheel_selection_failed">無法取得所選檔案。</string>
     <string name="code_editor_hint">在這裡輸入 Python 程式</string>
     <string name="python_sample">print("Hello from Official CPython 3.15.3")
 print("繁體中文與 Unicode 🌸")</string>
