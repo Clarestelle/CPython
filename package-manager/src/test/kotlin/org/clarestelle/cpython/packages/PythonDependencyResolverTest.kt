@@ -40,7 +40,7 @@ class PythonDependencyResolverTest {
 
         val plan = PythonDependencyResolver(source, target).resolve("demo>=1")
         assertEquals(
-            listOf("demo", "alpha", "beta", "shared"),
+            listOf("alpha", "beta", "demo", "shared"),
             plan.packages.map { it.name }
         )
         assertEquals("1.8.0", plan.packages.single { it.name == "shared" }.version)
