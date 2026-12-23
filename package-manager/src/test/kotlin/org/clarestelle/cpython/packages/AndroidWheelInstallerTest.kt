@@ -56,6 +56,55 @@ class AndroidWheelInstallerTest {
     }
 
     @Test
+    fun rollsBackPublishedFilesWhenAnExistingFileConflicts() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val sitePackages = home.resolve("site-packages")
+        val existingDirectory = sitePackages.resolve("demo_pkg")
+        Files.createDirectories(existingDirectory)
+        val existingFile = existingDirectory.resolve("conflict.py")
+        val originalContent = "USER_OWNED_FILE = True\n"
+        Files.writeString(existingFile, originalContent)
+
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            extraFiles = mapOf("demo_pkg/conflict.py" to "WHEEL_CONTENT = True\n".toByteArray())
+        )
+        val installer = AndroidWheelInstaller(target(home, sitePackages))
+
+        val failure = assertFailsWith<IllegalStateException> {
+            installer.install(wheel.toFile())
+        }
+
+        assertTrue(
+            "Failure should identify the conflicting destination.",
+            failure.message.orEmpty().contains("overwrite an existing file")
+        )
+        assertEquals(
+            "Existing user file must remain byte-for-byte unchanged.",
+            originalContent,
+            Files.readString(existingFile)
+        )
+        assertTrue(
+            "A file published before the conflict must be rolled back.",
+            !Files.exists(sitePackages.resolve("demo_pkg/__init__.py"))
+        )
+        assertTrue(
+            "Wheel metadata published before the conflict must be rolled back.",
+            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info/METADATA"))
+        )
+        assertTrue(
+            "The failed install must not leave its staging directory.",
+            home.toFile().listFiles().orEmpty().none { it.name.startsWith(".wheel-staging-") }
+        )
+        assertTrue(
+            "New empty metadata directories must be removed during rollback.",
+            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info"))
+        )
+    }
+
+    @Test
     fun acceptsAndroidWheelForMatchingAbiAndApiFloor() = withTempDirectory { root ->
         val home = root.resolve("runtime")
         val wheel = createWheel(
