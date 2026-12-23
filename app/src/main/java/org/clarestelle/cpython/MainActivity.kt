@@ -119,6 +119,7 @@ class MainActivity : Activity() {
 
         runButton = Button(this).apply {
             text = getString(R.string.run_python)
+            contentDescription = "cpython.run"
             isEnabled = false
             setOnClickListener { if (executionRunning) cancelSource() else executeSource() }
         }
@@ -159,7 +160,74 @@ class MainActivity : Activity() {
             )
         )
 
-        setContentView(content)
+        // 保留既有 Runtime／編輯／執行／Wheel 流程，只替換工作區外層視覺框架。
+        setContentView(buildWorkspaceShell(content))
+    }
+
+    private fun buildWorkspaceShell(workspaceContent: LinearLayout): LinearLayout {
+        val backgroundColor = android.graphics.Color.rgb(246, 242, 236)
+        val surfaceColor = android.graphics.Color.rgb(255, 254, 251)
+        val inkColor = android.graphics.Color.rgb(57, 49, 43)
+        val mutedColor = android.graphics.Color.rgb(132, 119, 107)
+
+        // 原本頁首標題移至新工具列，避免重複顯示。
+        if (workspaceContent.childCount > 0) workspaceContent.removeViewAt(0)
+
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(backgroundColor)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(18))
+        }
+        val title = TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 27f
+            setTextColor(inkColor)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            contentDescription = "CPython"
+        }
+        val subtitle = TextView(this).apply {
+            text = "Python 工作台  ·  Official CPython 3.15.3"
+            textSize = 13f
+            setTextColor(mutedColor)
+            setPadding(0, dp(3), 0, 0)
+        }
+        heading.addView(title, matchWrap())
+        heading.addView(subtitle, matchWrap())
+        shell.addView(heading, matchWrap())
+
+        val surface = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(surfaceColor)
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), android.graphics.Color.rgb(235, 228, 219))
+            }
+            clipToOutline = true
+            elevation = dp(2).toFloat()
+        }
+        // 內容區仍使用原有 View 與事件處理，避免改動 Runtime 行為。
+        surface.addView(
+            workspaceContent,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+        shell.addView(
+            surface,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        )
+        return shell
     }
 
     private fun initializeRuntime() {
