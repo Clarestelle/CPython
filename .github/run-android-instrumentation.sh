@@ -153,7 +153,6 @@ if (( runtime_test_status != 0 )); then
   fi
   exit "$runtime_test_status"
 fi
-fi
 
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
