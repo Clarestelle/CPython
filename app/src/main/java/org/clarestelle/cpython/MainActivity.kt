@@ -1,10 +1,15 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.content.Intent
+import android.database.Cursor
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
+import android.util.Log
 import android.view.Gravity
 import android.text.InputType
 import android.widget.Button
@@ -13,14 +18,18 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.packages.WheelInstallResult
+import java.io.File
+import java.util.UUID
 
-/** Native Android host for editing and executing source in the embedded Official CPython runtime. */
+/** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activityDestroyed = false
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
+    private lateinit var installWheelButton: Button
     private lateinit var outputView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +80,13 @@ class MainActivity : Activity() {
         }
         content.addView(runButton, matchWrap())
 
+        installWheelButton = Button(this).apply {
+            text = getString(R.string.install_wheel)
+            isEnabled = false
+            setOnClickListener { openWheelPicker() }
+        }
+        content.addView(installWheelButton, matchWrap())
+
         val outputTitle = TextView(this).apply {
             text = getString(R.string.output_title)
             textSize = 16f
@@ -110,6 +126,7 @@ class MainActivity : Activity() {
                     val runtimeId = snapshot.runtimeId ?: "Official CPython"
                     statusView.text = getString(R.string.runtime_ready, runtimeId)
                     runButton.isEnabled = true
+                    installWheelButton.isEnabled = true
                 }.onFailure { failure ->
                     statusView.text = getString(
                         R.string.runtime_initialization_failed,
@@ -117,6 +134,7 @@ class MainActivity : Activity() {
                     )
                     outputView.text = failure.stackTraceToString()
                     runButton.isEnabled = false
+                    installWheelButton.isEnabled = false
                 }
             }
         }
@@ -130,6 +148,7 @@ class MainActivity : Activity() {
         }
 
         runButton.isEnabled = false
+        installWheelButton.isEnabled = false
         statusView.text = getString(R.string.runtime_executing)
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
@@ -137,6 +156,7 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (activityDestroyed) return@post
                 runButton.isEnabled = true
+                installWheelButton.isEnabled = true
                 result.onSuccess(::renderExecutionResult).onFailure { failure ->
                     statusView.text = getString(
                         R.string.runtime_execution_failed,
@@ -146,6 +166,125 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    /** 使用系統文件選擇器，不要求廣泛儲存空間權限。 */
+    private fun openWheelPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, REQUEST_PICK_WHEEL)
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to open the Android document picker.", failure)
+            statusView.text = getString(
+                R.string.wheel_picker_failed,
+                failure.message ?: failure.javaClass.simpleName
+            )
+            outputView.text = failure.stackTraceToString()
+        }
+    }
+
+    @Deprecated("Uses the platform Activity result callback to avoid adding another UI dependency.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_PICK_WHEEL || resultCode != RESULT_OK) return
+        val uri = data?.data
+        if (uri == null) {
+            statusView.text = getString(R.string.wheel_selection_failed)
+            return
+        }
+        installWheelFromUri(uri)
+    }
+
+    /** 在背景執行緒把 SAF URI 複製成 Installer 可讀取的真實檔案。 */
+    private fun installWheelFromUri(uri: Uri) {
+        runButton.isEnabled = false
+        installWheelButton.isEnabled = false
+        statusView.text = getString(R.string.wheel_installing)
+        outputView.text = getString(R.string.wheel_install_wait)
+
+        val app = application as CpythonApplication
+        app.runtimeExecutor.execute {
+            val temporaryDirectory = File(cacheDir, "wheel-import-${UUID.randomUUID()}")
+            val result = runCatching {
+                check(temporaryDirectory.mkdirs()) {
+                    "Unable to create wheel import directory: ${temporaryDirectory.absolutePath}"
+                }
+
+                val displayName = queryDisplayName(uri)
+                require(
+                    displayName.endsWith(".whl", ignoreCase = true) &&
+                        !displayName.contains('/') &&
+                        !displayName.contains('\\\\')
+                ) {
+                    "Selected file is not a valid .whl filename: $displayName"
+                }
+
+                val wheelFile = File(temporaryDirectory, displayName)
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Unable to open selected wheel URI: $uri")
+                input.use { source ->
+                    wheelFile.outputStream().use { destination ->
+                        source.copyTo(destination)
+                    }
+                }
+                require(wheelFile.isFile && wheelFile.length() > 0L) {
+                    "Copied wheel file is missing or empty: ${wheelFile.absolutePath}"
+                }
+
+                app.packageService.installWheel(wheelFile)
+            }
+
+            // 安裝成功或失敗都清除 App 私有暫存，不影響已安裝的套件。
+            runCatching {
+                if (temporaryDirectory.exists() && !temporaryDirectory.deleteRecursively()) {
+                    throw IllegalStateException(
+                        "Unable to remove temporary wheel directory: ${temporaryDirectory.absolutePath}"
+                    )
+                }
+            }.onFailure { cleanupFailure ->
+                Log.w(TAG, "Wheel import temporary-file cleanup failed.", cleanupFailure)
+            }
+
+            mainHandler.post {
+                if (activityDestroyed) return@post
+                runButton.isEnabled = true
+                installWheelButton.isEnabled = true
+                result.onSuccess(::renderWheelInstallResult).onFailure { failure ->
+                    Log.e(TAG, "Local wheel installation failed.", failure)
+                    statusView.text = getString(
+                        R.string.wheel_install_failed,
+                        failure.message ?: failure.javaClass.simpleName
+                    )
+                    outputView.text = failure.stackTraceToString()
+                }
+            }
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        val projection = arrayOf(OpenableColumns.DISPLAY_NAME)
+        val displayName = contentResolver.query(uri, projection, null, null, null)?.use { cursor: Cursor ->
+            val nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameColumn >= 0 && cursor.moveToFirst()) cursor.getString(nameColumn) else null
+        }
+        return displayName?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("The selected document provider did not supply a filename.")
+    }
+
+    private fun renderWheelInstallResult(result: WheelInstallResult) {
+        statusView.text = getString(
+            R.string.wheel_install_succeeded,
+            result.distribution,
+            result.version
+        )
+        outputView.text = getString(
+            R.string.wheel_install_summary,
+            result.installedFiles,
+            result.alreadyPresentFiles
+        )
     }
 
     private fun renderExecutionResult(result: PythonExecutionResult) {
@@ -180,5 +319,10 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         activityDestroyed = true
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "CPythonWheelUI"
+        private const val REQUEST_PICK_WHEEL = 4101
     }
 }
