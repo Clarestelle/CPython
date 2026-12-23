@@ -82,9 +82,9 @@ class AndroidWheelInstallerTest {
             "Failure should identify the conflicting destination."
         )
         assertEquals(
-            "Existing user file must remain byte-for-byte unchanged.",
             originalContent,
-            Files.readString(existingFile)
+            Files.readString(existingFile),
+            "Existing user file must remain byte-for-byte unchanged."
         )
         assertTrue(
             !Files.exists(sitePackages.resolve("demo_pkg/__init__.py")),
