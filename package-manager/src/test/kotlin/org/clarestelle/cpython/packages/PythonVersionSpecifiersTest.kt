@@ -60,6 +60,7 @@ class PythonVersionSpecifiersTest {
         assertTrue(PythonVersionSpecifiers.parse("!=2.4.*").contains("2.5.0"))
         assertFalse(PythonVersionSpecifiers.parse("!=2.4.*").contains("2.4.1"))
         assertTrue(PythonVersionSpecifiers.parse("===vendor-build").contains("vendor-build"))
+        assertFalse(PythonVersionSpecifiers.parse("===vendor-build").contains("Vendor-Build"))
     }
 
     @Test

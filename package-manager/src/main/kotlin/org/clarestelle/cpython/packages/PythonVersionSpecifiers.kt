@@ -130,7 +130,7 @@ class PythonVersionSpecifiers private constructor(
         val version: PythonVersion?,
         val wildcardPrefix: List<Long>?
     ) {
-        fun accepts(candidateText: String, candidate: PythonVersion): Boolean {
+        fun accepts(candidateText: String, candidate: PythonVersion?): Boolean {
             if (operator == "===") return candidateText.equals(versionText, ignoreCase = true)
             if (wildcardPrefix != null) {
                 val matches = candidateText.substringBefore('+').substringBefore('!').split('.')
@@ -139,8 +139,9 @@ class PythonVersionSpecifiers private constructor(
                     wildcardPrefix.indices.all { matches[it] == wildcardPrefix[it] }
                 return if (operator == "==") prefixMatches else !prefixMatches
             }
+            val actual = requireNotNull(candidate) { "A PEP 440 candidate version is required for operator $operator." }
             val expected = requireNotNull(version)
-            val comparison = candidate.compareTo(expected)
+            val comparison = actual.compareTo(expected)
             return when (operator) {
                 "==" -> comparison == 0
                 "!=" -> comparison != 0
@@ -155,7 +156,8 @@ class PythonVersionSpecifiers private constructor(
     }
 
     fun contains(version: String): Boolean {
-        val parsed = PythonVersion.parse(version)
+        // === 採用原始字串比較，不要求候選值一定是 PEP 440 版本。
+        val parsed = if (clauses.any { it.operator != "===" }) PythonVersion.parse(version) else null
         return clauses.all { it.accepts(version, parsed) }
     }
 
@@ -194,7 +196,7 @@ class PythonVersionSpecifiers private constructor(
 
         private fun compatibleUpperBound(version: PythonVersion, text: String): PythonVersion {
             // 只取 release tuple，避免 post/dev/local 後綴混入相容版本上界。
-            val releaseMatch = Regex("""^(?:[0-9]+!)?([0-9]+(?:\\.[0-9]+)*)""").find(text)
+            val releaseMatch = Regex("""^(?:[0-9]+!)?([0-9]+(?:\.[0-9]+)*)""").find(text)
                 ?: throw IllegalArgumentException("Invalid compatible release version: $text")
             val epochPrefix = text.substringBefore('!').takeIf { '!' in text }?.plus("!")
             val parts = releaseMatch.groupValues[1].split('.').map { it.toLong() }.toMutableList()
