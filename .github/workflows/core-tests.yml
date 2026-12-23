@@ -17,6 +17,7 @@ jobs:
   android-and-core:
     name: Android app and runtime module checks
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v4

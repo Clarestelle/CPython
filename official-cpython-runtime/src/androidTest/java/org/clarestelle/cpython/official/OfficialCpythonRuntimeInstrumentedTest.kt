@@ -1,5 +1,6 @@
 package org.clarestelle.cpython.official
 
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -20,8 +21,13 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class OfficialCpythonRuntimeInstrumentedTest {
+    companion object {
+        private const val TAG = "OfficialCpythonRuntimeTest"
+    }
+
     @Test
     fun initializesImportsNativeModulesCapturesOutputAndContinuesAfterPythonError() {
+        Log.i(TAG, "stage=test-start")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val candidates = listOf(OfficialCpythonRuntime(context), OfficialCpythonRuntime(context))
         val runtimeHomes = listOf(
@@ -52,22 +58,29 @@ class OfficialCpythonRuntimeInstrumentedTest {
         var interpreterExecutor: java.util.concurrent.ExecutorService? = null
 
         try {
+            Log.i(TAG, "stage=initialization-barrier-wait")
             val attempts = candidates.mapIndexed { index, candidate ->
                 executors[index].submit<Result<OfficialCpythonRuntime>> {
                     ready.countDown()
                     check(start.await(10, TimeUnit.SECONDS)) {
                         "Timed out waiting to start concurrent CPython initialization."
                     }
+                    Log.i(TAG, "stage=initialize-start index=$index")
                     runCatching {
                         candidate.initialize(configs[index])
+                        Log.i(TAG, "stage=initialize-complete index=$index")
                         candidate
+                    }.onFailure { failure ->
+                        Log.e(TAG, "stage=initialize-failed index=$index", failure)
                     }
                 }
             }
             assertTrue("Both Runtime instances must reach the initialization barrier.", ready.await(10, TimeUnit.SECONDS))
             start.countDown()
 
+            Log.i(TAG, "stage=initialization-barrier-released")
             val results = attempts.map { it.get(90, TimeUnit.SECONDS) }
+            Log.i(TAG, "stage=initialization-results-collected")
             val successfulRuntimes = results.mapNotNull { it.getOrNull() }
             val failures = results.mapNotNull { it.exceptionOrNull() }
             val successfulIndex = results.indexOfFirst { it.isSuccess }
@@ -88,6 +101,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
                 ownerExecutor.submit<org.clarestelle.cpython.api.PythonExecutionResult> { runtime.execute(request) }
                     .get(90, TimeUnit.SECONDS)
 
+            Log.i(TAG, "stage=smoke-execution-start")
             val smoke = executeOnInterpreter(
                 PythonExecutionRequest(
                     code = """
@@ -125,7 +139,9 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("3.15.3"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))
+            Log.i(TAG, "stage=smoke-execution-complete")
 
+            Log.i(TAG, "stage=host-callbacks-start")
             val hostCallback = executeOnInterpreter(
                 PythonExecutionRequest(
                     code = """
@@ -153,8 +169,10 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_UPPER:HELLO"))
             assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_THREAD:PYTHON_THREAD_OK"))
             assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_EXCEPTION:Android host callback failed: java.lang.IllegalArgumentException: HOST_CALLBACK_EXPECTED_FAILURE"))
+            Log.i(TAG, "stage=host-callbacks-complete")
 
             // 兩個 Java 執行緒同時送出工作，驗證 process lock 保護 cwd 與 stdout/stderr。
+            Log.i(TAG, "stage=parallel-execution-start")
             val parallelDirectories = listOf(
                 File(context.cacheDir, "cpython-parallel-a"),
                 File(context.cacheDir, "cpython-parallel-b")
@@ -199,6 +217,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
                 )
             }
 
+            Log.i(TAG, "stage=parallel-execution-complete")
             val unicodeSource = executeOnInterpreter(
                 PythonExecutionRequest(
                     code = "label = '繁體中文🌸'; print('SOURCE_UNICODE:' + label)"
@@ -223,6 +242,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(afterFailure.standardOutput, afterFailure.standardOutput.contains("AFTER_EXCEPTION_OK"))
 
             // Python 位元碼迴圈應能在外部 Java 執行緒提出取消後安全中斷。
+            Log.i(TAG, "stage=cancellation-start")
             val cancellation = ownerExecutor.submit<org.clarestelle.cpython.api.PythonExecutionResult> {
                 runtime.execute(
                     PythonExecutionRequest(
@@ -235,16 +255,20 @@ class OfficialCpythonRuntimeInstrumentedTest {
                 cancellationStarted.await(10, TimeUnit.SECONDS)
             )
             assertTrue("Native cancellation request must be accepted.", runtime.cancelExecution())
+            Log.i(TAG, "stage=cancellation-request-accepted")
             val cancelled = cancellation.get(30, TimeUnit.SECONDS)
             assertTrue("Python execution must report cooperative cancellation.", cancelled.wasCancelled)
             assertEquals(130, cancelled.exitCode)
+            Log.i(TAG, "stage=cancellation-complete")
 
             val afterCancellation = executeOnInterpreter(
                 PythonExecutionRequest("print('AFTER_CANCELLATION_OK')")
             )
             assertEquals("Runtime must remain usable after cancellation.", 0, afterCancellation.exitCode)
             assertTrue(afterCancellation.standardOutput, afterCancellation.standardOutput.contains("AFTER_CANCELLATION_OK"))
+            Log.i(TAG, "stage=test-assertions-complete")
         } finally {
+            Log.i(TAG, "stage=cleanup-start")
             start.countDown()
             val activeRuntime = initializedRuntime
             val owner = interpreterExecutor
@@ -252,9 +276,8 @@ class OfficialCpythonRuntimeInstrumentedTest {
                 runCatching { owner.submit { activeRuntime.shutdown() }.get(30, TimeUnit.SECONDS) }
             }
             executors.forEach { it.shutdownNow() }
-            candidates.filter { it !== activeRuntime }.forEach { candidate ->
-                runCatching { candidate.shutdown() }
-            }
+            // 競爭初始化失敗的 Runtime 不需要 shutdown；避免清理時再次等待 PROCESS_LOCK。
+            Log.i(TAG, "stage=cleanup-complete")
         }
     }
 }

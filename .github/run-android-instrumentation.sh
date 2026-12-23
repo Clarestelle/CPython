@@ -75,14 +75,41 @@ fi
 
 echo "Android emulator is stable: API $detected_api; $required_stable_checks consecutive shell checks passed in ${SECONDS}s."
 
-# 先驗證 Runtime 模組本身，再驗證 App 層實際呼叫官方 CPython。
-gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+# 先驗證 Runtime 模組本身；外層 timeout 防止 Instrumentation／Gradle 永久等待。
+set +e
+timeout --signal=TERM --kill-after=30s 480s gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+runtime_test_status=$?
+set -e
+if (( runtime_test_status != 0 )); then
+  if (( runtime_test_status == 124 || runtime_test_status == 137 )); then
+    echo "::error::Official CPython Runtime instrumentation tests exceeded the 480-second limit."
+  else
+    echo "::error::Official CPython Runtime instrumentation tests failed with exit code $runtime_test_status."
+  fi
+  runtime_diagnostic_log="$RUNNER_TEMP/cpython-runtime-emulator-logcat.txt"
+  if timeout --signal=TERM --kill-after=2s 20s adb -s "$emulator_id" logcat -d -v threadtime > "$runtime_diagnostic_log" 2>&1; then
+    if [[ -s "$runtime_diagnostic_log" ]]; then
+      echo "Last 400 Android logcat lines for Runtime instrumentation failure:"
+      tail -n 400 "$runtime_diagnostic_log"
+    else
+      echo "::warning::Runtime instrumentation logcat capture was empty."
+    fi
+  else
+    capture_status=$?
+    echo "::warning::Runtime instrumentation logcat capture failed with exit code $capture_status."
+  fi
+  exit "$runtime_test_status"
+fi
+
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
-gradle --no-daemon :app:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 480s gradle --no-daemon :app:connectedDebugAndroidTest
 app_test_status=$?
 set -e
 if (( app_test_status != 0 )); then
+  if (( app_test_status == 124 || app_test_status == 137 )); then
+    echo "::error::App instrumentation tests exceeded the 480-second limit."
+  fi
   diagnostic_log="$RUNNER_TEMP/cpython-app-emulator-logcat.txt"
   echo "::error::App instrumentation tests failed with exit code $app_test_status."
   echo "Capturing Android logcat after the failed instrumentation run."
