@@ -210,6 +210,44 @@ class CpythonApplicationInstrumentedTest {
         }
     }
 
+    @Test
+    fun mainActivityRestoresLargeEditorAndOutputAfterRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val application = context.applicationContext as CpythonApplication
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val source = "print('LARGE_ACTIVITY_SOURCE')\\n".repeat(35_000)
+        val output = "LARGE_ACTIVITY_OUTPUT_0123456789\\n".repeat(35_000)
+        val stateStore = ActivityStateStore(context.filesDir)
+
+        try {
+            // 等待首次 Runtime 初始化完成，避免非同步狀態更新干擾畫面斷言。
+            application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
+            scenario.onActivity { activity ->
+                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                editor.setText(source)
+                val outputView = findViews(activity.window.decorView, TextView::class.java)
+                    .single { it.text.toString() == activity.getString(R.string.output_placeholder) }
+                outputView.text = output
+            }
+
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
+                val restoredOutput = findViews(activity.window.decorView, TextView::class.java)
+                    .single { it.text.toString() == output }
+                assertEquals("Large output content must survive Activity recreation.", output, restoredOutput.text.toString())
+            }
+
+            val stateFile = File(context.filesDir, ActivityStateStore.FILE_NAME)
+            assertTrue("Activity state file must exist and be non-empty.", stateFile.isFile && stateFile.length() > 0L)
+            assertTrue("Large Activity state must be stored outside the Bundle.", stateFile.length() > 1_000_000L)
+        } finally {
+            scenario.close()
+            stateStore.clear()
+        }
+    }
+
     private fun <T : View> findViews(root: View, viewType: Class<T>): List<T> {
         val matches = mutableListOf<T>()
         if (viewType.isInstance(root)) {

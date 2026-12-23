@@ -20,6 +20,7 @@ import org.clarestelle.cpython.api.PythonExecutionResult
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val activityStateStore by lazy { ActivityStateStore(filesDir) }
     private var activityDestroyed = false
     private var runtimeReady = false
     private var executionRunning = false
@@ -33,10 +34,23 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildContent()
-        if (savedInstanceState != null) {
-            sourceEditor.setText(savedInstanceState.getString(STATE_SOURCE, getString(R.string.python_sample)))
-            outputView.text = savedInstanceState.getString(STATE_OUTPUT, getString(R.string.output_placeholder))
-            statusView.text = savedInstanceState.getString(STATE_STATUS, getString(R.string.runtime_initializing))
+        if (savedInstanceState?.getBoolean(STATE_FILE_SAVED, false) == true) {
+            try {
+                val snapshot = activityStateStore.restore()
+                if (snapshot != null) {
+                    sourceEditor.setText(snapshot.source)
+                    outputView.text = snapshot.output
+                    statusView.text = snapshot.status
+                } else {
+                    Log.w(TAG, "Activity state restore was requested, but no saved state file exists.")
+                }
+            } catch (failure: Exception) {
+                Log.e(TAG, "Unable to restore Activity state from the private state file.", failure)
+                runCatching { activityStateStore.clear() }
+                    .onFailure { cleanupFailure ->
+                        Log.e(TAG, "Unable to remove the invalid Activity state file.", cleanupFailure)
+                    }
+            }
         }
         initializeRuntime()
     }
@@ -288,9 +302,18 @@ class MainActivity : Activity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString(STATE_SOURCE, sourceEditor.text.toString())
-        outState.putString(STATE_OUTPUT, outputView.text.toString())
-        outState.putString(STATE_STATUS, statusView.text.toString())
+        try {
+            // 大型文字寫入 App 私有檔案；Bundle 僅攜帶小型恢復標記。
+            activityStateStore.save(
+                source = sourceEditor.text.toString(),
+                output = outputView.text.toString(),
+                status = statusView.text.toString()
+            )
+            outState.putBoolean(STATE_FILE_SAVED, true)
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to persist Activity state outside the Bundle.", failure)
+            outState.putBoolean(STATE_FILE_SAVED, false)
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -331,8 +354,6 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "CPythonWheelUI"
         private const val REQUEST_PICK_WHEEL = 4101
-        private const val STATE_SOURCE = "source"
-        private const val STATE_OUTPUT = "output"
-        private const val STATE_STATUS = "status"
+        private const val STATE_FILE_SAVED = "activity_state_file_saved"
     }
 }
