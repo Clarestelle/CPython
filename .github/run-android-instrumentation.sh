@@ -241,6 +241,38 @@ if (( app_test_status != 0 )); then
   exit "$app_test_status"
 fi
 
+# 擷取 UIAutomator 實際操作時保存的畫面，並驗證每張 PNG 都可讀且非空。
+evidence_dir="$RUNNER_TEMP/cpython-ui-evidence"
+mkdir -p "$evidence_dir"
+device_evidence_dir="/sdcard/Android/data/org.clarestelle.cpython/files/ui-evidence"
+adb pull "$device_evidence_dir/." "$evidence_dir/"
+python - "$evidence_dir" <<'PY'
+import struct
+import sys
+from pathlib import Path
+
+directory = Path(sys.argv[1])
+expected = {
+    "01-app-startup.png",
+    "02-main-ready.png",
+    "03-python-execution.png",
+    "04-wheel-document-picker.png",
+    "05-return-from-picker.png",
+}
+missing = sorted(name for name in expected if not (directory / name).is_file())
+if missing:
+    raise SystemExit(f"ERROR: Missing Android UI evidence screenshots: {', '.join(missing)}")
+
+for path in sorted(directory.glob("*.png")):
+    payload = path.read_bytes()
+    if len(payload) <= 8 or payload[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+        raise SystemExit(f"ERROR: Screenshot is missing, empty, or not a valid PNG: {path}")
+    width, height = struct.unpack(">II", payload[16:24])
+    if width <= 0 or height <= 0:
+        raise SystemExit(f"ERROR: Screenshot has invalid dimensions: {path}")
+    print(f"Verified UI screenshot: {path.name} ({len(payload)} bytes, {width}x{height})")
+PY
+
 # Install and launch the exact R8-minified APK that will be uploaded and published.
 release_apk="${OFFICIAL_RELEASE_APK:-}"
 if [[ -z "$release_apk" || ! -s "$release_apk" ]]; then
@@ -268,3 +300,21 @@ if [[ -z "$app_pid" ]]; then
 fi
 
 echo "R8 Official CPython APK installed and launched successfully: $installed_apk (pid $app_pid)."
+
+# 保存最終 R8 Release APK 的真實啟動畫面，與 Debug UI 操作畫面分開驗收。
+release_screenshot="$evidence_dir/06-release-apk-launch.png"
+if ! adb exec-out screencap -p > "$release_screenshot"; then
+  echo "::error::Unable to capture the installed R8 Release APK screen."
+  exit 1
+fi
+python - "$release_screenshot" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+payload = path.read_bytes() if path.is_file() else b""
+if len(payload) <= 8 or payload[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    raise SystemExit(f"ERROR: Release APK screenshot is missing, empty, or invalid: {path}")
+print(f"Verified R8 Release APK screenshot: {path} ({len(payload)} bytes)")
+PY
+

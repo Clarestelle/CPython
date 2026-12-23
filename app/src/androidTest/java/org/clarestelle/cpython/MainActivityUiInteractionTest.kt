@@ -1,0 +1,129 @@
+package org.clarestelle.cpython
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.io.File
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Uses real Android UI automation input rather than directly invoking Activity callbacks.
+ * Screenshots are exported by the emulator workflow for visual review.
+ */
+@RunWith(AndroidJUnit4::class)
+class MainActivityUiInteractionTest {
+    @Test
+    fun userCanEditRunPythonAndOpenWheelDocumentPicker() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
+        val evidenceDirectory = File(
+            requireNotNull(context.getExternalFilesDir(Context.DIRECTORY_PICTURES)) {
+                "App external pictures directory is unavailable."
+            },
+            "ui-evidence"
+        )
+        check(evidenceDirectory.isDirectory || evidenceDirectory.mkdirs()) {
+            "Unable to create UI evidence directory: ${evidenceDirectory.absolutePath}"
+        }
+
+        try {
+            val appTitle = device.wait(Until.findObject(By.text("CPython")), 20_000L)
+            check(appTitle != null) { "CPython main screen did not appear." }
+            capture(device, evidenceDirectory, "01-app-startup.png")
+
+            // 等待 Runtime 真正就緒，不能只因畫面已開啟就假定按鈕可用。
+            val runButton = requireNotNull(
+                device.wait(Until.findObject(By.text("執行 Python")), 20_000L)
+            ) { "Run Python button was not found." }
+            val readyDeadline = SystemClock.uptimeMillis() + 45_000L
+            while (!runButton.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
+                SystemClock.sleep(100L)
+            }
+            assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
+            capture(device, evidenceDirectory, "02-main-ready.png")
+
+            // 透過 UIAutomator 實際點擊編輯器並輸入程式碼，再收起鍵盤。
+            val editor = requireNotNull(
+                device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
+            ) { "Python source editor was not found." }
+            editor.click()
+            editor.setText("print('CPYTHON_UI_BUTTON_EXECUTION_OK')")
+            device.pressBack()
+
+            val executableButton = requireNotNull(
+                device.wait(Until.findObject(By.text("執行 Python")), 10_000L)
+            ) { "Run Python button disappeared after editing source." }
+            assertTrue("Run Python button is disabled before execution.", executableButton.isEnabled)
+            executableButton.click()
+
+            assertTrue(
+                "Python output marker did not appear after tapping Run Python.",
+                device.wait(
+                    Until.hasObject(By.textContains("CPYTHON_UI_BUTTON_EXECUTION_OK")),
+                    45_000L
+                )
+            )
+            assertTrue(
+                "Execution completion status did not appear.",
+                device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
+            )
+            capture(device, evidenceDirectory, "03-python-execution.png")
+
+            // 真正點擊 Wheel 按鈕，確認 Android 系統文件選擇器可正常開啟。
+            val installButton = requireNotNull(
+                device.wait(Until.findObject(By.text("安裝本機 Wheel 套件")), 10_000L)
+            ) { "Install local Wheel button was not found." }
+            assertTrue("Install Wheel button is disabled after Python execution.", installButton.isEnabled)
+            installButton.click()
+
+            val pickerOpened =
+                device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")), 15_000L) ||
+                device.wait(Until.hasObject(By.pkg("com.android.documentsui")), 5_000L)
+            assertTrue(
+                "Tapping Install Wheel did not open the Android document picker; current package=${device.currentPackageName}",
+                pickerOpened
+            )
+            capture(device, evidenceDirectory, "04-wheel-document-picker.png")
+
+            device.pressBack()
+            assertTrue(
+                "Returning from the document picker did not restore the CPython app.",
+                device.wait(Until.hasObject(By.pkg(context.packageName)), 10_000L)
+            )
+            capture(device, evidenceDirectory, "05-return-from-picker.png")
+        } catch (failure: Throwable) {
+            runCatching { capture(device, evidenceDirectory, "99-ui-failure-state.png") }
+            throw failure
+        }
+    }
+
+    private fun capture(device: UiDevice, directory: File, filename: String) {
+        val screenshot = File(directory, filename)
+        check(device.takeScreenshot(screenshot)) {
+            "Android UiDevice failed to capture screenshot: ${screenshot.absolutePath}"
+        }
+        check(screenshot.isFile && screenshot.length() > 8L) {
+            "Android UI screenshot is missing or empty: ${screenshot.absolutePath}"
+        }
+        val signature = screenshot.inputStream().use { input ->
+            ByteArray(8).also { bytes ->
+                check(input.read(bytes) == bytes.size) {
+                    "Android UI screenshot is truncated: ${screenshot.absolutePath}"
+                }
+            }
+        }
+        check(signature.contentEquals(byteArrayOf(
+            0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+        ))) {
+            "Android UI screenshot is not a PNG: ${screenshot.absolutePath}"
+        }
+    }
+}
