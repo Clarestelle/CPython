@@ -592,6 +592,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash .github/run-android-instrumentation.sh
+      - name: Upload Official CPython instrumentation failure diagnostics
+        if: always() && failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-runtime-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cpython-runtime-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload directly installable Official CPython APK artifact
         uses: actions/upload-artifact@v4
         with:

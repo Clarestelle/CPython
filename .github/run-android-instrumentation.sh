@@ -86,11 +86,15 @@ if (( runtime_test_status != 0 )); then
   else
     echo "::error::Official CPython Runtime instrumentation tests failed with exit code $runtime_test_status."
   fi
-  runtime_diagnostic_log="$RUNNER_TEMP/cpython-runtime-emulator-logcat.txt"
-  if timeout --signal=TERM --kill-after=2s 20s adb -s "$emulator_id" logcat -d -v threadtime > "$runtime_diagnostic_log" 2>&1; then
+  runtime_diagnostic_dir="$RUNNER_TEMP/cpython-runtime-diagnostics"
+  mkdir -p "$runtime_diagnostic_dir"
+
+  # 保存完整 Logcat，而不是只把最後 400 行印到 CI 輸出。
+  runtime_diagnostic_log="$runtime_diagnostic_dir/runtime-emulator-logcat.txt"
+  if timeout --signal=TERM --kill-after=2s 30s adb -s "$emulator_id" logcat -d -v threadtime > "$runtime_diagnostic_log" 2>&1; then
     if [[ -s "$runtime_diagnostic_log" ]]; then
-      echo "Last 400 Android logcat lines for Runtime instrumentation failure:"
-      tail -n 400 "$runtime_diagnostic_log"
+      echo "Captured full Runtime instrumentation logcat ($(wc -c < "$runtime_diagnostic_log") bytes)."
+      grep -E 'OfficialCpythonRuntimeTest|AndroidRuntime|FATAL EXCEPTION|Fatal signal|SIGABRT|SIGSEGV|ANR in|Process .* has died|Force finishing|ActivityManager' "$runtime_diagnostic_log" > "$runtime_diagnostic_dir/runtime-focused-logcat.txt" || true
     else
       echo "::warning::Runtime instrumentation logcat capture was empty."
     fi
@@ -98,7 +102,57 @@ if (( runtime_test_status != 0 )); then
     capture_status=$?
     echo "::warning::Runtime instrumentation logcat capture failed with exit code $capture_status."
   fi
+
+  # 保存裝置狀態，協助區分測試逾時、程序死亡與模擬器失聯。
+  {
+    echo "=== adb devices -l ==="
+    timeout --signal=TERM --kill-after=2s 10s adb devices -l || true
+    echo
+    echo "=== emulator get-state ==="
+    timeout --signal=TERM --kill-after=2s 10s adb -s "$emulator_id" get-state || true
+    echo
+    echo "=== Android processes ==="
+    timeout --signal=TERM --kill-after=2s 15s adb -s "$emulator_id" shell ps -A || true
+    echo
+    echo "=== Instrumentation process details ==="
+    timeout --signal=TERM --kill-after=2s 10s adb -s "$emulator_id" shell dumpsys activity processes || true
+  } > "$runtime_diagnostic_dir/device-state.txt" 2>&1
+
+  # Gradle 在失敗摘要中提供的 HTML 報告路徑，以及 Android Test Results XML。
+  report_directory="official-cpython-runtime/build/reports/androidTests/connected/debug"
+  result_directory="official-cpython-runtime/build/outputs/androidTest-results/connected/debug"
+  if [[ -d "$report_directory" ]]; then
+    mkdir -p "$runtime_diagnostic_dir/reports"
+    cp -a "$report_directory/." "$runtime_diagnostic_dir/reports/"
+  else
+    echo "::warning::Runtime HTML report directory is missing: $report_directory"
+  fi
+  if [[ -d "$result_directory" ]]; then
+    mkdir -p "$runtime_diagnostic_dir/android-test-results"
+    cp -a "$result_directory/." "$runtime_diagnostic_dir/android-test-results/"
+  else
+    echo "::warning::Runtime Android test result directory is missing: $result_directory"
+  fi
+
+  echo "Runtime diagnostic files:"
+  find "$runtime_diagnostic_dir" -type f -printf '%p (%s bytes)\n' | sort
+  diagnostic_file_count=0
+  while IFS= read -r -d '' diagnostic_file; do
+    if [[ -s "$diagnostic_file" ]]; then
+      ((diagnostic_file_count+=1))
+    fi
+  done < <(find "$runtime_diagnostic_dir" -type f -print0)
+  if (( diagnostic_file_count == 0 )); then
+    echo "::error::Runtime instrumentation failed and no non-empty diagnostic files were captured."
+  else
+    echo "Verified $diagnostic_file_count non-empty Runtime diagnostic file(s)."
+  fi
+  echo "Last 400 Android logcat lines:"
+  if [[ -s "$runtime_diagnostic_log" ]]; then
+    tail -n 400 "$runtime_diagnostic_log"
+  fi
   exit "$runtime_test_status"
+fi
 fi
 
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
