@@ -78,8 +78,8 @@ class AndroidWheelInstallerTest {
         }
 
         assertTrue(
-            "Failure should identify the conflicting destination.",
-            failure.message.orEmpty().contains("overwrite an existing file")
+            failure.message.orEmpty().contains("overwrite an existing file"),
+            "Failure should identify the conflicting destination."
         )
         assertEquals(
             "Existing user file must remain byte-for-byte unchanged.",
@@ -87,20 +87,20 @@ class AndroidWheelInstallerTest {
             Files.readString(existingFile)
         )
         assertTrue(
-            "A file published before the conflict must be rolled back.",
-            !Files.exists(sitePackages.resolve("demo_pkg/__init__.py"))
+            !Files.exists(sitePackages.resolve("demo_pkg/__init__.py")),
+            "A file published before the conflict must be rolled back."
         )
         assertTrue(
-            "Wheel metadata published before the conflict must be rolled back.",
-            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info/METADATA"))
+            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info/METADATA")),
+            "Wheel metadata published before the conflict must be rolled back."
         )
         assertTrue(
-            "The failed install must not leave its staging directory.",
-            home.toFile().listFiles().orEmpty().none { it.name.startsWith(".wheel-staging-") }
+            home.toFile().listFiles().orEmpty().none { it.name.startsWith(".wheel-staging-") },
+            "The failed install must not leave its staging directory."
         )
         assertTrue(
-            "New empty metadata directories must be removed during rollback.",
-            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info"))
+            !Files.exists(sitePackages.resolve("demo_pkg-1.0.dist-info")),
+            "New empty metadata directories must be removed during rollback."
         )
     }
 
