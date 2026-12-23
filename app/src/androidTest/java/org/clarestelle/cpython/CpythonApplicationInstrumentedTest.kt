@@ -217,8 +217,8 @@ class CpythonApplicationInstrumentedTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val application = context.applicationContext as CpythonApplication
         val scenario = ActivityScenario.launch(MainActivity::class.java)
-        val source = "print('LARGE_ACTIVITY_SOURCE')\\n".repeat(35_000)
-        val output = "LARGE_ACTIVITY_OUTPUT_0123456789\\n".repeat(35_000)
+        val source = "print('LARGE_ACTIVITY_SOURCE')\n".repeat(35_000)
+        val output = "LARGE_ACTIVITY_OUTPUT_0123456789\n".repeat(35_000)
         val stateStore = ActivityStateStore(context.filesDir)
 
         try {
