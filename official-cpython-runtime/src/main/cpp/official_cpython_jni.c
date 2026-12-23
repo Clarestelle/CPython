@@ -14,22 +14,7 @@ static int g_python_finalized = 0;
 static atomic_uint_fast64_t g_next_execution_id = 1;
 static atomic_uint_fast64_t g_active_execution_id = 0;
 static atomic_uint_fast64_t g_cancel_requested_id = 0;
-static atomic_uint_fast64_t g_cancel_delivered_id = 0;
-
-/* Py_AddPendingCall runs on the main interpreter thread at a Python eval checkpoint. */
-static int deliver_pending_cancel(void *context) {
-    (void)context;
-    uint_fast64_t active_id = atomic_load(&g_active_execution_id);
-    uint_fast64_t requested_id = atomic_load(&g_cancel_requested_id);
-    if (active_id != 0 && requested_id == active_id) {
-        uint_fast64_t expected_id = active_id;
-        if (atomic_compare_exchange_strong(&g_cancel_requested_id, &expected_id, 0)) {
-            atomic_store(&g_cancel_delivered_id, active_id);
-            PyErr_SetNone(PyExc_KeyboardInterrupt);
-        }
-    }
-    return 0;
-}
+static atomic_ulong g_active_execution_thread_id = 0;
 
 static void throw_java(JNIEnv *env, const char *message) {
     jclass exception_class = (*env)->FindClass(env, "java/lang/IllegalStateException");
@@ -364,12 +349,15 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         uint_fast64_t execution_id = 0;
         if (compiled != NULL) {
             execution_id = atomic_fetch_add(&g_next_execution_id, 1);
+            /* 記錄真正執行位元碼的執行緒，取消時才能精確投遞到該執行緒。 */
+            atomic_store(&g_active_execution_thread_id, PyThread_get_thread_ident());
             atomic_store(&g_active_execution_id, execution_id);
             execution = PyEval_EvalCode(compiled, globals, globals);
-            /* Clear before output capture/cleanup can process another pending call. */
             atomic_store(&g_active_execution_id, 0);
+            atomic_store(&g_active_execution_thread_id, 0);
             was_cancelled = execution == NULL && execution_id != 0 &&
-                atomic_load(&g_cancel_delivered_id) == execution_id;
+                atomic_load(&g_cancel_requested_id) == execution_id &&
+                PyErr_ExceptionMatches(PyExc_KeyboardInterrupt);
             uint_fast64_t pending_id = execution_id;
             atomic_compare_exchange_strong(&g_cancel_requested_id, &pending_id, 0);
         }
@@ -417,15 +405,31 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_cancelExecution(
     (void)clazz;
     if (!g_python_initialized || g_python_finalized) return JNI_FALSE;
     uint_fast64_t active_id = atomic_load(&g_active_execution_id);
-    if (active_id == 0) return JNI_FALSE;
+    unsigned long active_thread_id = atomic_load(&g_active_execution_thread_id);
+    if (active_id == 0 || active_thread_id == 0) return JNI_FALSE;
 
-    atomic_store(&g_cancel_requested_id, active_id);
-    if (Py_AddPendingCall(deliver_pending_cancel, NULL) != 0) {
-        uint_fast64_t expected_id = active_id;
-        atomic_compare_exchange_strong(&g_cancel_requested_id, &expected_id, 0);
+    /* 取得 GIL 後重查，避免執行已結束卻把取消送到過期執行緒 ID。 */
+    PyGILState_STATE gil = PyGILState_Ensure();
+    if (atomic_load(&g_active_execution_id) != active_id ||
+        atomic_load(&g_active_execution_thread_id) != active_thread_id) {
+        PyGILState_Release(gil);
         return JNI_FALSE;
     }
-    return JNI_TRUE;
+
+    int affected = PyThreadState_SetAsyncExc(active_thread_id, PyExc_KeyboardInterrupt);
+    if (affected == 1) {
+        /* 目標執行緒仍持有 GIL 前，不會先處理非同步例外。 */
+        atomic_store(&g_cancel_requested_id, active_id);
+        PyGILState_Release(gil);
+        return JNI_TRUE;
+    }
+
+    /* 多個執行緒狀態命中時依 CPython API 慣例回滾，避免誤傷其他執行緒。 */
+    if (affected > 1) {
+        (void)PyThreadState_SetAsyncExc(active_thread_id, NULL);
+    }
+    PyGILState_Release(gil);
+    return JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
