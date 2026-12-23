@@ -307,14 +307,21 @@ for path in sorted(directory.glob("*.png")):
     print(f"Verified UI screenshot: {path.name} ({len(payload)} bytes, {width}x{height})")
 PY
 
-# Install and launch the exact R8-minified APK that will be uploaded and published.
-release_apk="${OFFICIAL_RELEASE_APK:-}"
+# Install the exact R8-minified APK as a clean install, not an in-place Debug upgrade.
+release_apk="$OFFICIAL_RELEASE_APK"
 if [[ -z "$release_apk" || ! -s "$release_apk" ]]; then
   echo "::error::The final R8 Official CPython APK is missing or empty: $release_apk"
   exit 1
 fi
 
-adb install -r "$release_apk"
+existing_package="$(adb shell pm path org.clarestelle.cpython 2>/dev/null | tr -d '\r' || true)"
+if [[ "$existing_package" == package:* ]]; then
+  adb uninstall org.clarestelle.cpython || {
+    echo "::error::Unable to remove the previous CPython installation before the clean Release test."
+    exit 1
+  }
+fi
+adb install "$release_apk"
 installed_apk="$(adb shell pm path org.clarestelle.cpython | tr -d '\r' | head -n 1)"
 if [[ "$installed_apk" != package:* ]]; then
   echo "::error::The R8 Official CPython APK was not installed as org.clarestelle.cpython."
@@ -332,23 +339,132 @@ if [[ -z "$app_pid" ]]; then
   echo "::error::The R8 Official CPython app process did not remain alive after launch."
   exit 1
 fi
+echo "R8 Official CPython APK installed cleanly and launched: $installed_apk (pid $app_pid)."
 
-echo "R8 Official CPython APK installed and launched successfully: $installed_apk (pid $app_pid)."
+# 等待 Runtime 已連接且執行按鈕啟用；Activity 啟動不等於 Runtime 就緒。
+release_hierarchy="$RUNNER_TEMP/cpython-release-window.xml"
+release_state="$RUNNER_TEMP/cpython-release-ui-state.txt"
+release_deadline=$((SECONDS + 90))
+release_ready=false
+while (( SECONDS < release_deadline )); do
+  if adb shell uiautomator dump /sdcard/cpython-release-window.xml >/dev/null 2>&1 \
+    && adb shell cat /sdcard/cpython-release-window.xml > "$release_hierarchy" 2>/dev/null \
+    && [[ -s "$release_hierarchy" ]]; then
+    python - "$release_hierarchy" "$release_state" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
-# 保存最終 R8 Release APK 的真實啟動畫面，與 Debug UI 操作畫面分開驗收。
-release_screenshot="$evidence_dir/06-release-apk-launch.png"
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except (ET.ParseError, OSError) as failure:
+    Path(sys.argv[2]).write_text(f"waiting|hierarchy_error|{failure}", encoding="utf-8")
+    raise SystemExit(0)
+nodes = list(root.iter("node"))
+texts = [node.attrib.get("text", "") for node in nodes]
+if any("Python 初始化失敗" in value for value in texts):
+    Path(sys.argv[2]).write_text("failed|runtime_initialization_failed", encoding="utf-8")
+    raise SystemExit(0)
+for node in nodes:
+    if node.attrib.get("content-desc") == "cpython.run" and node.attrib.get("enabled") == "true":
+        if any(value.startswith("Python 已連接") for value in texts):
+            match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+            if match is None:
+                Path(sys.argv[2]).write_text("failed|run_button_bounds_missing", encoding="utf-8")
+            else:
+                left, top, right, bottom = map(int, match.groups())
+                Path(sys.argv[2]).write_text(f"ready|{(left + right) // 2}|{(top + bottom) // 2}", encoding="utf-8")
+            raise SystemExit(0)
+Path(sys.argv[2]).write_text("waiting|runtime_initializing_or_button_disabled", encoding="utf-8")
+PY
+    release_ui_state="$(cat "$release_state" 2>/dev/null || true)"
+    if [[ "$release_ui_state" == ready\|* ]]; then
+      IFS='|' read -r _ release_tap_x release_tap_y <<< "$release_ui_state"
+      release_ready=true
+      break
+    fi
+    if [[ "$release_ui_state" == failed\|* ]]; then
+      echo "::error::Release Runtime UI reported failure: $release_ui_state"
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$release_ready" != true ]]; then
+  echo "::error::Release Runtime did not become ready with an enabled Run button within 90 seconds."
+  [[ ! -s "$release_hierarchy" ]] || cat "$release_hierarchy"
+  adb logcat -d -v threadtime -s AndroidRuntime OfficialCpythonRuntime CPythonRuntime ActivityTaskManager | tail -n 240 || true
+  exit 1
+fi
+echo "Release Runtime is ready; tapping Run Python at ($release_tap_x, $release_tap_y)."
+
+# 實際點擊 Release 執行按鈕，驗證預設 Python 範例輸出與完成狀態。
+adb shell input tap "$release_tap_x" "$release_tap_y"
+release_execution_deadline=$((SECONDS + 60))
+release_execution_verified=false
+while (( SECONDS < release_execution_deadline )); do
+  if adb shell uiautomator dump /sdcard/cpython-release-window.xml >/dev/null 2>&1 \
+    && adb shell cat /sdcard/cpython-release-window.xml > "$release_hierarchy" 2>/dev/null \
+    && [[ -s "$release_hierarchy" ]]; then
+    python - "$release_hierarchy" "$release_state" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except (ET.ParseError, OSError):
+    Path(sys.argv[2]).write_text("waiting|hierarchy_unavailable", encoding="utf-8")
+    raise SystemExit(0)
+texts = [node.attrib.get("text", "") for node in root.iter("node")]
+sample = any("Hello from Official CPython 3.15.3" in value for value in texts)
+completed = any(value.startswith("執行完成") for value in texts)
+failed = any("執行失敗" in value for value in texts)
+if failed:
+    Path(sys.argv[2]).write_text("failed|python_execution_failed", encoding="utf-8")
+elif sample and completed:
+    Path(sys.argv[2]).write_text("passed|sample_output_and_completion_confirmed", encoding="utf-8")
+else:
+    Path(sys.argv[2]).write_text(f"waiting|sample={sample}|completed={completed}", encoding="utf-8")
+PY
+    release_ui_state="$(cat "$release_state" 2>/dev/null || true)"
+    if [[ "$release_ui_state" == passed\|* ]]; then
+      release_execution_verified=true
+      break
+    fi
+    if [[ "$release_ui_state" == failed\|* ]]; then
+      echo "::error::Release Python execution failed: $release_ui_state"
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$release_execution_verified" != true ]]; then
+  echo "::error::Release APK did not show the expected Python output and completion status within 60 seconds."
+  [[ ! -s "$release_hierarchy" ]] || cat "$release_hierarchy"
+  adb logcat -d -v threadtime -s AndroidRuntime OfficialCpythonRuntime CPythonRuntime CPythonPythonExecution | tail -n 240 || true
+  exit 1
+fi
+echo "Verified Release Python execution: expected sample output and completion status are visible."
+
+# 僅在 Release Runtime 初始化及實際執行成功後保存畫面。
+release_screenshot="$evidence_dir/06-release-apk-execution.png"
 if ! adb exec-out screencap -p > "$release_screenshot"; then
-  echo "::error::Unable to capture the installed R8 Release APK screen."
+  echo "::error::Unable to capture the executed R8 Release APK screen."
   exit 1
 fi
 python - "$release_screenshot" <<'PY'
+import struct
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 payload = path.read_bytes() if path.is_file() else b""
-if len(payload) <= 8 or payload[:8] != bytes((0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)):
+if len(payload) <= 24 or payload[:8] != bytes((0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)):
     raise SystemExit(f"ERROR: Release APK screenshot is missing, empty, or invalid: {path}")
-print(f"Verified R8 Release APK screenshot: {path} ({len(payload)} bytes)")
+width, height = struct.unpack(">II", payload[16:24])
+if width <= 0 or height <= 0:
+    raise SystemExit(f"ERROR: Release APK screenshot has invalid dimensions: {path}")
+print(f"Verified executed R8 Release APK screenshot: {path} ({len(payload)} bytes, {width}x{height})")
 PY
-
