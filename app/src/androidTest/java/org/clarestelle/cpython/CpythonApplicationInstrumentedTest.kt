@@ -1,6 +1,12 @@
 package org.clarestelle.cpython
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.core.app.ActivityScenario
+import android.net.Uri
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import org.clarestelle.cpython.manager.RuntimeManagerState
 import org.junit.Assert.assertEquals
@@ -11,6 +17,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -117,6 +125,102 @@ class CpythonApplicationInstrumentedTest {
                 assertTrue("Installed test metadata cleanup failed.", metadataDirectory.deleteRecursively())
             }
         }
+    }
+
+    @Test
+    fun wheelInstallTaskAndEditorStateSurviveActivityRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val application = context.applicationContext as CpythonApplication
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val workerStarted = CountDownLatch(1)
+        val releaseWorker = CountDownLatch(1)
+        val source = "print('ACTIVITY_RECREATION_STATE_OK')"
+        val preferences = application.getSharedPreferences(
+            WheelInstallCoordinator.PREFERENCES_NAME,
+            android.content.Context.MODE_PRIVATE
+        )
+
+        try {
+            // 等待首次 Runtime 初始化工作排空，避免與測試屏障互相競爭。
+            application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
+
+            scenario.onActivity { activity ->
+                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                editor.setText(source)
+            }
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                assertEquals("Editor content must survive Activity recreation.", source, editor.text.toString())
+            }
+
+            // 暫時佔住 Application executor，讓 Wheel 任務保持 INSTALLING，
+            // 再重建 Activity，確認新 Activity 能重新訂閱同一個 Application 任務。
+            application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
+            application.runtimeExecutor.execute {
+                workerStarted.countDown()
+                check(releaseWorker.await(30, TimeUnit.SECONDS)) {
+                    "Timed out waiting to release the instrumentation worker."
+                }
+            }
+            assertTrue(
+                "Application worker did not enter the synchronization barrier.",
+                workerStarted.await(10, TimeUnit.SECONDS)
+            )
+
+            val started = application.wheelInstallCoordinator.start(
+                Uri.parse("content://org.clarestelle.cpython.test.invalid/wheel.whl")
+            )
+            assertTrue("Wheel task should be accepted while the executor is occupied.", started)
+            assertEquals(
+                WheelInstallStatus.INSTALLING,
+                application.wheelInstallCoordinator.currentSnapshot().status
+            )
+
+            scenario.recreate()
+            scenario.onActivity { activity ->
+                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                assertEquals("Editor content must survive the second recreation.", source, editor.text.toString())
+                val installingLabel = activity.getString(R.string.wheel_installing)
+                assertTrue(
+                    "Recreated Activity did not render the Application-owned INSTALLING state.",
+                    findViews(activity.window.decorView, TextView::class.java)
+                        .any { it.text.toString() == installingLabel }
+                )
+            }
+
+            // 釋放 executor；測試 URI 無對應 Provider，任務應以可觀察的 FAILED 結果結束。
+            releaseWorker.countDown()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            while (
+                application.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING &&
+                System.nanoTime() < deadline
+            ) {
+                Thread.sleep(50)
+            }
+
+            val completed = application.wheelInstallCoordinator.currentSnapshot()
+            assertEquals("Queued Wheel task must complete after Activity recreation.", WheelInstallStatus.FAILED, completed.status)
+            assertTrue("Failed task must retain an error message.", !completed.errorMessage.isNullOrBlank())
+        } finally {
+            // 即使斷言失敗也釋放背景執行緒，並清除測試持久化資料。
+            releaseWorker.countDown()
+            scenario.close()
+            assertTrue("Wheel lifecycle test preferences cleanup failed.", preferences.edit().clear().commit())
+        }
+    }
+
+    private fun <T : View> findViews(root: View, viewType: Class<T>): List<T> {
+        val matches = mutableListOf<T>()
+        if (viewType.isInstance(root)) {
+            matches += viewType.cast(root)
+        }
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) {
+                matches += findViews(root.getChildAt(index), viewType)
+            }
+        }
+        return matches
     }
 
     private fun createUniversalWheel(cacheDirectory: File, distribution: String): File {
