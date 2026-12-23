@@ -3,6 +3,8 @@ package org.clarestelle.cpython
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ActivityScenario
 import android.net.Uri
+import android.os.Debug
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -220,34 +222,55 @@ class CpythonApplicationInstrumentedTest {
         val stateStore = ActivityStateStore(context.filesDir)
 
         try {
+            logLargeActivityStateCheckpoint("test-start sourceChars=${source.length} outputChars=${output.length}")
             // 等待首次 Runtime 初始化完成，避免非同步狀態更新干擾畫面斷言。
             application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
+            logLargeActivityStateCheckpoint("runtime-ready")
             scenario.onActivity { activity ->
                 val editor = findViews(activity.window.decorView, EditText::class.java).single()
                 assertTrue("Editor text must be persisted only by ActivityStateStore.", !editor.isSaveEnabled)
+                logLargeActivityStateCheckpoint("before-editor-setText")
                 editor.setText(source)
+                logLargeActivityStateCheckpoint("after-editor-setText")
                 val outputView = findViews(activity.window.decorView, TextView::class.java)
                     .single { it.text.toString() == activity.getString(R.string.output_placeholder) }
                 assertTrue("Output text must be persisted only by ActivityStateStore.", !outputView.isSaveEnabled)
+                logLargeActivityStateCheckpoint("before-output-setText")
                 outputView.text = output
+                logLargeActivityStateCheckpoint("after-output-setText")
             }
 
+            logLargeActivityStateCheckpoint("before-activity-recreate")
             scenario.recreate()
+            logLargeActivityStateCheckpoint("after-activity-recreate")
             scenario.onActivity { activity ->
                 val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                logLargeActivityStateCheckpoint("after-editor-lookup")
                 assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
                 val restoredOutput = findViews(activity.window.decorView, TextView::class.java)
                     .single { it.text.toString() == output }
+                logLargeActivityStateCheckpoint("after-output-lookup")
                 assertEquals("Large output content must survive Activity recreation.", output, restoredOutput.text.toString())
             }
 
             val stateFile = File(context.filesDir, ActivityStateStore.FILE_NAME)
+            logLargeActivityStateCheckpoint("before-state-file-assertions")
             assertTrue("Activity state file must exist and be non-empty.", stateFile.isFile && stateFile.length() > 0L)
             assertTrue("Large Activity state must be stored outside the Bundle.", stateFile.length() > 1_000_000L)
         } finally {
             scenario.close()
             stateStore.clear()
         }
+    }
+
+    private fun logLargeActivityStateCheckpoint(stage: String) {
+        val memoryInfo = Debug.MemoryInfo()
+        Debug.getMemoryInfo(memoryInfo)
+        Log.i(
+            "LargeActivityStateTest",
+            "$stage totalPssKb=${memoryInfo.totalPss} dalvikPssKb=${memoryInfo.dalvikPss} " +
+                "nativePssKb=${memoryInfo.nativePss} otherPssKb=${memoryInfo.otherPss}"
+        )
     }
 
     private fun <T : View> findViews(root: View, viewType: Class<T>): List<T> {

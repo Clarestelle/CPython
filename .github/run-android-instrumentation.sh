@@ -90,6 +90,10 @@ if (( app_test_status != 0 )); then
     if [[ -s "$diagnostic_log" ]]; then
       echo "Last 400 Android logcat lines (full capture: $diagnostic_log):"
       tail -n 400 "$diagnostic_log"
+      echo "Focused Activity state and process failure diagnostics:"
+      if ! grep -E 'LargeActivityStateTest|AndroidRuntime|FATAL EXCEPTION|OutOfMemoryError|lowmemorykiller|lmkd|am_kill|Fatal signal|SIGABRT|SIGSEGV|ANR in|TransactionTooLargeException|Process .* has died|Force finishing' "$diagnostic_log" | tail -n 240; then
+        echo "No matching focused diagnostics were found in the captured logcat."
+      fi
     else
       echo "::warning::Android logcat capture completed but produced an empty file."
     fi
