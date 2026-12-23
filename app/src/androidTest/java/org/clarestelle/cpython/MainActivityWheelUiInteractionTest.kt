@@ -1,0 +1,323 @@
+package org.clarestelle.cpython
+
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Exercises the complete local Wheel flow through Android's real document picker.
+ * The Wheel is generated at runtime and selected through UIAutomator, not installed
+ * by calling the package service directly.
+ */
+@RunWith(AndroidJUnit4::class)
+class MainActivityWheelUiInteractionTest {
+    @Test
+    fun userCanSelectInstallAndImportWheelThroughDocumentPicker() {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "The emulator must support MediaStore Downloads for the UI Wheel fixture."
+        }
+
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val device = UiDevice.getInstance(instrumentation)
+        val token = UUID.randomUUID().toString().replace("-", "").take(12)
+        val distribution = "cpython_ui_probe_$token"
+        val filename = "$distribution-1.0-py3-none-any.whl"
+        val wheelBytes = createUniversalWheel(distribution)
+        val downloadUri = publishWheelToDownloads(context, filename, wheelBytes)
+        val evidenceDirectory = File(
+            requireNotNull(context.getExternalFilesDir(null)) {
+                "App external files directory is unavailable."
+            },
+            "wheel-ui-evidence"
+        )
+        check(evidenceDirectory.isDirectory || evidenceDirectory.mkdirs()) {
+            "Unable to create Wheel UI evidence directory: ${evidenceDirectory.absolutePath}"
+        }
+
+        try {
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            )
+            check(device.wait(Until.hasObject(By.text("CPython")), 20_000L)) {
+                "CPython main screen did not appear."
+            }
+
+            val runButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.run")), 20_000L)
+            ) { "Run Python button was not found." }
+            val readyDeadline = SystemClock.uptimeMillis() + 45_000L
+            while (!runButton.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
+                SystemClock.sleep(100L)
+            }
+            assertTrue("Python Runtime did not become ready.", runButton.isEnabled)
+
+            val installButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.install-wheel")), 10_000L)
+            ) { "Install Wheel button was not found." }
+            assertTrue("Install Wheel button is disabled after Runtime initialization.", installButton.isEnabled)
+            installButton.click()
+
+            val pickerOpened =
+                device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")), 15_000L) ||
+                    device.wait(Until.hasObject(By.pkg("com.android.documentsui")), 5_000L)
+            assertTrue(
+                "Install Wheel did not open Android DocumentsUI; package=${device.currentPackageName}",
+                pickerOpened
+            )
+
+            // Recent 通常會直接列出剛建立的下載檔；若沒有，切換至 Downloads 根目錄。
+            var wheelEntry = device.wait(Until.findObject(By.text(filename)), 8_000L)
+            if (wheelEntry == null) {
+                val rootsButton = device.findObject(By.desc("Show roots"))
+                    ?: device.findObject(By.desc("Show navigation drawer"))
+                if (rootsButton != null) {
+                    rootsButton.click()
+                    val downloads = device.wait(Until.findObject(By.text("Downloads")), 8_000L)
+                    if (downloads != null) {
+                        downloads.click()
+                        wheelEntry = device.wait(Until.findObject(By.text(filename)), 12_000L)
+                    }
+                }
+            }
+            assertTrue(
+                "Generated Wheel was not visible in the Android document picker: $filename",
+                wheelEntry != null
+            )
+            captureAndPublish(device, context, evidenceDirectory, "07-wheel-ui-picker.png")
+            requireNotNull(wheelEntry).click()
+
+            assertTrue(
+                "Selecting the Wheel did not return to CPython.",
+                device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000L)
+            )
+            assertTrue(
+                "Wheel installation success state was not displayed for $distribution.",
+                device.wait(
+                    Until.hasObject(By.textContains("套件安裝完成：$distribution")),
+                    45_000L
+                )
+            )
+            captureAndPublish(device, context, evidenceDirectory, "08-wheel-ui-installed.png")
+
+            // 最終驗收不是只看成功標籤：從編輯器 import 新套件並執行其值。
+            val editor = requireNotNull(
+                device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
+            ) { "Python source editor was not found after Wheel installation." }
+            editor.click()
+            editor.setText("import $distribution; print($distribution.VALUE)")
+            device.pressBack()
+
+            val executeButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
+            ) { "Run Python button was not found after Wheel installation." }
+            val executionReadyDeadline = SystemClock.uptimeMillis() + 10_000L
+            while (!executeButton.isEnabled && SystemClock.uptimeMillis() < executionReadyDeadline) {
+                SystemClock.sleep(100L)
+            }
+            assertTrue("Run Python button remained disabled after Wheel installation.", executeButton.isEnabled)
+            executeButton.click()
+
+            assertTrue(
+                "Python could not import and execute the Wheel installed through the UI.",
+                device.wait(
+                    Until.hasObject(By.textContains("CPYTHON_WHEEL_UI_IMPORT_OK")),
+                    30_000L
+                )
+            )
+            assertTrue(
+                "Python execution completion was not displayed after Wheel import.",
+                device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
+            )
+            captureAndPublish(device, context, evidenceDirectory, "09-wheel-ui-imported.png")
+            Log.i(
+                TAG,
+                "Verified UI Wheel end-to-end: filename=$filename, bytes=${wheelBytes.size}, " +
+                    "uri=$downloadUri, importMarker=CPYTHON_WHEEL_UI_IMPORT_OK"
+            )
+        } catch (failure: Throwable) {
+            Log.e(TAG, "Wheel UI end-to-end test failed. Fixture=$filename uri=$downloadUri", failure)
+            runCatching {
+                val screenshot = File(evidenceDirectory, "99-wheel-ui-failure.png")
+                check(device.takeScreenshot(screenshot)) {
+                    "Unable to capture Wheel UI failure screenshot: ${screenshot.absolutePath}"
+                }
+                check(screenshot.isFile && screenshot.length() > 8L) {
+                    "Wheel UI failure screenshot is missing or empty: ${screenshot.absolutePath}"
+                }
+            }.onFailure { captureFailure ->
+                Log.e(TAG, "Unable to save Wheel UI failure screenshot.", captureFailure)
+            }
+            runCatching {
+                val hierarchy = File(evidenceDirectory, "99-wheel-ui-hierarchy.xml")
+                device.dumpWindowHierarchy(hierarchy)
+                check(hierarchy.isFile && hierarchy.length() > 0L) {
+                    "Wheel UI hierarchy is missing or empty: ${hierarchy.absolutePath}"
+                }
+            }.onFailure { hierarchyFailure ->
+                Log.e(TAG, "Unable to save Wheel UI hierarchy.", hierarchyFailure)
+            }
+            throw failure
+        } finally {
+            // 只刪除本測試建立的下載檔，不碰使用者其他 Downloads 內容。
+            val deleted = context.contentResolver.delete(downloadUri, null, null)
+            check(deleted == 1) {
+                "Unable to remove generated Wheel fixture from Downloads: $downloadUri (deleted=$deleted)"
+            }
+        }
+    }
+
+    private fun publishWheelToDownloads(
+        context: android.content.Context,
+        filename: String,
+        bytes: ByteArray
+    ): Uri {
+        require(bytes.isNotEmpty()) { "Generated Wheel fixture is empty." }
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = requireNotNull(
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        ) { "Unable to create generated Wheel in Downloads: $filename" }
+
+        try {
+            resolver.openOutputStream(uri, "w").use { output ->
+                requireNotNull(output) { "Unable to open generated Wheel output: $uri" }
+                output.write(bytes)
+                output.flush()
+            }
+            val published = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            check(resolver.update(uri, published, null, null) == 1) {
+                "Unable to publish generated Wheel in Downloads: $uri"
+            }
+            val storedBytes = resolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Unable to read back generated Wheel: $uri" }.readBytes()
+            }
+            check(storedBytes.contentEquals(bytes) && storedBytes.isNotEmpty()) {
+                "Generated Wheel read-back verification failed: expected=${bytes.size}, actual=${storedBytes.size}"
+            }
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun createUniversalWheel(distribution: String): ByteArray {
+        val distInfo = "$distribution-1.0.dist-info"
+        val entries = linkedMapOf(
+            "$distribution/__init__.py" to
+                "VALUE = 'CPYTHON_WHEEL_UI_IMPORT_OK'\n".toByteArray(Charsets.UTF_8),
+            "$distInfo/METADATA" to (
+                "Metadata-Version: 2.4\nName: $distribution\nVersion: 1.0\n\n"
+            ).toByteArray(Charsets.UTF_8),
+            "$distInfo/WHEEL" to (
+                "Wheel-Version: 1.0\nGenerator: cpython-android-ui-test\n" +
+                    "Root-Is-Purelib: true\nTag: py3-none-any\n"
+            ).toByteArray(Charsets.UTF_8)
+        )
+        val records = entries.map { (path, content) ->
+            val digest = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(content)
+            )
+            "$path,sha256=$digest,${content.size}"
+        }.toMutableList()
+        records += "$distInfo/RECORD,,"
+        entries["$distInfo/RECORD"] = (records.joinToString("\n") + "\n").toByteArray(Charsets.UTF_8)
+
+        val output = java.io.ByteArrayOutputStream()
+        ZipOutputStream(output).use { archive ->
+            entries.forEach { (path, content) ->
+                archive.putNextEntry(ZipEntry(path))
+                archive.write(content)
+                archive.closeEntry()
+            }
+        }
+        return output.toByteArray().also { bytes ->
+            check(bytes.isNotEmpty()) { "Generated Wheel archive is empty." }
+        }
+    }
+
+    private fun captureAndPublish(
+        device: UiDevice,
+        context: android.content.Context,
+        directory: File,
+        filename: String
+    ) {
+        val screenshot = File(directory, filename)
+        check(device.takeScreenshot(screenshot)) {
+            "UiDevice failed to capture Wheel screenshot: ${screenshot.absolutePath}"
+        }
+        check(screenshot.isFile && screenshot.length() > 8L) {
+            "Wheel screenshot is missing or empty: ${screenshot.absolutePath}"
+        }
+        val signature = screenshot.inputStream().use { input -> ByteArray(8).also { bytes ->
+            check(input.read(bytes) == bytes.size) { "Wheel screenshot is truncated: $filename" }
+        } }
+        val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+        check(signature.contentEquals(pngSignature)) { "Wheel screenshot is not a PNG: $filename" }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/CPython-UI-Evidence")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val resolver = context.contentResolver
+        val uri = requireNotNull(
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ) { "Unable to publish Wheel UI screenshot: $filename" }
+        try {
+            resolver.openOutputStream(uri, "w").use { output ->
+                requireNotNull(output) { "Unable to open screenshot output: $filename" }
+                screenshot.inputStream().use { input -> input.copyTo(output) }
+            }
+            val published = ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }
+            check(resolver.update(uri, published, null, null) == 1) {
+                "Unable to finalize Wheel UI screenshot: $filename"
+            }
+            val readBack = resolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Unable to verify published screenshot: $filename" }.readNBytes(8)
+            }
+            check(readBack.contentEquals(pngSignature)) {
+                "Published Wheel UI screenshot failed PNG verification: $filename"
+            }
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    companion object {
+        private const val TAG = "CPythonWheelUiE2E"
+    }
+}
