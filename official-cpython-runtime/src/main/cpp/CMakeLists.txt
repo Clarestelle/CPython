@@ -29,7 +29,7 @@ endforeach()
 include_directories("${PYTHON_INCLUDE_DIR}")
 link_directories("${PYTHON_LIBRARY_DIR}")
 
-add_library(cpython_bridge SHARED official_cpython_jni.c)
+add_library(cpython_bridge SHARED official_cpython_jni.c python_host_bridge.c)
 
 find_library(android-log-lib log)
 find_library(android-lib android)

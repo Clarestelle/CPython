@@ -6,6 +6,18 @@ enum class RuntimeCapability {
     NATIVE_EXTENSIONS, PACKAGE_INSTALLATION, HOST_CALLBACKS, ASYNC_EXECUTION
 }
 
+/**
+ * Synchronous calls from Python into the Android host.
+ *
+ * The callback runs on the calling CPython thread. Implementations must be thread-safe,
+ * must not re-enter the same Runtime, and must not synchronously wait for work posted
+ * to the Android main thread.
+ */
+fun interface PythonHostCallbacks {
+    @Throws(Exception::class)
+    fun invoke(method: String, payload: String): String
+}
+
 data class RuntimeDescriptor(
     val id: String,
     val target: RuntimeTarget,
@@ -28,7 +40,8 @@ data class RuntimeConfig(
     val standardLibraryPath: String,
     val sitePackagesPath: String,
     val environment: Map<String, String> = emptyMap(),
-    val isolated: Boolean = true
+    val isolated: Boolean = true,
+    val hostCallbacks: PythonHostCallbacks? = null
 ) {
     init {
         require(runtimeHome.isNotBlank()) { "Runtime home must not be blank." }

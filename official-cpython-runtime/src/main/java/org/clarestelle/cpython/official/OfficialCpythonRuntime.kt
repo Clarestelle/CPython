@@ -34,7 +34,7 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
                 pythonVersion = "3.15.3",
                 abi = abi,
                 architecture = abi,
-                capabilities = setOf(RuntimeCapability.NATIVE_EXTENSIONS)
+                capabilities = setOf(RuntimeCapability.NATIVE_EXTENSIONS, RuntimeCapability.HOST_CALLBACKS)
             )
         }
 
@@ -81,7 +81,7 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
         requireNonEmpty(File(standardLibrary, "os.py"))
         requireNonEmpty(File(standardLibrary, "encodings/__init__.py"))
 
-        OfficialCpythonNative.initialize(home.absolutePath, standardLibrary.absolutePath, sitePackages.absolutePath)
+        OfficialCpythonNative.initialize(home.absolutePath, standardLibrary.absolutePath, sitePackages.absolutePath, config.hostCallbacks)
         initialized = true
     }
 

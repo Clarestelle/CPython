@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "python_host_bridge.h"
 
 static int g_python_initialized = 0;
 static int g_python_finalized = 0;
@@ -112,7 +113,8 @@ static int append_search_path(PyConfig *config, const char *path, char *error, s
 
 JNIEXPORT void JNICALL
 Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
-    JNIEnv *env, jclass clazz, jstring home_value, jstring stdlib_value, jstring site_value
+    JNIEnv *env, jclass clazz, jstring home_value, jstring stdlib_value, jstring site_value,
+    jobject host_callbacks
 ) {
     if (g_python_initialized || g_python_finalized) {
         throw_java(env, "Official CPython can only be initialized once per Android process.");
@@ -125,6 +127,13 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
         free(home); free(stdlib); free(site);
         return;
     }
+    char bridge_error[512] = {0};
+    if (cpython_host_bridge_register(env, host_callbacks, bridge_error, sizeof(bridge_error)) != 0) {
+        free(home); free(stdlib); free(site);
+        throw_java(env, bridge_error[0] != '\0' ? bridge_error : "Unable to register the Android host callback bridge.");
+        return;
+    }
+
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
     config.use_environment = 0;
@@ -166,6 +175,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
 initialization_failed:
     PyConfig_Clear(&config);
     free(home); free(stdlib); free(site);
+    cpython_host_bridge_release(env);
     throw_java(env, error[0] != '\0' ? error : "Official CPython initialization failed.");
 }
 
@@ -370,6 +380,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_shutdown(
     int result = Py_FinalizeEx();
     g_python_initialized = 0;
     g_python_finalized = 1;
+    cpython_host_bridge_release(env);
     (void)gil; /* Py_FinalizeEx releases interpreter state; do not call GILState_Release afterwards. */
     if (result < 0) {
         throw_java(env, "Py_FinalizeEx reported an error while shutting down CPython.");

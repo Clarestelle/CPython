@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.clarestelle.cpython.api.PythonExecutionRequest
+import org.clarestelle.cpython.api.PythonHostCallbacks
 import org.clarestelle.cpython.api.RuntimeConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +32,15 @@ class OfficialCpythonRuntimeInstrumentedTest {
             RuntimeConfig(
                 runtimeHome = home.absolutePath,
                 standardLibraryPath = File(home, "lib/python3.15").absolutePath,
-                sitePackagesPath = File(home, "site-packages").absolutePath
+                sitePackagesPath = File(home, "site-packages").absolutePath,
+                hostCallbacks = PythonHostCallbacks { method, payload ->
+                    when (method) {
+                        "echo" -> payload
+                        "uppercase" -> payload.uppercase()
+                        "fail" -> throw IllegalArgumentException("HOST_CALLBACK_EXPECTED_FAILURE")
+                        else -> throw IllegalArgumentException("Unknown host callback: $method")
+                    }
+                }
             )
         }
         val ready = CountDownLatch(candidates.size)
@@ -102,6 +111,34 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("3.15.3"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"sqlite\": 42"))
             assertTrue(smoke.standardOutput, smoke.standardOutput.contains("\"zlib\": \"android-cpython\""))
+
+            val hostCallback = runtime.execute(
+                PythonExecutionRequest(
+                    code = """
+                        import _android
+                        import threading
+
+                        print("HOST_CALLBACK_ECHO:" + _android.call("echo", '{"message":"雪🌸"}'))
+                        print("HOST_CALLBACK_UPPER:" + _android.call("uppercase", "hello"))
+                        responses = []
+                        worker = threading.Thread(
+                            target=lambda: responses.append(_android.call("echo", "PYTHON_THREAD_OK"))
+                        )
+                        worker.start()
+                        worker.join()
+                        print("HOST_CALLBACK_THREAD:" + responses[0])
+                        try:
+                            _android.call("fail", "")
+                        except RuntimeError as failure:
+                            print("HOST_CALLBACK_EXCEPTION:" + str(failure))
+                    """.trimIndent()
+                )
+            )
+            assertEquals("Python-to-Kotlin callbacks must succeed. stderr=${hostCallback.standardError}", 0, hostCallback.exitCode)
+            assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("""HOST_CALLBACK_ECHO:{"message":"雪🌸"}"""))
+            assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_UPPER:HELLO"))
+            assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_THREAD:PYTHON_THREAD_OK"))
+            assertTrue(hostCallback.standardOutput, hostCallback.standardOutput.contains("HOST_CALLBACK_EXCEPTION:Android host callback failed: java.lang.IllegalArgumentException: HOST_CALLBACK_EXPECTED_FAILURE"))
 
             // 兩個 Java 執行緒同時送出工作，驗證 process lock 保護 cwd 與 stdout/stderr。
             val parallelDirectories = listOf(

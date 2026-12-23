@@ -7,6 +7,9 @@
     public *;
 }
 
+# Python 呼叫 Android 宿主時，JNI 以固定方法名稱呼叫此 SAM 介面。
+-keep interface org.clarestelle.cpython.api.PythonHostCallbacks { *; }
+
 # 通用 JNI 保護：保留具有 native methods 的類別名稱與 native method 名稱。
 -keepclasseswithmembernames,includedescriptorclasses class * {
     native <methods>;
