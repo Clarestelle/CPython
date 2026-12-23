@@ -122,6 +122,23 @@ if (( app_test_status != 0 )); then
       echo "Android instrumentation structured result: $result_details"
       sed -n '1,320p' "$result_details"
     fi
+
+    # 測試平台的原始結果日誌可能包含 XML 未輸出的例外堆疊；讀取前驗證檔案。
+    test_results_log="$report_directory/emulator-5554 - 15/testlog/test-results.log"
+    if [[ -f "$test_results_log" && -s "$test_results_log" ]]; then
+      test_log_bytes="$(wc -c < "$test_results_log")"
+      echo "Android instrumentation raw test log: $test_results_log ($test_log_bytes bytes)"
+      echo "First 400 lines of Android instrumentation raw test log:"
+      sed -n '1,400p' "$test_results_log"
+      if (( test_log_bytes > 0 )); then
+        echo "Last 200 lines of Android instrumentation raw test log:"
+        tail -n 200 "$test_results_log"
+      fi
+    else
+      echo "::warning::Android instrumentation raw test log is missing or empty: $test_results_log"
+      echo "Available instrumentation testlog files:"
+      find "$report_directory" -maxdepth 3 -type f -path '*/testlog/*' -printf '%p (%s bytes)\\n' | sort
+    fi
   else
     echo "::warning::Android instrumentation XML report directory is missing: $report_directory"
   fi
