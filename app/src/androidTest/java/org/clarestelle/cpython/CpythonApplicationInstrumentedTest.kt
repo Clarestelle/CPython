@@ -15,7 +15,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.DataOutputStream
 import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
@@ -27,6 +30,75 @@ import java.util.zip.ZipOutputStream
 /** Verifies the App-owned Runtime Manager reaches the real embedded CPython interpreter. */
 @RunWith(AndroidJUnit4::class)
 class CpythonApplicationInstrumentedTest {
+    @Test
+    fun activityStateStoreRejectsPayloadCorruption() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val testDirectory = File(context.cacheDir, "activity-state-corruption-" + UUID.randomUUID())
+        assertTrue("Unable to create Activity state corruption test directory.", testDirectory.mkdirs())
+        val store = ActivityStateStore(testDirectory)
+
+        try {
+            store.save("source payload", "output payload", "ready")
+            val stateFile = File(testDirectory, ActivityStateStore.FILE_NAME)
+            assertTrue("Saved Activity state file must exist and be non-empty.", stateFile.isFile && stateFile.length() > 0L)
+
+            // 第一段文字的內容從 Magic、Version 與長度欄位之後開始；只翻轉一個 Payload 位元組。
+            RandomAccessFile(stateFile, "rw").use { file ->
+                file.seek(12L)
+                val original = file.read()
+                assertTrue("Test payload byte must be readable.", original >= 0)
+                file.seek(12L)
+                file.write(original xor 0x01)
+                file.fd.sync()
+            }
+
+            val failure = runCatching { store.restore() }.exceptionOrNull()
+            assertTrue(
+                "Corrupted Activity state payload must fail CRC32 validation; actual failure: $failure",
+                failure is IOException && failure.message.orEmpty().contains("checksum")
+            )
+        } finally {
+            assertTrue(
+                "Activity state corruption test directory cleanup failed.",
+                !testDirectory.exists() || testDirectory.deleteRecursively()
+            )
+        }
+    }
+
+    @Test
+    fun activityStateStoreReadsLegacyVersionOneSnapshot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val testDirectory = File(context.cacheDir, "activity-state-legacy-" + UUID.randomUUID())
+        assertTrue("Unable to create legacy Activity state test directory.", testDirectory.mkdirs())
+        val store = ActivityStateStore(testDirectory)
+        val expected = listOf("legacy source", "legacy output", "legacy status")
+
+        try {
+            val stateFile = File(testDirectory, ActivityStateStore.FILE_NAME)
+            DataOutputStream(stateFile.outputStream()).use { data ->
+                data.writeInt(0x43505953)
+                data.writeInt(1)
+                expected.forEach { value ->
+                    val bytes = value.toByteArray(Charsets.UTF_8)
+                    data.writeInt(bytes.size)
+                    data.write(bytes)
+                }
+            }
+            assertTrue("Legacy Activity state fixture must exist and be non-empty.", stateFile.isFile && stateFile.length() > 0L)
+
+            val restored = store.restore()
+            assertTrue("Legacy Activity state snapshot should restore.", restored != null)
+            assertEquals(expected[0], restored?.source)
+            assertEquals(expected[1], restored?.output)
+            assertEquals(expected[2], restored?.status)
+        } finally {
+            assertTrue(
+                "Legacy Activity state test directory cleanup failed.",
+                !testDirectory.exists() || testDirectory.deleteRecursively()
+            )
+        }
+    }
+
     @Test
     fun wheelInstallCoordinatorRestoresInterruptedStateWithoutRetrying() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
