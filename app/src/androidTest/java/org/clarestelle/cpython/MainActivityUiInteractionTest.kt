@@ -1,7 +1,11 @@
 package org.clarestelle.cpython
 
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Build
+import android.os.Environment
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -44,7 +48,7 @@ class MainActivityUiInteractionTest {
             )
             val appTitle = device.wait(Until.findObject(By.text("CPython")), 20_000L)
             check(appTitle != null) { "CPython main screen did not appear." }
-            capture(device, evidenceDirectory, "01-app-startup.png")
+            capture(device, context, evidenceDirectory, "01-app-startup.png")
 
             // 等待 Runtime 真正就緒，不能只因畫面已開啟就假定按鈕可用。
             val runButton = requireNotNull(
@@ -55,7 +59,7 @@ class MainActivityUiInteractionTest {
                 SystemClock.sleep(100L)
             }
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
-            capture(device, evidenceDirectory, "02-main-ready.png")
+            capture(device, context, evidenceDirectory, "02-main-ready.png")
 
             // 透過 UIAutomator 實際點擊編輯器並輸入程式碼，再收起鍵盤。
             val editor = requireNotNull(
@@ -82,7 +86,7 @@ class MainActivityUiInteractionTest {
                 "Execution completion status did not appear.",
                 device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
             )
-            capture(device, evidenceDirectory, "03-python-execution.png")
+            capture(device, context, evidenceDirectory, "03-python-execution.png")
 
             // 真正點擊 Wheel 按鈕，確認 Android 系統文件選擇器可正常開啟。
             val installButton = requireNotNull(
@@ -98,18 +102,18 @@ class MainActivityUiInteractionTest {
                 "Tapping Install Wheel did not open the Android document picker; current package=${device.currentPackageName}",
                 pickerOpened
             )
-            capture(device, evidenceDirectory, "04-wheel-document-picker.png")
+            capture(device, context, evidenceDirectory, "04-wheel-document-picker.png")
 
             device.pressBack()
             assertTrue(
                 "Returning from the document picker did not restore the CPython app.",
                 device.wait(Until.hasObject(By.pkg(context.packageName)), 10_000L)
             )
-            capture(device, evidenceDirectory, "05-return-from-picker.png")
+            capture(device, context, evidenceDirectory, "05-return-from-picker.png")
         } catch (failure: Throwable) {
             // 失敗時同時保存畫面與無障礙樹，讓下一輪能判斷是遮擋、捲動還是控件缺失。
             Log.e("CPythonUiInteraction", "UI evidence directory: ${evidenceDirectory.absolutePath}", failure)
-            runCatching { capture(device, evidenceDirectory, "99-ui-failure-state.png") }
+            runCatching { capture(device, context, evidenceDirectory, "99-ui-failure-state.png") }
             runCatching {
                 val hierarchy = File(evidenceDirectory, "99-ui-window-hierarchy.xml")
                 device.dumpWindowHierarchy(hierarchy)
@@ -124,7 +128,12 @@ class MainActivityUiInteractionTest {
         }
     }
 
-    private fun capture(device: UiDevice, directory: File, filename: String) {
+    private fun capture(
+        device: UiDevice,
+        context: android.content.Context,
+        directory: File,
+        filename: String
+    ) {
         val screenshot = File(directory, filename)
         check(device.takeScreenshot(screenshot)) {
             "Android UiDevice failed to capture screenshot: ${screenshot.absolutePath}"
@@ -143,6 +152,54 @@ class MainActivityUiInteractionTest {
             0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
         ))) {
             "Android UI screenshot is not a PNG: ${screenshot.absolutePath}"
+        }
+
+        // 將驗證過的截圖發布到共用 Pictures，避免測試結束後 App 私有目錄被清除。
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(
+                    MediaStore.Images.Media.RELATIVE_PATH,
+                    Environment.DIRECTORY_PICTURES + "/CPython-UI-Evidence"
+                )
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val imageUri = requireNotNull(
+            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        ) { "Unable to publish UI screenshot to MediaStore: $filename" }
+        try {
+            resolver.openOutputStream(imageUri, "w").use { output ->
+                requireNotNull(output) { "Unable to open MediaStore output for $filename" }
+                screenshot.inputStream().use { input -> input.copyTo(output) }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val published = ContentValues().apply {
+                    put(MediaStore.Images.Media.IS_PENDING, 0)
+                }
+                check(resolver.update(imageUri, published, null, null) == 1) {
+                    "Unable to finalize MediaStore UI screenshot: $filename"
+                }
+            }
+            val publishedBytes = resolver.openInputStream(imageUri).use { input ->
+                requireNotNull(input) { "Unable to read back MediaStore screenshot: $filename" }
+                input.readBytes()
+            }
+            check(
+                publishedBytes.size > 8 &&
+                    publishedBytes.copyOfRange(0, 8).contentEquals(byteArrayOf(
+                        0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+                    ))
+            ) { "Published MediaStore screenshot is missing, empty, or invalid: $filename" }
+            Log.i(
+                "CPythonUiInteraction",
+                "Published UI screenshot: $filename (${publishedBytes.size} bytes, $imageUri)"
+            )
+        } catch (failure: Throwable) {
+            resolver.delete(imageUri, null, null)
+            throw failure
         }
     }
 }
