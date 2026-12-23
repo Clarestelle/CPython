@@ -120,7 +120,7 @@ class MainActivity : Activity() {
         runButton = Button(this).apply {
             text = getString(R.string.run_python)
             isEnabled = false
-            setOnClickListener { executeSource() }
+            setOnClickListener { if (executionRunning) cancelSource() else executeSource() }
         }
         content.addView(runButton, matchWrap())
 
@@ -183,6 +183,15 @@ class MainActivity : Activity() {
                     updateActionButtons()
                 }
             }
+        }
+    }
+
+    private fun cancelSource() {
+        val app = application as CpythonApplication
+        if (app.cancelPythonExecution()) {
+            statusView.text = getString(R.string.runtime_cancel_requested)
+        } else {
+            statusView.text = getString(R.string.runtime_cancel_unavailable)
         }
     }
 
@@ -313,9 +322,9 @@ class MainActivity : Activity() {
     private fun updateActionButtons() {
         val app = application as CpythonApplication
         val installing = app.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING
-        val enabled = runtimeReady && !executionRunning && !installing
-        runButton.isEnabled = enabled
-        installWheelButton.isEnabled = enabled
+        runButton.isEnabled = runtimeReady && !installing
+        runButton.text = getString(if (executionRunning) R.string.cancel_python else R.string.run_python)
+        installWheelButton.isEnabled = runtimeReady && !executionRunning && !installing
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -335,7 +344,9 @@ class MainActivity : Activity() {
     }
 
     private fun renderExecutionResult(result: PythonExecutionResult) {
-        statusView.text = if (result.exitCode == 0) {
+        statusView.text = if (result.wasCancelled) {
+            getString(R.string.runtime_execution_cancelled, result.durationMillis)
+        } else if (result.exitCode == 0) {
             getString(R.string.runtime_execution_succeeded, result.durationMillis)
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())

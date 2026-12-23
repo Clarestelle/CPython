@@ -18,12 +18,13 @@ import java.io.FileNotFoundException
  *
  * The interpreter is process-scoped: CPython finalization is irreversible for
  * this adapter instance/process, so a stopped interpreter cannot be restarted
- * without restarting the Android process.
+ * without restarting the Android process. Cancellation is cooperative and is delivered
+ * at CPython evaluation checkpoints; blocking native extensions are not forcibly preempted.
  */
 class OfficialCpythonRuntime(context: Context) : PythonRuntime {
     private val appContext = context.applicationContext
-    private var initialized = false
-    private var finalized = false
+    @Volatile private var initialized = false
+    @Volatile private var finalized = false
 
     override val descriptor: RuntimeDescriptor
         get() {
@@ -99,16 +100,22 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
             request.sourceName,
             request.workingDirectory
         )
-        check(values.size == 3) { "Native CPython returned an invalid execution result." }
+        check(values.size == 4) { "Native CPython returned an invalid execution result." }
         val duration = (System.nanoTime() - startedAt) / 1_000_000L
         return PythonExecutionResult(
             standardOutput = values[0],
             standardError = values[1],
             exitCode = values[2].toIntOrNull()
                 ?: throw IllegalStateException("Native CPython returned a non-numeric exit code: ${values[2]}"),
-            durationMillis = duration
+            durationMillis = duration,
+            wasCancelled = values[3].toBooleanStrictOrNull()
+                ?: throw IllegalStateException("Native CPython returned an invalid cancellation status: ${values[3]}")
         )
     }
+
+    // 不取得 PROCESS_LOCK：取消請求必須能在 execute() 持鎖期間送達 JNI。
+    override fun cancelExecution(): Boolean =
+        initialized && !finalized && OfficialCpythonNative.cancelExecution()
 
     @Synchronized
     override fun shutdown() {

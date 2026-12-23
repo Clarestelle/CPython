@@ -86,6 +86,12 @@ class CpythonApplication : Application() {
         return result
     }
 
+    fun cancelPythonExecution(): Boolean {
+        val accepted = runtimeManager.cancelCurrentExecution()
+        Log.i(TAG, "Python cancellation request accepted=$accepted.")
+        return accepted
+    }
+
     private fun createRuntimeConfig(): RuntimeConfig {
         val home = File(filesDir, "official-cpython")
         return RuntimeConfig(

@@ -5,6 +5,10 @@
     <string name="runtime_ready">Python 已連接：%1$s</string>
     <string name="runtime_initialization_failed">Python 初始化失敗：%1$s</string>
     <string name="runtime_executing">Python 正在執行…</string>
+    <string name="runtime_cancel_requested">已送出停止請求，等待 Python 安全中斷…</string>
+    <string name="runtime_cancel_unavailable">目前沒有可取消的 Python 工作。</string>
+    <string name="runtime_execution_cancelled">已取消執行 · %1$d ms</string>
+    <string name="cancel_python">停止執行</string>
     <string name="runtime_execution_succeeded">執行完成 · %1$d ms</string>
     <string name="runtime_execution_failed">執行失敗：%1$s</string>
     <string name="run_python">執行 Python</string>

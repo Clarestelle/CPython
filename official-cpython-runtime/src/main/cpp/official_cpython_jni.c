@@ -2,6 +2,7 @@
 #include <Python.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,25 @@
 
 static int g_python_initialized = 0;
 static int g_python_finalized = 0;
+static atomic_uint_fast64_t g_next_execution_id = 1;
+static atomic_uint_fast64_t g_active_execution_id = 0;
+static atomic_uint_fast64_t g_cancel_requested_id = 0;
+static atomic_uint_fast64_t g_cancel_delivered_id = 0;
+
+/* Py_AddPendingCall runs on the main interpreter thread at a Python eval checkpoint. */
+static int deliver_pending_cancel(void *context) {
+    (void)context;
+    uint_fast64_t active_id = atomic_load(&g_active_execution_id);
+    uint_fast64_t requested_id = atomic_load(&g_cancel_requested_id);
+    if (active_id != 0 && requested_id == active_id) {
+        uint_fast64_t expected_id = active_id;
+        if (atomic_compare_exchange_strong(&g_cancel_requested_id, &expected_id, 0)) {
+            atomic_store(&g_cancel_delivered_id, active_id);
+            PyErr_SetNone(PyExc_KeyboardInterrupt);
+        }
+    }
+    return 0;
+}
 
 static void throw_java(JNIEnv *env, const char *message) {
     jclass exception_class = (*env)->FindClass(env, "java/lang/IllegalStateException");
@@ -245,10 +265,10 @@ static jstring create_java_string_from_python(JNIEnv *env, PyObject *value) {
     return result;
 }
 
-static jobjectArray create_execution_result(JNIEnv *env, PyObject *stdout_value, PyObject *stderr_value, int exit_code) {
+static jobjectArray create_execution_result(JNIEnv *env, PyObject *stdout_value, PyObject *stderr_value, int exit_code, int was_cancelled) {
     jclass string_class = (*env)->FindClass(env, "java/lang/String");
     if (string_class == NULL) return NULL;
-    jobjectArray result = (*env)->NewObjectArray(env, 3, string_class, NULL);
+    jobjectArray result = (*env)->NewObjectArray(env, 4, string_class, NULL);
     if (result == NULL) return NULL;
 
     jstring output = create_java_string_from_python(env, stdout_value);
@@ -266,7 +286,10 @@ static jobjectArray create_execution_result(JNIEnv *env, PyObject *stdout_value,
     char code[16];
     snprintf(code, sizeof(code), "%d", exit_code);
     jstring status = (*env)->NewStringUTF(env, code);
-    if (status == NULL) {
+    jstring cancelled = (*env)->NewStringUTF(env, was_cancelled ? "true" : "false");
+    if (status == NULL || cancelled == NULL) {
+        if (status != NULL) (*env)->DeleteLocalRef(env, status);
+        if (cancelled != NULL) (*env)->DeleteLocalRef(env, cancelled);
         (*env)->DeleteLocalRef(env, output);
         (*env)->DeleteLocalRef(env, errors);
         (*env)->DeleteLocalRef(env, result);
@@ -276,9 +299,11 @@ static jobjectArray create_execution_result(JNIEnv *env, PyObject *stdout_value,
     (*env)->SetObjectArrayElement(env, result, 0, output);
     (*env)->SetObjectArrayElement(env, result, 1, errors);
     (*env)->SetObjectArrayElement(env, result, 2, status);
+    (*env)->SetObjectArrayElement(env, result, 3, cancelled);
     (*env)->DeleteLocalRef(env, output);
     (*env)->DeleteLocalRef(env, errors);
     (*env)->DeleteLocalRef(env, status);
+    (*env)->DeleteLocalRef(env, cancelled);
     return result;
 }
 
@@ -316,6 +341,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         restore_cwd = 1;
     }
     int exit_code = 0;
+    int was_cancelled = 0;
     PyObject *io_module = PyImport_ImportModule("io");
     PyObject *string_io = io_module != NULL ? PyObject_GetAttrString(io_module, "StringIO") : NULL;
     PyObject *stdout_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
@@ -334,9 +360,21 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         PyObject *main_module = PyImport_AddModule("__main__");
         PyObject *globals = main_module != NULL ? PyModule_GetDict(main_module) : NULL;
         PyObject *compiled = globals != NULL ? Py_CompileString(code, filename, Py_file_input) : NULL;
-        PyObject *execution = compiled != NULL ? PyEval_EvalCode(compiled, globals, globals) : NULL;
+        PyObject *execution = NULL;
+        uint_fast64_t execution_id = 0;
+        if (compiled != NULL) {
+            execution_id = atomic_fetch_add(&g_next_execution_id, 1);
+            atomic_store(&g_active_execution_id, execution_id);
+            execution = PyEval_EvalCode(compiled, globals, globals);
+            /* Clear before output capture/cleanup can process another pending call. */
+            atomic_store(&g_active_execution_id, 0);
+            was_cancelled = execution == NULL && execution_id != 0 &&
+                atomic_load(&g_cancel_delivered_id) == execution_id;
+            uint_fast64_t pending_id = execution_id;
+            atomic_compare_exchange_strong(&g_cancel_requested_id, &pending_id, 0);
+        }
         if (execution == NULL) {
-            exit_code = 1;
+            exit_code = was_cancelled ? 130 : 1;
             PyErr_Print();
         }
         Py_XDECREF(execution);
@@ -349,7 +387,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
     if (original_stdout != NULL) PySys_SetObject("stdout", original_stdout);
     if (original_stderr != NULL) PySys_SetObject("stderr", original_stderr);
 
-    jobjectArray result = create_execution_result(env, stdout_value, stderr_value, exit_code);
+    jobjectArray result = create_execution_result(env, stdout_value, stderr_value, exit_code, was_cancelled);
 
     Py_XDECREF(stdout_value);
     Py_XDECREF(stderr_value);
@@ -369,6 +407,25 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         return NULL;
     }
     return result;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_org_clarestelle_cpython_official_OfficialCpythonNative_cancelExecution(
+    JNIEnv *env, jclass clazz
+) {
+    (void)env;
+    (void)clazz;
+    if (!g_python_initialized || g_python_finalized) return JNI_FALSE;
+    uint_fast64_t active_id = atomic_load(&g_active_execution_id);
+    if (active_id == 0) return JNI_FALSE;
+
+    atomic_store(&g_cancel_requested_id, active_id);
+    if (Py_AddPendingCall(deliver_pending_cancel, NULL) != 0) {
+        uint_fast64_t expected_id = active_id;
+        atomic_compare_exchange_strong(&g_cancel_requested_id, &expected_id, 0);
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 JNIEXPORT void JNICALL

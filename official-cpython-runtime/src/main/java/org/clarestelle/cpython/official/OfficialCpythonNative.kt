@@ -10,6 +10,7 @@ internal class OfficialCpythonNative {
 
         @JvmStatic external fun initialize(home: String, standardLibrary: String, sitePackages: String, hostCallbacks: PythonHostCallbacks?)
         @JvmStatic external fun execute(code: String, sourceName: String, workingDirectory: String?): Array<String>
+        @JvmStatic external fun cancelExecution(): Boolean
         @JvmStatic external fun shutdown()
     }
 }

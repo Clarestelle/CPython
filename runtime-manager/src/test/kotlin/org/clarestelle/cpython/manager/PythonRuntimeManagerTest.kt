@@ -4,6 +4,11 @@ import org.clarestelle.cpython.api.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class PythonRuntimeManagerTest {
     private val config = RuntimeConfig("/runtime", "/runtime/lib", "/runtime/site-packages")
@@ -16,6 +21,27 @@ class PythonRuntimeManagerTest {
         assertEquals(RuntimeManagerState.STOPPED, manager.stop().state)
         assertEquals(1, runtime.initializeCount)
         assertEquals(1, runtime.shutdownCount)
+    }
+
+    @Test fun managerCanRequestCancellationWhileExecutionIsRunning() {
+        val runtime = CancellableRuntime()
+        val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)))
+        manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val execution = executor.submit<PythonExecutionResult> {
+                manager.execute(PythonExecutionRequest("while True: pass"))
+            }
+            assertTrue("Execution must enter the runtime before cancellation.", runtime.started.await(10, TimeUnit.SECONDS))
+            assertTrue("Cancellation must be accepted while execute holds the manager monitor.", manager.cancelCurrentExecution())
+            val result = execution.get(10, TimeUnit.SECONDS)
+            assertTrue(result.wasCancelled)
+            assertEquals(130, result.exitCode)
+            assertEquals(RuntimeManagerState.READY, manager.snapshot().state)
+            assertFalse("A completed execution must not be cancellable.", manager.cancelCurrentExecution())
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test fun managerRefusesSecondActiveRuntime() {
@@ -69,6 +95,25 @@ class PythonRuntimeManagerTest {
         }
         assertEquals(RuntimeManagerState.FAILED, manager.snapshot().state)
         assertEquals(1, runtime.shutdownCount)
+    }
+
+    private class CancellableRuntime : PythonRuntime {
+        override val descriptor = RuntimeDescriptor(
+            "cancellable", RuntimeTarget.OFFICIAL_CPYTHON, "3.15.3", "test-abi", "test-arch"
+        )
+        val started = CountDownLatch(1)
+        private val cancelled = CountDownLatch(1)
+        override fun initialize(config: RuntimeConfig) = Unit
+        override fun execute(request: PythonExecutionRequest): PythonExecutionResult {
+            started.countDown()
+            check(cancelled.await(10, TimeUnit.SECONDS)) { "Cancellation was not delivered." }
+            return PythonExecutionResult("", "KeyboardInterrupt", 130, 1, wasCancelled = true)
+        }
+        override fun cancelExecution(): Boolean {
+            cancelled.countDown()
+            return true
+        }
+        override fun shutdown() = Unit
     }
 
     private class RetryableShutdownRuntime : PythonRuntime {

@@ -69,7 +69,8 @@ data class PythonExecutionResult(
     val standardOutput: String,
     val standardError: String,
     val exitCode: Int,
-    val durationMillis: Long
+    val durationMillis: Long,
+    val wasCancelled: Boolean = false
 ) {
     init { require(durationMillis >= 0) { "Execution duration must not be negative." } }
 }
@@ -78,6 +79,13 @@ interface PythonRuntime {
     val descriptor: RuntimeDescriptor
     @Throws(Exception::class) fun initialize(config: RuntimeConfig)
     @Throws(Exception::class) fun execute(request: PythonExecutionRequest): PythonExecutionResult
+    /**
+     * Requests cancellation of the active request without waiting for execute() to return.
+     * True means the request was accepted, not that execution has already stopped.
+     * Runtime implementations may only deliver cancellation at safe interpreter checkpoints;
+     * a blocking native extension may delay it until that native call returns.
+     */
+    fun cancelExecution(): Boolean = false
     @Throws(Exception::class) fun shutdown()
 }
 

@@ -19,8 +19,8 @@ interface PythonRuntimeFactory {
 /** Coordinates lifecycle; native and vendor-specific behavior stays in each adapter. */
 class PythonRuntimeManager(factories: Iterable<PythonRuntimeFactory>) {
     private val factoriesByTarget: Map<RuntimeTarget, PythonRuntimeFactory>
-    private var activeRuntime: PythonRuntime? = null
-    private var state = RuntimeManagerState.IDLE
+    @Volatile private var activeRuntime: PythonRuntime? = null
+    @Volatile private var state = RuntimeManagerState.IDLE
     private var lastFailure: String? = null
 
     init {
@@ -103,6 +103,13 @@ class PythonRuntimeManager(factories: Iterable<PythonRuntimeFactory>) {
             lastFailure = failure.message ?: failure.javaClass.name
             throw failure
         }
+    }
+
+    /** Sends cancellation without acquiring the manager monitor held by execute(). */
+    fun cancelCurrentExecution(): Boolean {
+        if (state != RuntimeManagerState.EXECUTING) return false
+        val runtime = activeRuntime ?: return false
+        return runtime.cancelExecution()
     }
 
     @Synchronized
