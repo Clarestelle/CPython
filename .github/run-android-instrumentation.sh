@@ -77,7 +77,43 @@ echo "Android emulator is stable: API $detected_api; $required_stable_checks con
 
 # 先驗證 Runtime 模組本身，再驗證 App 層實際呼叫官方 CPython。
 gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+# App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
+set +e
 gradle --no-daemon :app:connectedDebugAndroidTest
+app_test_status=$?
+set -e
+if (( app_test_status != 0 )); then
+  diagnostic_log="$RUNNER_TEMP/cpython-app-emulator-logcat.txt"
+  echo "::error::App instrumentation tests failed with exit code $app_test_status."
+  echo "Capturing Android logcat after the failed instrumentation run."
+  if timeout --signal=TERM --kill-after=2s 20s adb -s "$emulator_id" logcat -d -v threadtime > "$diagnostic_log" 2>&1; then
+    if [[ -s "$diagnostic_log" ]]; then
+      echo "Last 400 Android logcat lines (full capture: $diagnostic_log):"
+      tail -n 400 "$diagnostic_log"
+    else
+      echo "::warning::Android logcat capture completed but produced an empty file."
+    fi
+  else
+    capture_status=$?
+    echo "::warning::Android logcat capture failed with exit code $capture_status."
+    if [[ -s "$diagnostic_log" ]]; then
+      tail -n 200 "$diagnostic_log"
+    fi
+  fi
+
+  report_directory="app/build/outputs/androidTest-results/connected/debug"
+  if [[ -d "$report_directory" ]]; then
+    echo "Available Android instrumentation result files:"
+    find "$report_directory" -maxdepth 2 -type f -printf '%p (%s bytes)\n' | sort
+    while IFS= read -r -d '' report; do
+      echo "Instrumentation XML report: $report"
+      sed -n '1,240p' "$report"
+    done < <(find "$report_directory" -maxdepth 2 -type f -name '*.xml' -print0)
+  else
+    echo "::warning::Android instrumentation XML report directory is missing: $report_directory"
+  fi
+  exit "$app_test_status"
+fi
 
 # Install and launch the exact R8-minified APK that will be uploaded and published.
 release_apk="${OFFICIAL_RELEASE_APK:-}"
