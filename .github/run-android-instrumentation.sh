@@ -109,6 +109,19 @@ if (( app_test_status != 0 )); then
       echo "Instrumentation XML report: $report"
       sed -n '1,240p' "$report"
     done < <(find "$report_directory" -maxdepth 2 -type f -name '*.xml' -print0)
+    # Gradle 會把每個測試的獨立 Logcat 寫入 XML 同層目錄；
+    # 全域 logcat 不一定保留測試程序被終止前的完整堆疊。
+    while IFS= read -r -d '' test_log; do
+      echo "Per-test Android logcat: $test_log"
+      tail -n 1600 "$test_log"
+    done < <(find "$report_directory" -maxdepth 2 -type f \
+      -name '*mainActivityRestoresLargeEditorAndOutputAfterRecreation*.txt' -print0)
+
+    result_details="$report_directory/emulator-5554 - 15/test-result.textproto"
+    if [[ -s "$result_details" ]]; then
+      echo "Android instrumentation structured result: $result_details"
+      sed -n '1,320p' "$result_details"
+    fi
   else
     echo "::warning::Android instrumentation XML report directory is missing: $report_directory"
   fi
