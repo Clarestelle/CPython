@@ -105,17 +105,19 @@ class MainActivityWheelUiInteractionTest {
                 "Generated Wheel was not visible in the Android document picker: $filename",
                 wheelEntry != null
             )
-            captureAndPublish(device, context, evidenceDirectory, "07-wheel-ui-picker.png")
-            // 截圖會新增至 MediaStore，Recent 清單可能重新排序；重新取得節點避免點擊過期座標。
+            // 先只存到測試私有目錄；DocumentsUI 開啟期間不可寫入 MediaStore，避免刷新清單使節點失效。
+            val pickerScreenshot = File(evidenceDirectory, "07-wheel-ui-picker.png")
+            captureScreenshot(device, pickerScreenshot)
             val refreshedWheelEntry = requireNotNull(
                 device.wait(Until.findObject(By.text(filename)), 8_000L)
-            ) { "Generated Wheel disappeared after publishing the picker screenshot: $filename" }
+            ) { "Generated Wheel disappeared from the document picker: $filename" }
             refreshedWheelEntry.click()
 
             assertTrue(
                 "Selecting the Wheel did not return to CPython.",
                 device.wait(Until.hasObject(By.pkg(context.packageName)), 15_000L)
             )
+            publishScreenshot(context, pickerScreenshot, "07-wheel-ui-picker.png")
             assertTrue(
                 "Wheel installation success state was not displayed for $distribution.",
                 device.wait(
@@ -276,6 +278,11 @@ class MainActivityWheelUiInteractionTest {
         filename: String
     ) {
         val screenshot = File(directory, filename)
+        captureScreenshot(device, screenshot)
+        publishScreenshot(context, screenshot, filename)
+    }
+
+    private fun captureScreenshot(device: UiDevice, screenshot: File) {
         check(device.takeScreenshot(screenshot)) {
             "UiDevice failed to capture Wheel screenshot: ${screenshot.absolutePath}"
         }
@@ -283,11 +290,21 @@ class MainActivityWheelUiInteractionTest {
             "Wheel screenshot is missing or empty: ${screenshot.absolutePath}"
         }
         val signature = screenshot.inputStream().use { input -> ByteArray(8).also { bytes ->
-            check(input.read(bytes) == bytes.size) { "Wheel screenshot is truncated: $filename" }
+            check(input.read(bytes) == bytes.size) { "Wheel screenshot is truncated: ${screenshot.name}" }
         } }
         val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-        check(signature.contentEquals(pngSignature)) { "Wheel screenshot is not a PNG: $filename" }
+        check(signature.contentEquals(pngSignature)) { "Wheel screenshot is not a PNG: ${screenshot.name}" }
+    }
 
+    private fun publishScreenshot(
+        context: android.content.Context,
+        screenshot: File,
+        filename: String
+    ) {
+        check(screenshot.isFile && screenshot.length() > 8L) {
+            "Screenshot to publish is missing or empty: ${screenshot.absolutePath}"
+        }
+        val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, filename)
             put(MediaStore.Images.Media.MIME_TYPE, "image/png")
