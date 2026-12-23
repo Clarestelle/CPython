@@ -26,7 +26,13 @@ class PythonDependencyResolverTest {
     @Test
     fun resolvesRecursiveDependenciesAndVersionConstraints() {
         val source = FakeMetadata(
-            project("demo", mapOf("2.0.0" to emptyList(), "1.5.0" to emptyList())),
+            project(
+                "demo",
+                mapOf(
+                    "2.0.0" to listOf("alpha", "beta"),
+                    "1.5.0" to listOf("alpha", "beta")
+                )
+            ),
             project("alpha", mapOf("1.0.0" to listOf("shared>=1,<2"))),
             project("beta", mapOf("1.0.0" to listOf("shared>=1.5"))),
             project("shared", mapOf("2.0.0" to emptyList(), "1.8.0" to emptyList()))
