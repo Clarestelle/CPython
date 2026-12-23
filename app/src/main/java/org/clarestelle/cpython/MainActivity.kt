@@ -168,8 +168,9 @@ class MainActivity : Activity() {
 
     private fun buildWorkspaceShell(workspaceContent: LinearLayout): LinearLayout {
         // 先保留既有 View 實例，再重新組織容器；不重新建立或替換任何功能控制項。
-        val outputTitle = workspaceContent.getChildAt(4) as TextView
-        val outputScroll = workspaceContent.getChildAt(5) as ScrollView
+        // buildContent 的最後兩個子元件依序是輸出標題與輸出 ScrollView。
+        val outputTitle = workspaceContent.getChildAt(5) as TextView
+        val outputScroll = workspaceContent.getChildAt(6) as ScrollView
         workspaceContent.removeAllViews()
 
         val backgroundColor = android.graphics.Color.rgb(247, 244, 239)
