@@ -127,6 +127,8 @@ class MainActivity : Activity() {
 
         installWheelButton = Button(this).apply {
             text = getString(R.string.install_wheel)
+            // 穩定的無障礙識別名稱，避免測試依賴畫面翻譯文字。
+            contentDescription = "cpython.install-wheel"
             isEnabled = false
             setOnClickListener { openWheelPicker() }
         }

@@ -2,6 +2,7 @@ package org.clarestelle.cpython
 
 import android.content.Intent
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -85,7 +86,7 @@ class MainActivityUiInteractionTest {
 
             // 真正點擊 Wheel 按鈕，確認 Android 系統文件選擇器可正常開啟。
             val installButton = requireNotNull(
-                device.wait(Until.findObject(By.text("安裝本機 Wheel 套件")), 10_000L)
+                device.wait(Until.findObject(By.desc("cpython.install-wheel")), 10_000L)
             ) { "Install local Wheel button was not found." }
             assertTrue("Install Wheel button is disabled after Python execution.", installButton.isEnabled)
             installButton.click()
@@ -106,7 +107,19 @@ class MainActivityUiInteractionTest {
             )
             capture(device, evidenceDirectory, "05-return-from-picker.png")
         } catch (failure: Throwable) {
+            // 失敗時同時保存畫面與無障礙樹，讓下一輪能判斷是遮擋、捲動還是控件缺失。
+            Log.e("CPythonUiInteraction", "UI evidence directory: ${evidenceDirectory.absolutePath}", failure)
             runCatching { capture(device, evidenceDirectory, "99-ui-failure-state.png") }
+            runCatching {
+                val hierarchy = File(evidenceDirectory, "99-ui-window-hierarchy.xml")
+                device.dumpWindowHierarchy(hierarchy)
+                check(hierarchy.isFile && hierarchy.length() > 0L) {
+                    "UI hierarchy dump is missing or empty: ${hierarchy.absolutePath}"
+                }
+                Log.i("CPythonUiInteraction", "Captured UI hierarchy: ${hierarchy.absolutePath} (${hierarchy.length()} bytes)")
+            }.onFailure { diagnosticFailure ->
+                Log.e("CPythonUiInteraction", "Unable to capture UI hierarchy.", diagnosticFailure)
+            }
             throw failure
         }
     }
