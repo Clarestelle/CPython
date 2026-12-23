@@ -217,7 +217,7 @@ class MainActivity : Activity() {
                 require(
                     displayName.endsWith(".whl", ignoreCase = true) &&
                         !displayName.contains('/') &&
-                        !displayName.contains('\\\\')
+                        !displayName.contains('\\')
                 ) {
                     "Selected file is not a valid .whl filename: $displayName"
                 }
