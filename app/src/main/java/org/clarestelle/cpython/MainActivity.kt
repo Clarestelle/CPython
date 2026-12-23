@@ -25,6 +25,7 @@ class MainActivity : Activity() {
     private var runtimeReady = false
     private var executionRunning = false
     private var wheelInstallSubscription: AutoCloseable? = null
+    private var activityStateRestored = false
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
             try {
                 val snapshot = activityStateStore.restore()
                 if (snapshot != null) {
+                    activityStateRestored = true
                     sourceEditor.setText(snapshot.source)
                     outputView.text = snapshot.output
                     statusView.text = snapshot.status
@@ -58,7 +60,18 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         val app = application as CpythonApplication
-        wheelInstallSubscription = app.wheelInstallCoordinator.observe(::renderWheelInstallSnapshot)
+        val currentSnapshot = app.wheelInstallCoordinator.currentSnapshot()
+        val restoredWheelInstallWasActive =
+            activityStateRestored && statusView.text.toString() == getString(R.string.wheel_installing)
+        val emitCurrentSnapshot =
+            !activityStateRestored || restoredWheelInstallWasActive ||
+                currentSnapshot.status == WheelInstallStatus.INSTALLING
+        activityStateRestored = false
+        // 已還原的畫面優先保留；若保存時仍在安裝，則同步目前快照以接上完成結果。
+        wheelInstallSubscription = app.wheelInstallCoordinator.observe(
+            ::renderWheelInstallSnapshot,
+            emitCurrent = emitCurrentSnapshot
+        )
     }
 
     override fun onStop() {

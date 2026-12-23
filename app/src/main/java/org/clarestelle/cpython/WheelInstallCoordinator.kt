@@ -56,14 +56,20 @@ internal class WheelInstallCoordinator(
 
     fun currentSnapshot(): WheelInstallSnapshot = synchronized(lock) { snapshot }
 
-    fun observe(listener: (WheelInstallSnapshot) -> Unit): AutoCloseable {
+    /** 訂閱後續狀態變化；[emitCurrent] 控制是否先回傳目前快照。 */
+    fun observe(
+        listener: (WheelInstallSnapshot) -> Unit,
+        emitCurrent: Boolean = true
+    ): AutoCloseable {
         val current = synchronized(lock) {
             listeners.add(listener)
             snapshot
         }
-        mainHandler.post {
-            val stillRegistered = synchronized(lock) { listener in listeners }
-            if (stillRegistered) listener(current)
+        if (emitCurrent) {
+            mainHandler.post {
+                val stillRegistered = synchronized(lock) { listener in listeners }
+                if (stillRegistered) listener(current)
+            }
         }
         return AutoCloseable {
             synchronized(lock) {
