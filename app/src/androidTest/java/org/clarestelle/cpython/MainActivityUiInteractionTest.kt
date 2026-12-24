@@ -105,6 +105,8 @@ class MainActivityUiInteractionTest {
                     45_000L
                 )
             )
+            // Python 結果已出現後，先解除可能重新彈出的 Launcher ANR 系統視窗。
+            UiTestSupport.recoverLauncherAnrIfPresent(device)
             assertTrue(
                 "Execution completion status did not appear.",
                 device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)

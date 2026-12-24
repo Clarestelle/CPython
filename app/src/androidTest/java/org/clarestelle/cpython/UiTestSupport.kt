@@ -16,6 +16,27 @@ internal object UiTestSupport {
     private const val TAG = "CPythonUiTestSupport"
     private const val LAUNCHER_ANR_TEXT = "Pixel Launcher isn't responding"
 
+    /**
+     * 在 UI 操作途中也檢查 Pixel Launcher ANR，避免系統對話框遮住 CPython 的無障礙節點。
+     * @return true 表示偵測並成功關閉了 Launcher 的 Wait 對話框。
+     */
+    fun recoverLauncherAnrIfPresent(device: UiDevice): Boolean {
+        val launcherAnr = device.findObject(By.textContains(LAUNCHER_ANR_TEXT)) ?: return false
+        val waitButton = device.findObject(By.text("Wait"))
+        check(waitButton != null) {
+            "Pixel Launcher ANR dialog appeared without a Wait action; " +
+                "current package=${device.currentPackageName}"
+        }
+        val message = "Detected Pixel Launcher ANR during UI interaction; selecting Wait."
+        Log.w(TAG, message)
+        System.out.println("WARNING: $message")
+        waitButton.click()
+        check(device.wait(Until.gone(By.textContains(LAUNCHER_ANR_TEXT)), 5_000L)) {
+            "Pixel Launcher ANR dialog did not close after selecting Wait."
+        }
+        return true
+    }
+
     fun launchMainActivityAndWait(
         context: Context,
         device: UiDevice,
@@ -31,21 +52,8 @@ internal object UiTestSupport {
         var recoveredLauncherAnr = false
 
         while (SystemClock.uptimeMillis() < deadline) {
-            // Pixel Launcher ANR 是系統視窗；先恢復系統視窗，避免遮住已啟動的 CPython。
-            val launcherAnr = device.findObject(By.textContains(LAUNCHER_ANR_TEXT))
-            if (launcherAnr != null) {
-                val waitButton = device.findObject(By.text("Wait"))
-                check(waitButton != null) {
-                    "Pixel Launcher ANR dialog appeared without a Wait action; " +
-                        "current package=${device.currentPackageName}"
-                }
-                val message = "Detected Pixel Launcher ANR while launching CPython; selecting Wait."
-                Log.w(TAG, message)
-                System.out.println("WARNING: $message")
-                waitButton.click()
-                check(device.wait(Until.gone(By.textContains(LAUNCHER_ANR_TEXT)), 5_000L)) {
-                    "Pixel Launcher ANR dialog did not close after selecting Wait."
-                }
+            // Launcher ANR 可能在啟動後再次出現；每輪等待都先解除系統遮擋。
+            if (recoverLauncherAnrIfPresent(device)) {
                 recoveredLauncherAnr = true
                 continue
             }

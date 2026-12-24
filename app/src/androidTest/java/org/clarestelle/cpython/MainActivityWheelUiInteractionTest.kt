@@ -140,6 +140,7 @@ class MainActivityWheelUiInteractionTest {
                 )
             )
             captureAndPublish(device, context, evidenceDirectory, "08-wheel-ui-installed.png")
+            UiTestSupport.recoverLauncherAnrIfPresent(device)
 
             // 最終驗收不是只看成功標籤：從編輯器 import 新套件並執行其值。
             val editor = requireNotNull(
@@ -149,6 +150,8 @@ class MainActivityWheelUiInteractionTest {
             editor.setText("import $distribution; print($distribution.VALUE)")
             device.pressBack()
 
+            // 收起鍵盤後再解除系統對話框，避免 ANR 視窗遮住 Run 按鈕的無障礙節點。
+            UiTestSupport.recoverLauncherAnrIfPresent(device)
             val executeButton = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
             ) { "Run Python button was not found after Wheel installation." }
@@ -186,6 +189,8 @@ class MainActivityWheelUiInteractionTest {
                 check(screenshot.isFile && screenshot.length() > 8L) {
                     "Wheel UI failure screenshot is missing or empty: ${screenshot.absolutePath}"
                 }
+                // 發布到 workflow 已收集的 Pictures 目錄，確保失敗畫面不只留在 App 私有空間。
+                publishScreenshot(context, screenshot, "99-wheel-ui-failure.png")
             }.onFailure { captureFailure ->
                 Log.e(TAG, "Unable to save Wheel UI failure screenshot.", captureFailure)
             }
