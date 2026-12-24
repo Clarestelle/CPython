@@ -23,7 +23,7 @@ internal data class WorkspaceViews(
     val sourceEditor: EditText,
     val runButton: Button,
     val installWheelButton: Button,
-    val outputView: TextView,
+    val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
     val sendTerminalCommandButton: Button
 )
@@ -147,7 +147,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
-        val outputView = TextView(activity).apply {
+        val outputView = TerminalTextView(activity).apply {
             // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
             contentDescription = "cpython.terminal.output"
             // 輸出區保留等寬字型、文字選取及原生複製行為。

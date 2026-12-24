@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
 import org.clarestelle.cpython.terminal.TerminalSessionController
+import org.clarestelle.cpython.terminal.Utf8StreamDecoder
 
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
@@ -27,7 +28,8 @@ class MainActivity : Activity() {
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
     private lateinit var installWheelButton: Button
-    private lateinit var outputView: TextView
+    private lateinit var outputView: TerminalTextView
+    private var terminalUtf8Decoder = Utf8StreamDecoder()
     private lateinit var terminalCommandInput: EditText
     private lateinit var sendTerminalCommandButton: Button
     private var terminalController: TerminalSessionController? = null
@@ -42,7 +44,7 @@ class MainActivity : Activity() {
                 if (snapshot != null) {
                     activityStateRestored = true
                     sourceEditor.setText(snapshot.source)
-                    outputView.text = snapshot.output
+                    outputView.replaceTerminalText(snapshot.output)
                     statusView.text = snapshot.status
                 } else {
                     Log.w(TAG, "Activity state restore was requested, but no saved state file exists.")
@@ -114,11 +116,9 @@ class MainActivity : Activity() {
             }
 
             override fun onOutput(bytes: ByteArray) {
-                // 目前先顯示 UTF-8 輸出；完整 ANSI 終端解析仍是後續獨立工作。
-                val text = bytes.toString(Charsets.UTF_8)
                 mainHandler.post {
                     if (activityDestroyed) return@post
-                    outputView.append(text)
+                    outputView.appendTerminalText(terminalUtf8Decoder.decode(bytes))
                     val scrollParent = outputView.parent as? android.widget.ScrollView
                     scrollParent?.post { scrollParent.fullScroll(View.FOCUS_DOWN) }
                 }
@@ -128,7 +128,8 @@ class MainActivity : Activity() {
                 mainHandler.post {
                     if (activityDestroyed) return@post
                     terminalReady = false
-                    outputView.append("\n[Shell 已結束：${exitCode ?: "unknown"}]\n")
+                    outputView.appendTerminalText(terminalUtf8Decoder.finish())
+                    outputView.appendTerminalText("\n[Shell 已結束：${exitCode ?: "unknown"}]\n")
                     sendTerminalCommandButton.isEnabled = false
                 }
             }
@@ -138,7 +139,7 @@ class MainActivity : Activity() {
                 mainHandler.post {
                     if (activityDestroyed) return@post
                     terminalReady = false
-                    outputView.append("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
+                    outputView.appendTerminalText("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
                     sendTerminalCommandButton.isEnabled = false
                 }
             }
@@ -149,7 +150,7 @@ class MainActivity : Activity() {
             controller.start()
         } catch (failure: Exception) {
             Log.e(TAG, "Unable to start Terminal PTY session.", failure)
-            outputView.append("Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}\n")
+            outputView.appendTerminalText("Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}\n")
         }
     }
 
@@ -185,7 +186,7 @@ class MainActivity : Activity() {
                         R.string.runtime_initialization_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.text = failure.stackTraceToString()
+                    outputView.replaceTerminalText(failure.stackTraceToString())
                     runtimeReady = false
                     updateActionButtons()
                 }
@@ -205,7 +206,7 @@ class MainActivity : Activity() {
     private fun executeSource() {
         val source = sourceEditor.text.toString()
         if (source.isBlank()) {
-            outputView.text = getString(R.string.code_editor_hint)
+            outputView.replaceTerminalText(getString(R.string.code_editor_hint))
             return
         }
 
@@ -224,7 +225,7 @@ class MainActivity : Activity() {
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.text = failure.stackTraceToString()
+                    outputView.replaceTerminalText(failure.stackTraceToString())
                 }
             }
         }
@@ -244,7 +245,7 @@ class MainActivity : Activity() {
                 R.string.wheel_picker_failed,
                 failure.message ?: failure.javaClass.simpleName
             )
-            outputView.text = failure.stackTraceToString()
+            outputView.replaceTerminalText(failure.stackTraceToString())
         }
     }
 
@@ -284,7 +285,7 @@ class MainActivity : Activity() {
                 R.string.wheel_install_failed,
                 failure.message ?: failure.javaClass.simpleName
             )
-            outputView.text = failure.stackTraceToString()
+            outputView.replaceTerminalText(failure.stackTraceToString())
         }
     }
 
@@ -293,7 +294,7 @@ class MainActivity : Activity() {
             WheelInstallStatus.IDLE -> Unit
             WheelInstallStatus.INSTALLING -> {
                 statusView.text = getString(R.string.wheel_installing)
-                outputView.text = getString(R.string.wheel_install_wait)
+                outputView.replaceTerminalText(getString(R.string.wheel_install_wait))
             }
             WheelInstallStatus.SUCCEEDED -> {
                 val result = snapshot.result ?: return
@@ -302,25 +303,25 @@ class MainActivity : Activity() {
                     result.distribution,
                     result.version
                 )
-                outputView.text = getString(
+                outputView.replaceTerminalText(getString(
                     R.string.wheel_install_summary,
                     result.installedFiles,
                     result.alreadyPresentFiles
-                )
+                ))
             }
             WheelInstallStatus.FAILED -> {
                 statusView.text = getString(
                     R.string.wheel_install_failed,
                     snapshot.errorMessage ?: getString(R.string.unknown_error)
                 )
-                outputView.text = snapshot.errorStackTrace.orEmpty()
+                outputView.replaceTerminalText(snapshot.errorStackTrace.orEmpty())
             }
             WheelInstallStatus.INTERRUPTED -> {
                 statusView.text = getString(R.string.wheel_install_interrupted)
-                outputView.text = getString(
+                outputView.replaceTerminalText(getString(
                     R.string.wheel_install_interrupted_detail,
                     snapshot.errorMessage.orEmpty()
-                )
+                ))
             }
         }
         updateActionButtons()
@@ -358,7 +359,7 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())
         }
-        outputView.append(buildString {
+        outputView.appendTerminalText(buildString {
             append("\n[Python 執行結果]\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
