@@ -16,6 +16,8 @@ import org.clarestelle.cpython.terminal.TerminalScreenBuffer
  */
 internal class TerminalTextView(context: Context) : TextView(context) {
     private val screen = TerminalScreenBuffer(columns = 80, rows = 24)
+    // ActivityStateStore 保存的是完整歷史；不可讓畫面模型的有限 scrollback 截斷已保存文字。
+    private var preservedPrefix = ""
 
     init {
         typeface = Typeface.MONOSPACE
@@ -34,12 +36,14 @@ internal class TerminalTextView(context: Context) : TextView(context) {
 
     /** 還原或顯示一次性結果時重建畫面，避免直接改 TextView 導致模型與畫面脫節。 */
     fun replaceTerminalText(value: CharSequence) {
+        // 大型還原內容保留為完整文字前綴；新 PTY 資料仍交給有限大小的 ANSI 畫面模型。
+        preservedPrefix = value.toString()
         screen.clear()
-        screen.append(value)
         renderSnapshot()
     }
 
     fun clearTerminal() {
+        preservedPrefix = ""
         screen.clear()
         renderSnapshot()
     }
@@ -47,6 +51,7 @@ internal class TerminalTextView(context: Context) : TextView(context) {
     private fun renderSnapshot() {
         val snapshot = screen.snapshot()
         val output = SpannableStringBuilder()
+        output.append(preservedPrefix)
         val rows = snapshot.scrollback + snapshot.cells
         var lastRow = snapshot.scrollback.size + snapshot.cursorRow
         for (index in rows.indices) {

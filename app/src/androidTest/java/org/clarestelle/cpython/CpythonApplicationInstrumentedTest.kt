@@ -332,6 +332,13 @@ class CpythonApplicationInstrumentedTest {
                     "Saved large output must remain intact before any newly appended PTY prompt.",
                     restoredOutput.text.toString().startsWith(output)
                 )
+                // 還原大型歷史後仍可追加新 PTY 輸出，且不得覆蓋既有內容。
+                restoredOutput.appendTerminalText("PTY_RESTORE_APPEND_OK")
+                assertTrue(
+                    "New PTY output must append after the complete restored history.",
+                    restoredOutput.text.toString().startsWith(output) &&
+                        restoredOutput.text.toString().endsWith("PTY_RESTORE_APPEND_OK")
+                )
             }
 
             val stateFile = File(context.filesDir, ActivityStateStore.FILE_NAME)
