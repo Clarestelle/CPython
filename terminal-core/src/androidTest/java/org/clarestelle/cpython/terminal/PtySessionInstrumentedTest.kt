@@ -185,8 +185,7 @@ class PtySessionInstrumentedTest {
 
             // 單次送入多個命令，驗證 writer queue 不遺失、不重排輸出。
             controller.sendText(
-                "i=1; while [ \$i -le 12 ]; do printf 'CPYTHON_BURST_%02d\\n' \$i; i=\$((i + 1)); done
-"
+                "i=1; while [ \$i -le 12 ]; do printf 'CPYTHON_BURST_%02d\\n' \$i; i=\$((i + 1)); done\n"
             )
             assertTrue(
                 "Not all rapid command outputs arrived. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
