@@ -12,12 +12,24 @@ class PtySessionInstrumentedTest {
     fun interactiveShellReadsWritesResizesAndReapsChild() {
         val session = PtySession.startShell(columns = 100, rows = 30)
         try {
+            // 必須收到獨立輸出行；不能把 PTY 對輸入命令的回顯當成執行結果。
             val firstOutput = sendAndRead(session, "echo CPYTHON_TERMINAL_OK\n", "CPYTHON_TERMINAL_OK")
-            assertTrue("Shell did not echo the smoke-test marker: $firstOutput", firstOutput.contains("CPYTHON_TERMINAL_OK"))
+            assertTrue(
+                "Shell did not execute the echo command: $firstOutput",
+                firstOutput.lineSequence().any { it.trim() == "CPYTHON_TERMINAL_OK" }
+            )
 
             session.resize(columns = 120, rows = 40)
-            val directoryOutput = sendAndRead(session, "pwd; echo CPYTHON_PWD_DONE\n", "CPYTHON_PWD_DONE")
-            assertTrue("Shell pwd did not return a working directory: $directoryOutput", directoryOutput.contains("/"))
+            val directoryOutput = sendAndRead(
+                session,
+                "pwd; printf 'CPYTHON_PWD_DONE\\n'\n",
+                "CPYTHON_PWD_DONE"
+            )
+            val outputLines = directoryOutput.lineSequence().map { it.trim() }.toList()
+            assertTrue(
+                "Shell pwd did not return a working directory: $directoryOutput",
+                outputLines.any { it.startsWith("/") }
+            )
 
             session.write("exit\n".toByteArray(Charsets.UTF_8))
             assertEquals("Interactive shell should exit cleanly.", 0, session.waitFor(5000))
@@ -35,7 +47,7 @@ class PtySessionInstrumentedTest {
             val count = session.read(buffer, timeoutMillis = 300)
             if (count > 0) {
                 output.append(String(buffer, 0, count, Charsets.UTF_8))
-                if (output.contains(marker)) return output.toString()
+                if (output.lineSequence().any { it.trim() == marker }) return output.toString()
             } else if (count == 0) {
                 throw AssertionError("PTY reached EOF before marker $marker. Output: $output")
             }

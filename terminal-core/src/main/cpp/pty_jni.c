@@ -145,6 +145,8 @@ Java_org_clarestelle_cpython_terminal_NativePty_openShell(
         close(error_pipe[0]);
         if (setsid() < 0) child_report_error(error_pipe[1], errno);
         if (ioctl(slave_fd, TIOCSCTTY, 0) < 0) child_report_error(error_pipe[1], errno);
+        /* 確保互動式 Shell 是控制終端的前景程序群組，避免讀取時遭 SIGTTIN 停止。 */
+        if (tcsetpgrp(slave_fd, getpid()) < 0) child_report_error(error_pipe[1], errno);
         if (dup2(slave_fd, STDIN_FILENO) < 0) child_report_error(error_pipe[1], errno);
         if (dup2(slave_fd, STDOUT_FILENO) < 0) child_report_error(error_pipe[1], errno);
         if (dup2(slave_fd, STDERR_FILENO) < 0) child_report_error(error_pipe[1], errno);
