@@ -8,6 +8,9 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toolbar
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -64,9 +67,18 @@ class MainActivityWheelUiInteractionTest {
                 "CPython main screen did not appear."
             }
 
+            // Toolbar 可能不會成為獨立無障礙節點；直接檢查 Activity 的真實 View 樹。
+            var hasNativeToolbar = false
+            instrumentation.runOnMainSync {
+                hasNativeToolbar = containsNativeToolbar(
+                    requireNotNull(instrumentation.targetContext.let {
+                        (context as android.app.Activity).window.decorView
+                    })
+                )
+            }
             assertTrue(
-                "Workspace must use the native Android Toolbar.",
-                device.wait(Until.hasObject(By.clazz("android.widget.Toolbar")), 5_000L)
+                "Workspace View tree must contain the native android.widget.Toolbar.",
+                hasNativeToolbar
             )
 
             val runButton = requireNotNull(
@@ -196,6 +208,14 @@ class MainActivityWheelUiInteractionTest {
             check(deleted == 1) {
                 "Unable to remove generated Wheel fixture from Downloads: $downloadUri (deleted=$deleted)"
             }
+        }
+    }
+
+    private fun containsNativeToolbar(view: View): Boolean {
+        if (view is Toolbar) return true
+        if (view !is ViewGroup) return false
+        return (0 until view.childCount).any { index ->
+            containsNativeToolbar(view.getChildAt(index))
         }
     }
 
