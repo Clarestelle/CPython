@@ -7,10 +7,12 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.terminal.TerminalSessionController
 
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
@@ -26,6 +28,10 @@ class MainActivity : Activity() {
     private lateinit var runButton: Button
     private lateinit var installWheelButton: Button
     private lateinit var outputView: TextView
+    private lateinit var terminalCommandInput: EditText
+    private lateinit var sendTerminalCommandButton: Button
+    private var terminalController: TerminalSessionController? = null
+    private var terminalReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +55,7 @@ class MainActivity : Activity() {
                     }
             }
         }
+        startTerminalSession()
         initializeRuntime()
     }
 
@@ -81,14 +88,85 @@ class MainActivity : Activity() {
             onRunClick = {
                 if (executionRunning) cancelSource() else executeSource()
             },
-            onInstallWheelClick = ::openWheelPicker
+            onInstallWheelClick = ::openWheelPicker,
+            onTerminalCommand = ::sendTerminalCommand
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
         runButton = views.runButton
         installWheelButton = views.installWheelButton
         outputView = views.outputView
+        terminalCommandInput = views.terminalCommandInput
+        sendTerminalCommandButton = views.sendTerminalCommandButton
         setContentView(views.root)
+    }
+
+    /** 啟動獨立 PTY Shell；所有 Listener 回呼都切回 Android 主執行緒。 */
+    private fun startTerminalSession() {
+        val controller = TerminalSessionController(object : TerminalSessionController.Listener {
+            override fun onStarted(processId: Int) {
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    terminalReady = true
+                    statusView.text = "Terminal 已連接 · PID $processId"
+                    sendTerminalCommandButton.isEnabled = true
+                }
+            }
+
+            override fun onOutput(bytes: ByteArray) {
+                // 目前先顯示 UTF-8 輸出；完整 ANSI 終端解析仍是後續獨立工作。
+                val text = bytes.toString(Charsets.UTF_8)
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    outputView.append(text)
+                    val scrollParent = outputView.parent as? android.widget.ScrollView
+                    scrollParent?.post { scrollParent.fullScroll(View.FOCUS_DOWN) }
+                }
+            }
+
+            override fun onClosed(exitCode: Int?) {
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    terminalReady = false
+                    outputView.append("\n[Shell 已結束：${exitCode ?: "unknown"}]\n")
+                    sendTerminalCommandButton.isEnabled = false
+                }
+            }
+
+            override fun onFailure(failure: Throwable) {
+                Log.e(TAG, "Terminal PTY operation failed.", failure)
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    terminalReady = false
+                    outputView.append("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
+                    sendTerminalCommandButton.isEnabled = false
+                }
+            }
+        })
+        terminalController = controller
+        sendTerminalCommandButton.isEnabled = false
+        try {
+            controller.start()
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to start Terminal PTY session.", failure)
+            outputView.append("Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}\n")
+        }
+    }
+
+    /** 命令明確附加換行後才送進互動式 Shell。 */
+    private fun sendTerminalCommand(command: String) {
+        val controller = terminalController
+        if (!terminalReady || controller == null) {
+            statusView.text = "Terminal 尚未就緒，命令未送出。"
+            return
+        }
+        try {
+            controller.sendText(command + "\n")
+            terminalCommandInput.text.clear()
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to send command to Terminal.", failure)
+            statusView.text = "Terminal 命令送出失敗：${failure.message ?: failure.javaClass.simpleName}"
+        }
     }
 
     private fun initializeRuntime() {
@@ -280,22 +358,29 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())
         }
-        outputView.text = buildString {
+        outputView.append(buildString {
+            append("\n[Python 執行結果]\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
-                if (isNotEmpty()) append("\n")
+                if (result.standardOutput.isNotEmpty()) append("\n")
                 append(getString(R.string.stderr_label))
                 append("\n")
                 append(result.standardError)
             }
-            if (isEmpty()) append(getString(R.string.output_empty))
+            if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
+                append(getString(R.string.output_empty))
+            }
             append("\n")
             append(getString(R.string.exit_code_label, result.exitCode))
-        }
+            append("\n")
+        })
     }
 
     override fun onDestroy() {
         activityDestroyed = true
+        terminalReady = false
+        terminalController?.close()
+        terminalController = null
         super.onDestroy()
     }
 

@@ -61,6 +61,28 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
             capture(device, context, evidenceDirectory, "02-main-ready.png")
 
+            // 從真正的 PTY Shell 輸入命令，並確認回傳行而非只看到命令回顯。
+            val terminalInput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
+            ) { "Terminal command input was not found." }
+            terminalInput.setText("printf 'CPYTHON_TERMINAL_UI_OK\\n'")
+            device.pressEnter()
+            val terminalOutput = requireNotNull(
+                device.wait(Until.findObject(By.clazz("android.widget.TextView")), 10_000L)
+            ) { "Terminal output view was not found." }
+            val terminalOutputDeadline = SystemClock.uptimeMillis() + 15_000L
+            var terminalMarkerOccurrences = 0
+            while (SystemClock.uptimeMillis() < terminalOutputDeadline) {
+                terminalMarkerOccurrences = terminalOutput.text.split("CPYTHON_TERMINAL_UI_OK").size - 1
+                if (terminalMarkerOccurrences >= 2) break
+                SystemClock.sleep(100L)
+            }
+            assertTrue(
+                "PTY Shell did not return command output separately from the echoed command; marker occurrences=$terminalMarkerOccurrences.",
+                terminalMarkerOccurrences >= 2
+            )
+            capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
+
             // 透過 UIAutomator 實際點擊編輯器並輸入程式碼，再收起鍵盤。
             val editor = requireNotNull(
                 device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)

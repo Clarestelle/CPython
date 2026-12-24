@@ -23,14 +23,17 @@ internal data class WorkspaceViews(
     val sourceEditor: EditText,
     val runButton: Button,
     val installWheelButton: Button,
-    val outputView: TextView
+    val outputView: TextView,
+    val terminalCommandInput: EditText,
+    val sendTerminalCommandButton: Button
 )
 
 /** 使用 Android SDK 原生元件建立分層清楚的手機與大螢幕工作區。 */
 internal class WorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
-        onInstallWheelClick: () -> Unit
+        onInstallWheelClick: () -> Unit,
+        onTerminalCommand: (String) -> Unit
     ): WorkspaceViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -147,7 +150,8 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             isSaveEnabled = false
             typeface = Typeface.MONOSPACE
             textSize = 13f
-            text = activity.getString(R.string.output_placeholder)
+            text = ""
+            hint = activity.getString(R.string.output_placeholder)
             setTextColor(INK_COLOR)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
@@ -161,9 +165,48 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+        val terminalCommandInput = EditText(activity).apply {
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            contentDescription = "cpython.terminal.command"
+            hint = "輸入 Shell 命令"
+            textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+        }
+        val sendTerminalCommandButton = Button(activity).apply {
+            text = "執行"
+            contentDescription = "cpython.terminal.send"
+            isAllCaps = false
+            minHeight = dp(48)
+            setOnClickListener {
+                val command = terminalCommandInput.text.toString()
+                if (command.isNotBlank()) onTerminalCommand(command)
+            }
+        }
+        terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                val command = terminalCommandInput.text.toString()
+                if (command.isNotBlank()) onTerminalCommand(command)
+                true
+            } else false
+        }
+
+        val terminalCommandRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(terminalCommandInput, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { marginEnd = dp(8) })
+            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(
+                dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+
         val outputSection = createPanel()
         outputSection.addView(
-            sectionHeading("執行輸出", "標準輸出與錯誤訊息"),
+            sectionHeading("終端機", "互動式 Android Shell · PTY"),
             wrapContent()
         )
         outputSection.addView(
@@ -172,6 +215,13 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
+            ).apply { topMargin = dp(8) }
+        )
+        outputSection.addView(
+            terminalCommandRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(8) }
         )
 
@@ -204,7 +254,9 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             sourceEditor = sourceEditor,
             runButton = runButton,
             installWheelButton = installWheelButton,
-            outputView = outputView
+            outputView = outputView,
+            terminalCommandInput = terminalCommandInput,
+            sendTerminalCommandButton = sendTerminalCommandButton
         )
     }
 
