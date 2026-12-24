@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -128,14 +129,14 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             text = activity.getString(R.string.output_placeholder)
             setTextColor(INK_COLOR)
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val outputScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            addView(outputView, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            addView(outputView, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
         val outputSection = LinearLayout(activity).apply {
