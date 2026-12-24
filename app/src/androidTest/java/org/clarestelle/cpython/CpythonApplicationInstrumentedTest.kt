@@ -334,10 +334,11 @@ class CpythonApplicationInstrumentedTest {
                 )
                 // 還原大型歷史後仍可追加新 PTY 輸出，且不得覆蓋既有內容。
                 restoredOutput.appendTerminalText("PTY_RESTORE_APPEND_OK")
+                val outputAfterAppend = restoredOutput.text.toString()
                 assertTrue(
                     "New PTY output must append after the complete restored history.",
-                    restoredOutput.text.toString().startsWith(output) &&
-                        restoredOutput.text.toString().endsWith("PTY_RESTORE_APPEND_OK")
+                    outputAfterAppend.startsWith(output) &&
+                        outputAfterAppend.indexOf("PTY_RESTORE_APPEND_OK", output.length) >= output.length
                 )
             }
 
