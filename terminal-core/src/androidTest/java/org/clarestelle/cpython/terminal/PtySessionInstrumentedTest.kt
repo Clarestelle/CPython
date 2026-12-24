@@ -118,6 +118,168 @@ class PtySessionInstrumentedTest {
         }
     }
 
+
+    @Test
+    fun controllerRejectsInvalidLifecycleOperations() {
+        val controller = TerminalSessionController(
+            object : TerminalSessionController.Listener {
+                override fun onOutput(bytes: ByteArray) = Unit
+                override fun onClosed(code: Int?) = Unit
+                override fun onFailure(cause: Throwable) = Unit
+            }
+        )
+
+        controller.close()
+        assertThrows<IllegalStateException>("Starting a closed controller must fail.") {
+            controller.start()
+        }
+        assertThrows<IllegalStateException>("Sending text to a closed controller must fail.") {
+            controller.sendText("echo must-not-run\\n")
+        }
+        assertThrows<IllegalStateException>("Resizing a closed controller must fail.") {
+            controller.resize(columns = 80, rows = 24)
+        }
+        controller.close()
+    }
+
+    @Test
+    fun controllerSerializesRapidShellCommandsWithoutLosingOutput() {
+        val started = CountDownLatch(1)
+        val completed = CountDownLatch(12)
+        val output = ByteArrayOutputStream()
+        val observed = mutableSetOf<String>()
+        val failure = AtomicReference<Throwable?>(null)
+        val expected = (1..12).map { "CPYTHON_BURST_%02d".format(it) }
+        val controller = TerminalSessionController(
+            object : TerminalSessionController.Listener {
+                override fun onStarted(processId: Int) {
+                    if (processId <= 0) failure.compareAndSet(null, AssertionError("Shell process id must be positive."))
+                    started.countDown()
+                }
+
+                override fun onOutput(bytes: ByteArray) {
+                    synchronized(output) {
+                        output.write(bytes)
+                        val lines = output.toString(Charsets.UTF_8.name())
+                            .split('\\n')
+                            .map { it.trim().trimEnd('\\r') }
+                        for (line in lines) {
+                            if (line in expected && observed.add(line)) completed.countDown()
+                        }
+                    }
+                }
+
+                override fun onClosed(code: Int?) = Unit
+                override fun onFailure(cause: Throwable) {
+                    failure.compareAndSet(null, cause)
+                    started.countDown()
+                    completed.countDown()
+                }
+            }
+        )
+
+        try {
+            controller.start()
+            assertTrue("Controller did not start.", started.await(10, TimeUnit.SECONDS))
+            failure.get()?.let { throw AssertionError("Controller failed before burst input.", it) }
+
+            // 單次送入多個命令，驗證 writer queue 不遺失、不重排輸出。
+            controller.sendText(
+                "i=1; while [ \\$i -le 12 ]; do printf 'CPYTHON_BURST_%02d\\\\n' \\$i; i=\\$((i + 1)); done\\n"
+            )
+            assertTrue(
+                "Not all rapid command outputs arrived. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
+                completed.await(15, TimeUnit.SECONDS)
+            )
+            failure.get()?.let { throw AssertionError("Controller failed during rapid command input.", it) }
+            synchronized(output) {
+                val lines = output.toString(Charsets.UTF_8.name()).split('\\n').map { it.trim().trimEnd('\\r') }
+                assertTrue("Burst output was missing or out of order: $lines", lines.indexOf(expected.first()) >= 0)
+                val actual = lines.filter { it in expected }
+                assertEquals("All twelve burst markers must arrive in order.", expected, actual)
+            }
+            controller.sendText("exit\\n")
+        } finally {
+            controller.close()
+        }
+    }
+
+    @Test
+    fun controllerPreservesUtf8AndAnsiOutputBytes() {
+        val started = CountDownLatch(1)
+        val markerReady = CountDownLatch(1)
+        val output = ByteArrayOutputStream()
+        val failure = AtomicReference<Throwable?>(null)
+        val controller = TerminalSessionController(
+            object : TerminalSessionController.Listener {
+                override fun onStarted(processId: Int) {
+                    if (processId <= 0) failure.compareAndSet(null, AssertionError("Shell process id must be positive."))
+                    started.countDown()
+                }
+
+                override fun onOutput(bytes: ByteArray) {
+                    synchronized(output) {
+                        output.write(bytes)
+                        val lines = output.toString(Charsets.UTF_8.name()).split('\\n')
+                        if (lines.any { it.trim().trimEnd('\\r') == "CPYTHON_RAW_DONE" }) markerReady.countDown()
+                    }
+                }
+
+                override fun onClosed(code: Int?) = Unit
+                override fun onFailure(cause: Throwable) {
+                    failure.compareAndSet(null, cause)
+                    started.countDown()
+                    markerReady.countDown()
+                }
+            }
+        )
+
+        try {
+            controller.start()
+            assertTrue("Controller did not start.", started.await(10, TimeUnit.SECONDS))
+            failure.get()?.let { throw AssertionError("Controller failed before raw-byte input.", it) }
+
+            // Shell printf 產生真正的 ESC 控制位元組與 UTF-8 中文，而非只檢查命令回顯。
+            controller.sendText("printf '\\\\033[31mCPYTHON_ANSI_中文\\\\033[0m\\\\n'; printf 'CPYTHON_RAW_DONE\\\\n'\\n")
+            assertTrue(
+                "Raw output marker did not arrive. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
+                markerReady.await(10, TimeUnit.SECONDS)
+            )
+            failure.get()?.let { throw AssertionError("Controller failed during raw-byte output.", it) }
+
+            val bytes = synchronized(output) { output.toByteArray() }
+            val expected = "\u001B[31mCPYTHON_ANSI_中文\u001B[0m".toByteArray(Charsets.UTF_8)
+            assertTrue("ANSI/UTF-8 byte sequence was not preserved.", bytes.containsSequence(expected))
+        } finally {
+            controller.close()
+        }
+    }
+
+    private inline fun <reified T : Throwable> assertThrows(message: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (failure: Throwable) {
+            assertTrue(message + " Actual: ${failure::class.java.name}", failure is T)
+            return
+        }
+        throw AssertionError(message)
+    }
+
+    private fun ByteArray.containsSequence(sequence: ByteArray): Boolean {
+        if (sequence.isEmpty() || sequence.size > size) return false
+        for (start in 0..(size - sequence.size)) {
+            var matches = true
+            for (index in sequence.indices) {
+                if (this[start + index] != sequence[index]) {
+                    matches = false
+                    break
+                }
+            }
+            if (matches) return true
+        }
+        return false
+    }
+
     private fun sendAndRead(session: PtySession, command: String, marker: String): String {
         session.write(command.toByteArray(Charsets.UTF_8))
         val output = StringBuilder()
