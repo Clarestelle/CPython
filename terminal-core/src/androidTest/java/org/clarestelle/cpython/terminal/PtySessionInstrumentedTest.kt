@@ -161,8 +161,8 @@ class PtySessionInstrumentedTest {
                     synchronized(output) {
                         output.write(bytes)
                         val lines = output.toString(Charsets.UTF_8.name())
-                            .split('\\n')
-                            .map { it.trim().trimEnd('\\r') }
+                            .split('\n')
+                            .map { it.trim().trimEnd('\r') }
                         for (line in lines) {
                             if (line in expected && observed.add(line)) completed.countDown()
                         }
@@ -185,7 +185,8 @@ class PtySessionInstrumentedTest {
 
             // 單次送入多個命令，驗證 writer queue 不遺失、不重排輸出。
             controller.sendText(
-                "i=1; while [ \\$i -le 12 ]; do printf 'CPYTHON_BURST_%02d\\\\n' \\$i; i=\\$((i + 1)); done\\n"
+                "i=1; while [ \$i -le 12 ]; do printf 'CPYTHON_BURST_%02d\\n' \$i; i=\$((i + 1)); done
+"
             )
             assertTrue(
                 "Not all rapid command outputs arrived. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
@@ -193,12 +194,12 @@ class PtySessionInstrumentedTest {
             )
             failure.get()?.let { throw AssertionError("Controller failed during rapid command input.", it) }
             synchronized(output) {
-                val lines = output.toString(Charsets.UTF_8.name()).split('\\n').map { it.trim().trimEnd('\\r') }
+                val lines = output.toString(Charsets.UTF_8.name()).split('\n').map { it.trim().trimEnd('\r') }
                 assertTrue("Burst output was missing or out of order: $lines", lines.indexOf(expected.first()) >= 0)
                 val actual = lines.filter { it in expected }
                 assertEquals("All twelve burst markers must arrive in order.", expected, actual)
             }
-            controller.sendText("exit\\n")
+            controller.sendText("exit\n")
         } finally {
             controller.close()
         }
@@ -220,8 +221,8 @@ class PtySessionInstrumentedTest {
                 override fun onOutput(bytes: ByteArray) {
                     synchronized(output) {
                         output.write(bytes)
-                        val lines = output.toString(Charsets.UTF_8.name()).split('\\n')
-                        if (lines.any { it.trim().trimEnd('\\r') == "CPYTHON_RAW_DONE" }) markerReady.countDown()
+                        val lines = output.toString(Charsets.UTF_8.name()).split('\n')
+                        if (lines.any { it.trim().trimEnd('\r') == "CPYTHON_RAW_DONE" }) markerReady.countDown()
                     }
                 }
 
@@ -240,7 +241,7 @@ class PtySessionInstrumentedTest {
             failure.get()?.let { throw AssertionError("Controller failed before raw-byte input.", it) }
 
             // Shell printf 產生真正的 ESC 控制位元組與 UTF-8 中文，而非只檢查命令回顯。
-            controller.sendText("printf '\\\\033[31mCPYTHON_ANSI_中文\\\\033[0m\\\\n'; printf 'CPYTHON_RAW_DONE\\\\n'\\n")
+            controller.sendText("printf '\\033[31mCPYTHON_ANSI_中文\\033[0m\\n'; printf 'CPYTHON_RAW_DONE\\n'\n")
             assertTrue(
                 "Raw output marker did not arrive. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
                 markerReady.await(10, TimeUnit.SECONDS)
