@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -25,7 +26,7 @@ internal data class WorkspaceViews(
     val outputView: TextView
 )
 
-/** 使用 Android SDK 原生元件建立手機與大螢幕工作區。 */
+/** 使用 Android SDK 原生元件建立分層清楚的手機與大螢幕工作區。 */
 internal class WorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
@@ -37,7 +38,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(16), dp(8), dp(16), dp(16))
         }
 
-        // 使用平台 Toolbar；標題與副標題遵循 Android App Bar 的呈現方式。
+        // 保留原生 Toolbar，讓產品識別與版本資訊集中在頁面頂端。
         val toolbar = Toolbar(activity).apply {
             title = activity.getString(R.string.app_name)
             subtitle = "Python 開發工作台 · Official CPython 3.15.3"
@@ -51,14 +52,23 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             dp(56)
         ))
 
+        // 狀態獨立成一條輕量資訊列，不再與工作區內容混在一起。
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
-            textSize = 14f
+            textSize = 13f
             setTextColor(STATUS_COLOR)
             maxLines = 2
-            setPadding(dp(4), dp(8), dp(4), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = roundedSurface(STATUS_SURFACE_COLOR, STATUS_BORDER_COLOR, dp(12))
         }
-        root.addView(statusView, wrapContent())
+        root.addView(statusView, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(12)
+        })
 
         val wideLayout = activity.resources.configuration.screenWidthDp >= 600
         val workspace = LinearLayout(activity).apply {
@@ -75,16 +85,20 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             typeface = Typeface.MONOSPACE
             textSize = 14f
             minLines = 6
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setText(activity.getString(R.string.python_sample))
             hint = activity.getString(R.string.code_editor_hint)
             isVerticalScrollBarEnabled = true
+            // 保留 EditText 原生輸入與游標行為，僅整理輸入區的表面層次。
+            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
         }
 
         val runButton = Button(activity).apply {
             text = activity.getString(R.string.run_python)
             contentDescription = "cpython.run"
             isEnabled = false
+            minHeight = dp(48)
+            isAllCaps = false
             backgroundTintList = ColorStateList.valueOf(ACCENT_COLOR)
             setTextColor(Color.WHITE)
             setOnClickListener { onRunClick() }
@@ -93,25 +107,29 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             text = activity.getString(R.string.install_wheel)
             contentDescription = "cpython.install-wheel"
             isEnabled = false
+            minHeight = dp(48)
+            isAllCaps = false
             backgroundTintList = ColorStateList.valueOf(ACCENT_SOFT_COLOR)
             setTextColor(ACCENT_COLOR)
             setOnClickListener { onInstallWheelClick() }
         }
 
-        val editorSection = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        editorSection.addView(sectionTitle("程式編輯器"), wrapContent())
+        val editorSection = createPanel()
+        editorSection.addView(
+            sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
+            wrapContent()
+        )
         editorSection.addView(
             sourceEditor,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
-            )
+            ).apply { topMargin = dp(8) }
         )
         val actions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         actions.addView(runButton, LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
@@ -119,55 +137,60 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         actions.addView(installWheelButton, LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ).apply { marginStart = dp(6) })
-        editorSection.addView(actions, wrapContent())
+        editorSection.addView(actions, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
 
         val outputView = TextView(activity).apply {
-            // 輸出區保留等寬字型與可選取文字的 Android 原生行為。
+            // 輸出區保留等寬字型、文字選取及原生複製行為。
             isSaveEnabled = false
             typeface = Typeface.MONOSPACE
             textSize = 13f
             text = activity.getString(R.string.output_placeholder)
             setTextColor(INK_COLOR)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
         }
         val outputScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
+            background = roundedSurface(OUTPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
             addView(outputView, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        val outputSection = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        outputSection.addView(sectionTitle(activity.getString(R.string.output_title)), wrapContent())
+        val outputSection = createPanel()
+        outputSection.addView(
+            sectionHeading("執行輸出", "標準輸出與錯誤訊息"),
+            wrapContent()
+        )
         outputSection.addView(
             outputScroll,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
                 1f
-            )
+            ).apply { topMargin = dp(8) }
         )
 
         if (wideLayout) {
+            // 大螢幕讓編輯與輸出並列，兩個面板各自保有完整操作空間。
             workspace.addView(editorSection, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1.1f
-            ).apply { marginEnd = dp(12) })
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1.15f
+            ).apply { marginEnd = dp(8) })
             workspace.addView(outputSection, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 0.9f
-            ).apply { marginStart = dp(12) })
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 0.85f
+            ).apply { marginStart = dp(8) })
         } else {
-            editorSection.setPadding(0, 0, 0, dp(12))
-            outputSection.setPadding(0, dp(12), 0, 0)
+            // 手機維持上下工作流，透過卡片間距明確區分編輯與結果。
             workspace.addView(editorSection, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.1f
-            ))
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f
+            ).apply { bottomMargin = dp(8) })
             workspace.addView(outputSection, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.9f
-            ))
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.85f
+            ).apply { topMargin = dp(8) })
         }
         root.addView(workspace, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -185,12 +208,37 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         )
     }
 
-    private fun sectionTitle(value: String) = TextView(activity).apply {
-        text = value
-        textSize = 18f
-        setTextColor(INK_COLOR)
-        setPadding(dp(4), dp(8), dp(4), dp(8))
+    /** 每個工作區面板使用一致的留白與圓角，避免內容直接貼在頁面背景上。 */
+    private fun createPanel() = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(12), dp(10), dp(12), dp(12))
+        background = roundedSurface(PANEL_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(16))
     }
+
+    private fun sectionHeading(title: String, description: String) =
+        LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(activity).apply {
+                text = title
+                textSize = 16f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(INK_COLOR)
+            }, wrapContent())
+            addView(TextView(activity).apply {
+                text = description
+                textSize = 12f
+                setTextColor(MUTED_COLOR)
+                setPadding(0, dp(3), 0, 0)
+            }, wrapContent())
+        }
+
+    private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            cornerRadius = radius.toFloat()
+            setStroke(dp(1), strokeColor)
+        }
 
     private fun wrapContent() = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -201,12 +249,18 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
-        // 延續現有紫色與暖色背景；互動元件本身仍使用 Android 原生樣式。
+        // 延續既有暖色背景與紫色主色，不在這次改版更換品牌配色。
         val BACKGROUND_COLOR = Color.rgb(247, 244, 239)
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
         val ACCENT_SOFT_COLOR = Color.rgb(239, 232, 243)
         val INK_COLOR = Color.rgb(55, 47, 58)
         val MUTED_COLOR = Color.rgb(132, 121, 132)
         val STATUS_COLOR = Color.rgb(72, 99, 79)
+        val STATUS_SURFACE_COLOR = Color.rgb(239, 243, 237)
+        val STATUS_BORDER_COLOR = Color.rgb(218, 228, 215)
+        val PANEL_SURFACE_COLOR = Color.rgb(255, 253, 250)
+        val INPUT_SURFACE_COLOR = Color.rgb(255, 255, 255)
+        val OUTPUT_SURFACE_COLOR = Color.rgb(250, 248, 245)
+        val PANEL_BORDER_COLOR = Color.rgb(230, 224, 217)
     }
 }
