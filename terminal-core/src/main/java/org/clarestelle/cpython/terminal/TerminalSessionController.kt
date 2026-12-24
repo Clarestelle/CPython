@@ -1,7 +1,6 @@
 package org.clarestelle.cpython.terminal
 
 import java.io.Closeable
-import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -43,26 +42,27 @@ class TerminalSessionController(
         readerExecutor.execute {
             var activeSession: PtySession? = null
             try {
-                activeSession = PtySession.startShell(columns, rows)
+                val openedSession = PtySession.startShell(columns, rows)
+                activeSession = openedSession
                 if (closing.get()) {
-                    activeSession.close()
+                    openedSession.close()
                     return@execute
                 }
-                check(session.compareAndSet(null, activeSession)) {
+                check(session.compareAndSet(null, openedSession)) {
                     "A PTY session is already attached to this controller."
                 }
-                listener.onStarted(activeSession.processId)
+                listener.onStarted(openedSession.processId)
 
                 val buffer = ByteArray(8192)
                 while (!closing.get()) {
-                    val count = activeSession.read(buffer, timeoutMillis = READ_TIMEOUT_MILLIS)
+                    val count = openedSession.read(buffer, timeoutMillis = READ_TIMEOUT_MILLIS)
                     when {
                         count > 0 -> listener.onOutput(buffer.copyOf(count))
                         count == 0 -> break
                     }
                 }
 
-                val exitCode = if (closing.get()) null else activeSession.waitFor(EXIT_WAIT_MILLIS)
+                val exitCode = if (closing.get()) null else openedSession.waitFor(EXIT_WAIT_MILLIS)
                 if (!closing.get()) listener.onClosed(exitCode)
             } catch (failure: Throwable) {
                 if (!closing.get()) listener.onFailure(failure)
@@ -87,9 +87,9 @@ class TerminalSessionController(
         check(!closing.get()) { "Terminal session controller is closed." }
         val input = bytes.copyOf()
         writerExecutor.execute {
-            val activeSession = session.get()
-                ?: throw IllegalStateException("Terminal PTY session is not ready.")
             try {
+                val activeSession = session.get()
+                    ?: throw IllegalStateException("Terminal PTY session is not ready.")
                 activeSession.write(input)
             } catch (failure: Throwable) {
                 if (!closing.get()) listener.onFailure(failure)
@@ -102,9 +102,9 @@ class TerminalSessionController(
         require(columns > 0 && rows > 0) { "Terminal dimensions must be positive." }
         check(!closing.get()) { "Terminal session controller is closed." }
         writerExecutor.execute {
-            val activeSession = session.get()
-                ?: throw IllegalStateException("Terminal PTY session is not ready.")
             try {
+                val activeSession = session.get()
+                    ?: throw IllegalStateException("Terminal PTY session is not ready.")
                 activeSession.resize(columns, rows)
             } catch (failure: Throwable) {
                 if (!closing.get()) listener.onFailure(failure)
