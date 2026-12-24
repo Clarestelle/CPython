@@ -166,7 +166,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             ))
         }
         val terminalCommandInput = EditText(activity).apply {
-            singleLine = true
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             contentDescription = "cpython.terminal.command"
