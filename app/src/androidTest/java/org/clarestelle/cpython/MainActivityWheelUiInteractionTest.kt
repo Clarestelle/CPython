@@ -1,7 +1,6 @@
 package org.clarestelle.cpython
 
 import android.content.ContentValues
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -60,14 +59,8 @@ class MainActivityWheelUiInteractionTest {
         }
 
         try {
-            context.startActivity(
-                Intent(context, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            )
-            check(device.wait(Until.hasObject(By.text("CPython")), 20_000L)) {
-                "CPython main screen did not appear."
-            }
+            // 與其他 UI 測試共用相同的系統對話框恢復及主畫面驗證流程。
+            UiTestSupport.launchMainActivityAndWait(context, device)
 
             // Toolbar 可能不會成為獨立無障礙節點；直接檢查 Activity 的真實 View 樹。
             var hasNativeToolbar = false

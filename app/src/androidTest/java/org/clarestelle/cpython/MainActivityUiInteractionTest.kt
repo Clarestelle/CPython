@@ -1,7 +1,6 @@
 package org.clarestelle.cpython
 
 import android.content.ContentValues
-import android.content.Intent
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
@@ -40,14 +39,8 @@ class MainActivityUiInteractionTest {
         }
 
         try {
-            // Instrumentation 不保證前一個測試留下的 Activity 仍在前景，明確啟動主畫面。
-            context.startActivity(
-                Intent(context, MainActivity::class.java).addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            )
-            val appTitle = device.wait(Until.findObject(By.text("CPython")), 20_000L)
-            check(appTitle != null) { "CPython main screen did not appear." }
+            // 共用啟動畫面流程會辨識並恢復已確認的 Pixel Launcher ANR 系統對話框。
+            UiTestSupport.launchMainActivityAndWait(context, device)
             capture(device, context, evidenceDirectory, "01-app-startup.png")
 
             // 等待 Runtime 真正就緒，不能只因畫面已開啟就假定按鈕可用。
