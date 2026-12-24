@@ -45,7 +45,8 @@ class PtySessionInstrumentedTest {
     @Test
     fun controllerOwnsShellIoResizeAndShutdown() {
         val started = CountDownLatch(1)
-        val outputReady = CountDownLatch(1)
+        val resizedOutputReady = CountDownLatch(1)
+        val markerOutputReady = CountDownLatch(1)
         val closed = CountDownLatch(1)
         val output = ByteArrayOutputStream()
         val exitCode = AtomicReference<Int?>(null)
@@ -60,9 +61,12 @@ class PtySessionInstrumentedTest {
                 override fun onOutput(bytes: ByteArray) {
                     synchronized(output) {
                         output.write(bytes)
-                        if (output.toString(Charsets.UTF_8.name()).contains("CPYTHON_CONTROLLER_OK")) {
-                            outputReady.countDown()
-                        }
+                        // 只接受已完成的獨立輸出行，避免把 Shell 命令回顯誤判為執行結果。
+                        val completeLines = output.toString(Charsets.UTF_8.name())
+                            .split('\n')
+                            .map { it.trim().trimEnd('\r') }
+                        if (completeLines.any { it == "35 110" }) resizedOutputReady.countDown()
+                        if (completeLines.any { it == "CPYTHON_CONTROLLER_OK" }) markerOutputReady.countDown()
                     }
                 }
 
@@ -73,7 +77,8 @@ class PtySessionInstrumentedTest {
 
                 override fun onFailure(cause: Throwable) {
                     failure.compareAndSet(null, cause)
-                    outputReady.countDown()
+                    resizedOutputReady.countDown()
+                    markerOutputReady.countDown()
                     started.countDown()
                     closed.countDown()
                 }
@@ -88,8 +93,17 @@ class PtySessionInstrumentedTest {
             // resize 與輸入由同一 writer queue 排序，Shell 應回報 35 rows、110 columns。
             controller.resize(columns = 110, rows = 35)
             controller.sendText("stty size; printf 'CPYTHON_CONTROLLER_OK\\n'\n")
-            assertTrue("Controller did not receive command output.", outputReady.await(10, TimeUnit.SECONDS))
-            failure.get()?.let { throw AssertionError("Controller I/O failed.", it) }
+            assertTrue(
+                "PTY did not report resized dimensions within 10 seconds. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
+                resizedOutputReady.await(10, TimeUnit.SECONDS)
+            )
+            failure.get()?.let { throw AssertionError("Controller I/O failed while waiting for resized dimensions.", it) }
+
+            assertTrue(
+                "Controller marker was not emitted as a standalone output line within 10 seconds. Output: ${synchronized(output) { output.toString(Charsets.UTF_8.name()) }}",
+                markerOutputReady.await(10, TimeUnit.SECONDS)
+            )
+            failure.get()?.let { throw AssertionError("Controller I/O failed while waiting for command completion.", it) }
 
             val captured = synchronized(output) { output.toString(Charsets.UTF_8.name()) }
             assertTrue("PTY did not report resized dimensions: $captured", captured.lineSequence().any { it.trim() == "35 110" })
