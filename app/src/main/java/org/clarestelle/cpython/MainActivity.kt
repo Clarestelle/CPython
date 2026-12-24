@@ -108,7 +108,7 @@ class MainActivity : Activity() {
                 mainHandler.post {
                     if (activityDestroyed) return@post
                     terminalReady = true
-                    statusView.text = "Terminal 已連接 · PID $processId"
+                    // Terminal 連線狀態由 Shell 提示字元與輸入按鈕呈現，不覆蓋 Runtime/Wheel 狀態。
                     sendTerminalCommandButton.isEnabled = true
                 }
             }

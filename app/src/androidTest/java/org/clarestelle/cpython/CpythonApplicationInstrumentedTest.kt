@@ -328,7 +328,10 @@ class CpythonApplicationInstrumentedTest {
                 assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
                 val restoredOutput = findViews(activity.window.decorView, TextView::class.java).single { it.contentDescription == "cpython.terminal.output" }
                 logLargeActivityStateCheckpoint("after-output-lookup")
-                assertEquals("Large output content must survive Activity recreation.", output, restoredOutput.text.toString())
+                assertTrue(
+                    "Saved large output must remain intact before any newly appended PTY prompt.",
+                    restoredOutput.text.toString().startsWith(output)
+                )
             }
 
             val stateFile = File(context.filesDir, ActivityStateStore.FILE_NAME)
