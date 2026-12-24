@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Toolbar
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -70,11 +72,13 @@ class MainActivityWheelUiInteractionTest {
             // Toolbar 可能不會成為獨立無障礙節點；直接檢查 Activity 的真實 View 樹。
             var hasNativeToolbar = false
             instrumentation.runOnMainSync {
-                hasNativeToolbar = containsNativeToolbar(
-                    requireNotNull(instrumentation.targetContext.let {
-                        (context as android.app.Activity).window.decorView
-                    })
-                )
+                // 生命週期監視器在主執行緒提供真正的 Activity，不可將 targetContext 強制轉型。
+                val resumedActivity = ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(Stage.RESUMED)
+                    .firstOrNull { it is MainActivity } as? MainActivity
+                hasNativeToolbar = resumedActivity?.let {
+                    containsNativeToolbar(it.window.decorView)
+                } == true
             }
             assertTrue(
                 "Workspace View tree must contain the native android.widget.Toolbar.",
