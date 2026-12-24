@@ -219,12 +219,12 @@ class CpythonApplicationInstrumentedTest {
             application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
 
             scenario.onActivity { activity ->
-                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 editor.setText(source)
             }
             scenario.recreate()
             scenario.onActivity { activity ->
-                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 assertEquals("Editor content must survive Activity recreation.", source, editor.text.toString())
             }
 
@@ -253,7 +253,7 @@ class CpythonApplicationInstrumentedTest {
 
             scenario.recreate()
             scenario.onActivity { activity ->
-                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 assertEquals("Editor content must survive the second recreation.", source, editor.text.toString())
                 val installingLabel = activity.getString(R.string.wheel_installing)
                 assertTrue(
@@ -306,13 +306,13 @@ class CpythonApplicationInstrumentedTest {
             application.runtimeExecutor.submit {}.get(30, TimeUnit.SECONDS)
             logLargeActivityStateCheckpoint("runtime-ready")
             scenario.onActivity { activity ->
-                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 assertTrue("Editor text must be persisted only by ActivityStateStore.", !editor.isSaveEnabled)
                 logLargeActivityStateCheckpoint("before-editor-setText")
                 editor.setText(source)
                 logLargeActivityStateCheckpoint("after-editor-setText")
                 // 輸出區是畫面最後一個 TextView；不要依賴可能被 Application 狀態更新的文字內容。
-                val outputView = findViews(activity.window.decorView, TextView::class.java).last()
+                val outputView = findViews(activity.window.decorView, TextView::class.java).single { it.contentDescription == "cpython.terminal.output" }
                 assertTrue("Output text must be persisted only by ActivityStateStore.", !outputView.isSaveEnabled)
                 logLargeActivityStateCheckpoint("before-output-setText")
                 outputView.text = output
@@ -323,10 +323,10 @@ class CpythonApplicationInstrumentedTest {
             scenario.recreate()
             logLargeActivityStateCheckpoint("after-activity-recreate")
             scenario.onActivity { activity ->
-                val editor = findViews(activity.window.decorView, EditText::class.java).single()
+                val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 logLargeActivityStateCheckpoint("after-editor-lookup")
                 assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
-                val restoredOutput = findViews(activity.window.decorView, TextView::class.java).last()
+                val restoredOutput = findViews(activity.window.decorView, TextView::class.java).single { it.contentDescription == "cpython.terminal.output" }
                 logLargeActivityStateCheckpoint("after-output-lookup")
                 assertEquals("Large output content must survive Activity recreation.", output, restoredOutput.text.toString())
             }

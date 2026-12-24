@@ -79,6 +79,8 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         }
 
         val sourceEditor = EditText(activity).apply {
+            // 固定無障礙識別，避免新增 Terminal 輸入框後測試誤抓 EditText。
+            contentDescription = "cpython.editor"
             // 大型程式碼仍由 ActivityStateStore 保存，避免 Bundle 重複保存。
             isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or
@@ -146,6 +148,8 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         ).apply { topMargin = dp(10) })
 
         val outputView = TextView(activity).apply {
+            // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
+            contentDescription = "cpython.terminal.output"
             // 輸出區保留等寬字型、文字選取及原生複製行為。
             isSaveEnabled = false
             typeface = Typeface.MONOSPACE

@@ -66,10 +66,18 @@ class MainActivityUiInteractionTest {
                 device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
             ) { "Terminal command input was not found." }
             terminalInput.setText("printf 'CPYTHON_TERMINAL_UI_OK\\n'")
-            device.pressEnter()
+            val sendTerminalCommand = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
+            ) { "Terminal send button was not found." }
+            val sendDeadline = SystemClock.uptimeMillis() + 10_000L
+            while (!sendTerminalCommand.isEnabled && SystemClock.uptimeMillis() < sendDeadline) {
+                SystemClock.sleep(100L)
+            }
+            assertTrue("Terminal send button never became enabled.", sendTerminalCommand.isEnabled)
+            sendTerminalCommand.click()
             val terminalOutput = requireNotNull(
-                device.wait(Until.findObject(By.clazz("android.widget.TextView")), 10_000L)
-            ) { "Terminal output view was not found." }
+                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
+            ) { "Terminal output view was not found by its stable accessibility identifier." }
             val terminalOutputDeadline = SystemClock.uptimeMillis() + 15_000L
             var terminalMarkerOccurrences = 0
             while (SystemClock.uptimeMillis() < terminalOutputDeadline) {
