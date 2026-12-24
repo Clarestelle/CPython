@@ -87,6 +87,44 @@ fi
 
 echo "Android emulator is stable: API $detected_api; $required_stable_checks consecutive shell checks passed in ${SECONDS}s."
 
+# 先驗收獨立 PTY/Shell 核心；此測試不依賴 CPython 初始化或編輯器 UI。
+set +e
+timeout --signal=TERM --kill-after=30s 300s gradle --no-daemon :terminal-core:connectedDebugAndroidTest
+terminal_test_status=$?
+set -e
+if (( terminal_test_status != 0 )); then
+  if (( terminal_test_status == 124 || terminal_test_status == 137 )); then
+    echo "::error::Terminal Core PTY/Shell instrumentation tests exceeded the 300-second limit."
+  else
+    echo "::error::Terminal Core PTY/Shell instrumentation tests failed with exit code $terminal_test_status."
+  fi
+  terminal_diagnostic_dir="$RUNNER_TEMP/cpython-runtime-diagnostics/terminal-core"
+  mkdir -p "$terminal_diagnostic_dir"
+  if timeout --signal=TERM --kill-after=2s 30s adb -s "$emulator_id" logcat -d -v threadtime > "$terminal_diagnostic_dir/terminal-emulator-logcat.txt" 2>&1; then
+    if [[ -s "$terminal_diagnostic_dir/terminal-emulator-logcat.txt" ]]; then
+      echo "Captured Terminal Core logcat ($(wc -c < "$terminal_diagnostic_dir/terminal-emulator-logcat.txt") bytes)."
+    else
+      echo "::warning::Terminal Core logcat capture was empty."
+    fi
+  else
+    capture_status=$?
+    echo "::warning::Terminal Core logcat capture failed with exit code $capture_status."
+  fi
+  terminal_result_dir="terminal-core/build/outputs/androidTest-results/connected/debug"
+  if [[ -d "$terminal_result_dir" ]]; then
+    mkdir -p "$terminal_diagnostic_dir/android-test-results"
+    cp -a "$terminal_result_dir/." "$terminal_diagnostic_dir/android-test-results/"
+  else
+    echo "::warning::Terminal Core instrumentation result directory is missing: $terminal_result_dir"
+  fi
+  echo "Terminal Core diagnostic files:"
+  find "$terminal_diagnostic_dir" -type f -printf '%p (%s bytes)\\n' | sort
+  if [[ -s "$terminal_diagnostic_dir/terminal-emulator-logcat.txt" ]]; then
+    tail -n 240 "$terminal_diagnostic_dir/terminal-emulator-logcat.txt"
+  fi
+  exit "$terminal_test_status"
+fi
+
 # 先驗證 Runtime 模組本身；外層 timeout 防止 Instrumentation／Gradle 永久等待。
 set +e
 timeout --signal=TERM --kill-after=30s 480s gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
