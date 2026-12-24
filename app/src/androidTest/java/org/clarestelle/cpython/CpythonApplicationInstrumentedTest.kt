@@ -326,7 +326,7 @@ class CpythonApplicationInstrumentedTest {
                 val editor = findViews(activity.window.decorView, EditText::class.java).single { it.contentDescription == "cpython.editor" }
                 logLargeActivityStateCheckpoint("after-editor-lookup")
                 assertEquals("Large editor content must survive Activity recreation.", source, editor.text.toString())
-                val restoredOutput = findViews(activity.window.decorView, TextView::class.java).single { it.contentDescription == "cpython.terminal.output" }
+                val restoredOutput = findViews(activity.window.decorView, TerminalTextView::class.java).single { it.contentDescription == "cpython.terminal.output" }
                 logLargeActivityStateCheckpoint("after-output-lookup")
                 assertTrue(
                     "Saved large output must remain intact before any newly appended PTY prompt.",
