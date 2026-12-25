@@ -166,6 +166,63 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         // 專案檔案清單只管理 Editor 文件，不接觸 Shell 或 PTY。
         val projectFileList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+        fun renderProjectFiles() {
+            projectFileList.removeAllViews()
+            val files = runCatching { projectStore.listPythonFiles() }.getOrElse { failure ->
+                projectFileList.addView(TextView(activity).apply {
+                    text = "無法讀取專案：${failure.message ?: failure.javaClass.simpleName}"
+                    setTextColor(Color.RED)
+                })
+                return
+            }
+            if (files.isEmpty()) {
+                projectFileList.addView(TextView(activity).apply {
+                    text = "尚無專案檔案。按「新增 .py」建立第一個檔案。"
+                    textSize = 11f
+                    setTextColor(MUTED_COLOR)
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                })
+            } else {
+                files.forEach { file ->
+                    val key = "project:${file.name}"
+                    projectFileList.addView(Button(activity).apply {
+                        text = (if (key == activeTab) "● " else "  ") + file.name
+                        contentDescription = "cpython.project.file.${file.name}"
+                        isAllCaps = false
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        minHeight = dp(36)
+                        setOnClickListener {
+                            runCatching { projectStore.read(file) }
+                                .onSuccess { content ->
+                                    tabs[activeTab] = sourceEditor.text.toString()
+                                    if (!tabs.containsKey(key)) {
+                                        tabs[key] = content
+                                        savedContents[key] = content
+                                        projectFilesByTab[key] = file
+                                    }
+                                    activeTab = key
+                                    sourceEditor.setText(tabs[key] ?: content)
+                                    sourceEditor.setSelection(sourceEditor.text.length)
+                                    renderProjectFiles()
+                                    renderTabs()
+                                    updateDocumentStatus()
+                                }
+                                .onFailure { failure ->
+                                    AlertDialog.Builder(activity)
+                                        .setTitle("無法開啟檔案")
+                                        .setMessage(failure.message ?: failure.javaClass.simpleName)
+                                        .setPositiveButton("確定", null)
+                                        .show()
+                                }
+                        }
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ))
+                }
+            }
+        }
         val projectHeader = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -272,62 +329,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(4) })
-        fun renderProjectFiles() {
-            projectFileList.removeAllViews()
-            val files = runCatching { projectStore.listPythonFiles() }.getOrElse { failure ->
-                projectFileList.addView(TextView(activity).apply {
-                    text = "無法讀取專案：${failure.message ?: failure.javaClass.simpleName}"
-                    setTextColor(Color.RED)
-                })
-                return
-            }
-            if (files.isEmpty()) {
-                projectFileList.addView(TextView(activity).apply {
-                    text = "尚無專案檔案。按「新增 .py」建立第一個檔案。"
-                    textSize = 11f
-                    setTextColor(MUTED_COLOR)
-                    setPadding(dp(4), dp(8), dp(4), dp(8))
-                })
-            } else {
-                files.forEach { file ->
-                    val key = "project:${file.name}"
-                    projectFileList.addView(Button(activity).apply {
-                        text = (if (key == activeTab) "● " else "  ") + file.name
-                        contentDescription = "cpython.project.file.${file.name}"
-                        isAllCaps = false
-                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                        minHeight = dp(36)
-                        setOnClickListener {
-                            runCatching { projectStore.read(file) }
-                                .onSuccess { content ->
-                                    tabs[activeTab] = sourceEditor.text.toString()
-                                    if (!tabs.containsKey(key)) {
-                                        tabs[key] = content
-                                        savedContents[key] = content
-                                        projectFilesByTab[key] = file
-                                    }
-                                    activeTab = key
-                                    sourceEditor.setText(tabs[key] ?: content)
-                                    sourceEditor.setSelection(sourceEditor.text.length)
-                                    renderProjectFiles()
-                                    renderTabs()
-                                    updateDocumentStatus()
-                                }
-                                .onFailure { failure ->
-                                    AlertDialog.Builder(activity)
-                                        .setTitle("無法開啟檔案")
-                                        .setMessage(failure.message ?: failure.javaClass.simpleName)
-                                        .setPositiveButton("確定", null)
-                                        .show()
-                                }
-                        }
-                    }, LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ))
-                }
-            }
-        }
+
         renderProjectFiles()
         val lineNumbers = TextView(activity).apply {
             typeface = Typeface.MONOSPACE; textSize = 14f
