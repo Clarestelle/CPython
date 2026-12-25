@@ -37,7 +37,9 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
-        onTerminalCommand: (String) -> Unit
+        onTerminalCommand: (String) -> Unit,
+        onSaveFileClick: () -> Unit = {},
+        onOpenFileClick: () -> Unit = {}
     ): WorkspaceViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -158,6 +160,18 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         actions.addView(installWheelButton, LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
         ).apply { marginStart = dp(6) })
+        val fileActions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        fileActions.addView(Button(activity).apply {
+            text = "開啟檔案"; isAllCaps = false; minHeight = dp(48)
+            setOnClickListener { onOpenFileClick() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        fileActions.addView(Button(activity).apply {
+            text = "儲存檔案"; isAllCaps = false; minHeight = dp(48)
+            setOnClickListener { onSaveFileClick() }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        editorSection.addView(fileActions, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
         editorSection.addView(actions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT

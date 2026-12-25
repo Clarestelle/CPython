@@ -91,7 +91,9 @@ class MainActivity : Activity() {
                 if (executionRunning) cancelSource() else executeSource()
             },
             onInstallWheelClick = ::openWheelPicker,
-            onTerminalCommand = ::sendTerminalCommand
+            onTerminalCommand = ::sendTerminalCommand,
+            onSaveFileClick = ::saveFilePicker,
+            onOpenFileClick = ::openFilePicker
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
@@ -231,6 +233,21 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun openFilePicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "text/*"
+        }
+        runCatching { startActivityForResult(intent, REQUEST_OPEN_FILE) }
+    }
+
+    private fun saveFilePicker() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "text/x-python"
+            putExtra(Intent.EXTRA_TITLE, "main.py")
+        }
+        runCatching { startActivityForResult(intent, REQUEST_SAVE_FILE) }
+    }
+
     /** 使用系統文件選擇器，不要求廣泛儲存空間權限。 */
     private fun openWheelPicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -252,6 +269,24 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result callback to avoid adding another UI dependency.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OPEN_FILE && resultCode == RESULT_OK) {
+            data?.data?.let { uri ->
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                }.onSuccess { text -> if (text != null) sourceEditor.setText(text) }
+            }
+            return
+        }
+        if (requestCode == REQUEST_SAVE_FILE && resultCode == RESULT_OK) {
+            data?.data?.let { uri ->
+                runCatching {
+                    contentResolver.openOutputStream(uri, "wt")?.use {
+                        it.write(sourceEditor.text.toString().toByteArray(Charsets.UTF_8))
+                    }
+                }
+            }
+            return
+        }
         if (requestCode != REQUEST_PICK_WHEEL) return
         if (resultCode == RESULT_CANCELED) {
             statusView.text = getString(R.string.wheel_selection_cancelled)
@@ -388,6 +423,8 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "CPythonWheelUI"
         private const val REQUEST_PICK_WHEEL = 4101
+        private const val REQUEST_OPEN_FILE = 4102
+        private const val REQUEST_SAVE_FILE = 4103
         private const val STATE_FILE_SAVED = "activity_state_file_saved"
     }
 }
