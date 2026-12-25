@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.view.Gravity
 import android.widget.ImageButton
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
