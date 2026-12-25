@@ -370,8 +370,8 @@ class MainActivity : Activity() {
                     result.distribution,
                     result.version
                 )
-                statusView.text = statusView.text.toString() + " · 新增 ${result.installedFiles} 個檔案" +
-                    " · 已存在 ${result.alreadyPresentFiles} 個"
+                Log.i(TAG, "Wheel installed: ${result.distribution} ${result.version}; " +
+                    "newFiles=${result.installedFiles}, existingFiles=${result.alreadyPresentFiles}")
             }
             WheelInstallStatus.FAILED -> {
                 statusView.text = getString(
