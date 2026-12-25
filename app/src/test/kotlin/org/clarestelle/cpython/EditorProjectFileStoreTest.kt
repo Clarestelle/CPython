@@ -1,0 +1,53 @@
+package org.clarestelle.cpython
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class EditorProjectFileStoreTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun createsWritesAndReadsProjectFile() {
+        val store = EditorProjectFileStore(temporaryFolder.root)
+        val file = store.createPythonFile("main.py")
+        val source = "print('hello')\\n"
+        store.write(file, source)
+        assertTrue(file.isFile)
+        assertTrue(file.length() > 0L)
+        assertEquals(source, store.read(file))
+    }
+
+    @Test
+    fun rejectsDuplicateAndInvalidFileNames() {
+        val store = EditorProjectFileStore(temporaryFolder.root)
+        store.createPythonFile("main.py")
+        assertThrows(IllegalStateException::class.java) { store.createPythonFile("main.py") }
+        assertThrows(IllegalArgumentException::class.java) { store.createPythonFile("../outside.py") }
+    }
+
+    @Test
+    fun listsOnlyDirectPythonFiles() {
+        val store = EditorProjectFileStore(temporaryFolder.root)
+        val root = File(temporaryFolder.root, "projects/default")
+        store.createPythonFile("main.py")
+        File(root, "notes.txt").writeText("not Python")
+        val nested = File(root, "nested").apply { mkdirs() }
+        File(nested, "hidden.py").writeText("print('hidden')")
+        assertEquals(listOf("main.py"), store.listPythonFiles().map { it.name })
+    }
+
+    @Test
+    fun rejectsFilesOutsideTheOwnedProjectDirectory() {
+        val store = EditorProjectFileStore(temporaryFolder.root)
+        val outside = File(temporaryFolder.root, "outside.py").apply { writeText("print('outside')") }
+        assertThrows(IllegalArgumentException::class.java) { store.read(outside) }
+        assertFalse(store.listPythonFiles().any { it.canonicalFile == outside.canonicalFile })
+    }
+}
