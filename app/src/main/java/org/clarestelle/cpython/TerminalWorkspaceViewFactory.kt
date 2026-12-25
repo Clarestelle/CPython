@@ -141,14 +141,14 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ) {
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
-            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(iconButton(
                 android.R.drawable.ic_menu_delete,
                 "cpython.terminal.clear"
             ) {
                 if (onClearOutput != null) onClearOutput.invoke()
                 else outputView.clearTerminal()
-            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
         val panel = LinearLayout(activity).apply {
