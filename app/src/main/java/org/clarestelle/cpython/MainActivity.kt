@@ -229,7 +229,7 @@ class MainActivity : Activity() {
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.appendTerminalText("\\n[Python 執行例外]\\n${failure.stackTraceToString()}\\n")
+                    outputView.appendTerminalText("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
                 }
             }
         }
@@ -378,9 +378,7 @@ class MainActivity : Activity() {
                     R.string.wheel_install_failed,
                     snapshot.errorMessage ?: getString(R.string.unknown_error)
                 )
-                Log.e(TAG, "Wheel installation failed.", IllegalStateException(
-                    snapshot.errorMessage ?: getString(R.string.unknown_error)
-                ))
+                Log.e(TAG, "Wheel installation failed:\n${snapshot.errorStackTrace.orEmpty()}")
             }
             WheelInstallStatus.INTERRUPTED -> {
                 statusView.text = getString(R.string.wheel_install_interrupted)
