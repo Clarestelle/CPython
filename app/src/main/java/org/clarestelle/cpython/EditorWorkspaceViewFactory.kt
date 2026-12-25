@@ -18,6 +18,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 /** Editor UI contract; all file and execution work remains owned by Activity callbacks. */
 internal data class EditorWorkspaceViews(
@@ -79,7 +80,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         ).apply {
             isEnabled = false
             background = roundedSurface(ACCENT_COLOR, ACCENT_COLOR, dp(12))
-            tooltipText = activity.getString(R.string.run_python)
+            ViewCompat.setTooltipText(this, activity.getString(R.string.run_python))
         }
         // Wheel 入口由 SettingsActivity 提供；保留舊 UI 契約供 Activity 狀態與測試相容。
         val installWheelButton = Button(activity).apply {
@@ -246,7 +247,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(tint)
         contentDescription = description
-        tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        ViewCompat.setTooltipText(this, description.substringAfterLast('.').replace('-', ' '))
         scaleType = android.widget.ImageView.ScaleType.CENTER
         setPadding(dp(12), dp(12), dp(12), dp(12))
         minimumWidth = dp(48)
