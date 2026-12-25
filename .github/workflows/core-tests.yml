@@ -663,7 +663,7 @@ jobs:
           for raw, compressed, name in sorted(largest, reverse=True)[:20]:
               lines.append(f"| `{name}` | {raw:,} | {compressed:,} |")
 
-          report = "\\n".join(lines) + "\\n"
+          report = "\n".join(lines) + "\n"
           print(report)
           with open(summary_path, "a", encoding="utf-8") as summary:
               summary.write(report)

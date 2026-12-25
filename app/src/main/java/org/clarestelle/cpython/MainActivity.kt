@@ -131,6 +131,8 @@ class MainActivity : Activity() {
         lastRenderedTerminalOutput = snapshot.output
         terminalStatusView.text = snapshot.status
         sendTerminalCommandButton.isEnabled = snapshot.ready
+        val parent = terminalOutputView.parent as? android.widget.ScrollView
+        parent?.post { parent.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun initializeRuntime() {
