@@ -154,17 +154,6 @@ class MainActivityUiInteractionTest {
                 "Terminal output view must not be attached to the Editor page.",
                 device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
             )
-            val editorOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.editor.output")), 10_000L)
-            ) { "Python execution output view was not found in the Editor page." }
-            assertTrue(
-                "Python stdout was not routed to the Editor result area.",
-                editorOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
-            )
-            assertTrue(
-                "Terminal output view must not be attached to the Editor page.",
-                device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
-            )
             // Python 結果已出現後，先解除可能重新彈出的 Launcher ANR 系統視窗。
             UiTestSupport.recoverLauncherAnrIfPresent(device)
             assertTrue(
