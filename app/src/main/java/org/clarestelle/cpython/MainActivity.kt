@@ -87,6 +87,9 @@ class MainActivity : Activity() {
             onInstallPackage = ::installPackageFromPyPi,
             onOpenTerminal = {
                 startActivity(Intent(this, TerminalActivity::class.java))
+            },
+            onOpenSettings = {
+                startActivity(Intent(this, SettingsActivity::class.java))
             }
         )
         statusView = views.statusView
@@ -153,7 +156,11 @@ class MainActivity : Activity() {
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    executionOutputView.append("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                    (application as CpythonApplication).terminalSessionCoordinator.apply {
+                        start()
+                        appendPythonOutput("\\n[Python 執行例外]\\n${failure.stackTraceToString()}\\n")
+                    }
+                    startActivity(Intent(this, TerminalActivity::class.java))
                 }
             }
         }
@@ -344,22 +351,27 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())
         }
-        executionOutputView.append(buildString {
-            append("\n[Python 執行結果]\n")
+
+        // Python stdout/stderr 與例外進入同一個 Terminal Session，不再建立 Editor Output 面板。
+        val terminal = (application as CpythonApplication).terminalSessionCoordinator
+        terminal.start()
+        terminal.appendPythonOutput(buildString {
+            append("\\n[Python 執行結果]\\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
-                if (result.standardOutput.isNotEmpty()) append("\n")
+                if (result.standardOutput.isNotEmpty()) append("\\n")
                 append(getString(R.string.stderr_label))
-                append("\n")
+                append("\\n")
                 append(result.standardError)
             }
             if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
                 append(getString(R.string.output_empty))
             }
-            append("\n")
+            append("\\n")
             append(getString(R.string.exit_code_label, result.exitCode))
-            append("\n")
+            append("\\n")
         })
+        startActivity(Intent(this, TerminalActivity::class.java))
     }
 
     override fun onDestroy() {
