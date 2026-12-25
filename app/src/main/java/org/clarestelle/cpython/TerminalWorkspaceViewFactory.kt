@@ -15,7 +15,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.view.ViewCompat
 
 /** Terminal UI contract; it exposes neither editor state nor code-editing controls. */
 internal data class TerminalWorkspaceViews(
@@ -180,7 +179,9 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         setImageResource(icon)
         imageTintList = android.content.res.ColorStateList.valueOf(tint)
         contentDescription = description
-        ViewCompat.setTooltipText(this, description.substringAfterLast('.').replace('-', ' '))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        }
         scaleType = android.widget.ImageView.ScaleType.CENTER
         setPadding(dp(10), dp(10), dp(10), dp(10))
         minimumWidth = dp(48)
