@@ -71,13 +71,9 @@ class TerminalActivity : Activity() {
             setSubtitleTextColor(android.graphics.Color.rgb(132, 121, 132))
             setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
-            addView(Button(this@TerminalActivity).apply {
-                text = "編輯器"
-                contentDescription = "cpython.workspace.editor"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener { finish() }
-            }, android.widget.Toolbar.LayoutParams(dp(104), -2, Gravity.END))
+            navigationContentDescription = "cpython.workspace.editor"
+            setNavigationIcon(android.R.drawable.ic_media_previous)
+            setNavigationOnClickListener { finish() }
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
 
