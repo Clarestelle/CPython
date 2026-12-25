@@ -137,11 +137,43 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             setOnClickListener { onInstallWheelClick() }
         }
 
+        val tabs = mutableMapOf<String, String>()
+        var activeTab = "main.py"
+        tabs[activeTab] = sourceEditor.text.toString()
+        val tabRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        fun renderTabs() {
+            tabRow.removeAllViews()
+            tabs.keys.forEach { name ->
+                tabRow.addView(Button(activity).apply {
+                    text = if (name == activeTab) "● $name" else name
+                    isAllCaps = false; minHeight = dp(40)
+                    setOnClickListener {
+                        tabs[activeTab] = sourceEditor.text.toString()
+                        activeTab = name
+                        sourceEditor.setText(tabs[name] ?: "")
+                        renderTabs()
+                    }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            tabRow.addView(Button(activity).apply {
+                text = "＋"; isAllCaps = false; minHeight = dp(40)
+                setOnClickListener {
+                    tabs[activeTab] = sourceEditor.text.toString()
+                    var n = tabs.size + 1
+                    while (tabs.containsKey("script$n.py")) n++
+                    activeTab = "script$n.py"; tabs[activeTab] = ""
+                    sourceEditor.setText("")
+                    renderTabs()
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        renderTabs()
         val editorSection = createPanel()
         editorSection.addView(
             sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
             wrapContent()
         )
+        editorSection.addView(tabRow, wrapContent())
         val lineNumbers = TextView(activity).apply {
             typeface = Typeface.MONOSPACE; textSize = 14f
             setTextColor(MUTED_COLOR); gravity = Gravity.TOP or Gravity.END
