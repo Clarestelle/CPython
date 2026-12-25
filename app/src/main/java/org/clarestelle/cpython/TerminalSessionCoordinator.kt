@@ -15,8 +15,7 @@ internal data class TerminalSessionSnapshot(
 )
 
 /** Application-scoped PTY owner; UI observers may attach/detach without closing Shell. */
-internal class TerminalSessionCoordinator(filesDirectory: File) {
-    private val stateStore = ActivityStateStore(filesDirectory, TERMINAL_STATE_FILE)
+internal class TerminalSessionCoordinator {
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<(TerminalSessionSnapshot) -> Unit>()
@@ -25,13 +24,29 @@ internal class TerminalSessionCoordinator(filesDirectory: File) {
     private var started = false
     private var ready = false
     private var status = "正在啟動互動式 Shell…"
+    @Volatile private var stateStore: ActivityStateStore? = null
 
-    init {
-        runCatching { stateStore.restore() }
+    /**
+     * 由 Application 在首次使用前設定持久化位置，保留既有無參數建構子。
+     * 重複設定不會覆蓋已載入的狀態。
+     */
+    fun configurePersistence(filesDirectory: File) {
+        if (stateStore != null) return
+        val store = ActivityStateStore(filesDirectory, TERMINAL_STATE_FILE)
+        synchronized(lock) {
+            if (stateStore != null) return
+            stateStore = store
+        }
+        runCatching { store.restore() }
             .onSuccess { saved ->
                 if (saved != null) {
-                    output.append(saved.output)
-                    status = "已恢復終端歷史；Shell 尚未啟動。"
+                    synchronized(lock) {
+                        if (output.isEmpty() && !started) {
+                            output.append(saved.output)
+                            status = "已恢復終端歷史；Shell 尚未啟動。"
+                        }
+                    }
+                    publish()
                 }
             }
             .onFailure { failure ->
@@ -174,8 +189,11 @@ internal class TerminalSessionCoordinator(filesDirectory: File) {
 
     /** 在 Activity 離開前保存共用輸出歷史；寫入失敗會回報呼叫端。 */
     fun persist() {
+        val store = checkNotNull(stateStore) {
+            "Terminal persistence has not been configured by CpythonApplication."
+        }
         val current = snapshot()
-        stateStore.save(source = "", output = current.output, status = current.status)
+        store.save(source = "", output = current.output, status = current.status)
     }
 
     fun currentSnapshot(): TerminalSessionSnapshot = snapshot()
