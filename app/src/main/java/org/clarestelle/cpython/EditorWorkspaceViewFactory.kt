@@ -104,8 +104,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         fun updateDocumentStatus() {
             val content = sourceEditor.text
             val cursor = sourceEditor.selectionStart.coerceAtLeast(0).coerceAtMost(content.length)
-            val line = content.subSequence(0, cursor).count { it == '\\n' } + 1
-            val lineStart = content.toString().lastIndexOf('\\n', cursor - 1)
+            val line = content.subSequence(0, cursor).count { it == '\n' } + 1
+            val lineStart = content.toString().lastIndexOf('\n', cursor - 1)
             val column = cursor - lineStart
             val file = projectFilesByTab[activeTab]
             val dirty = savedContents[activeTab]?.let { it != content.toString() } ?: true
