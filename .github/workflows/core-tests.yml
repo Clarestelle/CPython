@@ -204,7 +204,8 @@ jobs:
           sha256sum "$apk_path"
           echo "path=$apk_path" >> "$GITHUB_OUTPUT"
       - name: Verify complete project checks
-        run: gradle --no-daemon check
+        # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
+        run: gradle --no-daemon check :app:assembleDebugAndroidTest
       - name: Prepare Official CPython release signing key
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
