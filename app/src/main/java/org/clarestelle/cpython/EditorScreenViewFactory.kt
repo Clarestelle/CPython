@@ -45,14 +45,14 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 contentDescription = "cpython.open-settings"
                 isAllCaps = false
                 minHeight = dp(44)
-                setOnClickListener(onOpenSettings)
+                setOnClickListener { onOpenSettings() }
             }, android.widget.Toolbar.LayoutParams(dp(76), -2, Gravity.END))
             addView(Button(activity).apply {
                 text = "終端機"
                 contentDescription = "cpython.open-terminal"
                 isAllCaps = false
                 minHeight = dp(44)
-                setOnClickListener(onOpenTerminal)
+                setOnClickListener { onOpenTerminal() }
             }, android.widget.Toolbar.LayoutParams(dp(88), -2, Gravity.END))
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
