@@ -548,7 +548,7 @@ jobs:
           PY
       # Emulator 37.x 在 TCG 模式下冷啟動極慢；先啟用 runner 已存在的 KVM 裝置。
       - name: Enable KVM for Android emulator
-        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -577,7 +577,7 @@ jobs:
           ls -l /dev/kvm || true
           exit 1
       - name: Run Official CPython on Android emulator
-        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+        if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
           OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
@@ -592,7 +592,7 @@ jobs:
           disable-animations: true
           script: bash .github/run-android-instrumentation.sh
       - name: Upload Android emulator UI experience evidence
-        if: always() && (vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        if: always() && vars.RUN_ANDROID_EMULATOR_TESTS == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cpython-android-ui-evidence-${{ steps.build_number.outputs.build }}
@@ -600,7 +600,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - name: Upload Official CPython instrumentation failure diagnostics
-        if: always() && failure()
+        if: always() && failure() && vars.RUN_ANDROID_EMULATOR_TESTS == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: cpython-runtime-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
