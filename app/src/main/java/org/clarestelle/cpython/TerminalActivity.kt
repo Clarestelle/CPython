@@ -13,9 +13,6 @@ class TerminalActivity : Activity() {
     private val terminalCoordinator by lazy {
         (application as CpythonApplication).terminalSessionCoordinator
     }
-    private val terminalStateStore by lazy {
-        ActivityStateStore(filesDir, TERMINAL_STATE_FILE)
-    }
     private var destroyed = false
     private var terminalSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
@@ -27,18 +24,6 @@ class TerminalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildContent()
-        if (savedInstanceState?.getBoolean(STATE_FILE_SAVED, false) == true) {
-            runCatching { terminalStateStore.restore() }
-                .onSuccess { snapshot ->
-                    if (snapshot != null) {
-                        terminalCoordinator.restoreOutput(snapshot.output, snapshot.status)
-                    }
-                }
-                .onFailure { failure ->
-                    Log.e(TAG, "Unable to restore Terminal history.", failure)
-                    runCatching { terminalStateStore.clear() }
-                }
-        }
         terminalSubscription = terminalCoordinator.observe { snapshot ->
             if (destroyed) return@observe
             // 增量追加保留 TerminalTextView 的 ANSI/UTF-8 畫面狀態；清空或截斷才完整重建。
@@ -122,24 +107,10 @@ class TerminalActivity : Activity() {
         super.onStop()
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        persistTerminalState()
-        outState.putBoolean(STATE_FILE_SAVED, true)
-        super.onSaveInstanceState(outState)
-    }
-
     private fun persistTerminalState() {
         if (!::outputView.isInitialized || !::statusView.isInitialized) return
-        val snapshot = terminalCoordinator.currentSnapshot()
-        try {
-            terminalStateStore.save(
-                source = "",
-                output = snapshot.output,
-                status = snapshot.status
-            )
-        } catch (failure: Exception) {
-            Log.e(TAG, "Unable to persist Terminal history.", failure)
-        }
+        runCatching { terminalCoordinator.persist() }
+            .onFailure { failure -> Log.e(TAG, "Unable to persist Terminal history.", failure) }
     }
 
     override fun onDestroy() {
@@ -155,7 +126,5 @@ class TerminalActivity : Activity() {
 
     private companion object {
         const val TAG = "CPythonTerminalUI"
-        const val TERMINAL_STATE_FILE = "terminal-state-v1.bin"
-        const val STATE_FILE_SAVED = "terminal_state_file_saved"
     }
 }

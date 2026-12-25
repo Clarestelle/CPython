@@ -25,7 +25,6 @@ class MainActivity : Activity() {
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
     private lateinit var installWheelButton: Button
-    private lateinit var executionOutputView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +35,9 @@ class MainActivity : Activity() {
                 if (snapshot != null) {
                     activityStateRestored = true
                     sourceEditor.setText(snapshot.source)
-                    executionOutputView.text = snapshot.output
+                    if (snapshot.output.isNotBlank()) {
+                        (application as CpythonApplication).terminalSessionCoordinator.importLegacyOutput(snapshot.output)
+                    }
                     statusView.text = snapshot.status
                 } else {
                     Log.w(TAG, "Activity state restore was requested, but no saved state file exists.")
@@ -72,6 +73,8 @@ class MainActivity : Activity() {
     override fun onStop() {
         wheelInstallSubscription?.close()
         wheelInstallSubscription = null
+        runCatching { (application as CpythonApplication).terminalSessionCoordinator.persist() }
+            .onFailure { failure -> Log.e(TAG, "Unable to persist shared Terminal output.", failure) }
         super.onStop()
     }
 
@@ -93,7 +96,6 @@ class MainActivity : Activity() {
         sourceEditor = views.sourceEditor
         runButton = views.runButton
         installWheelButton = views.installWheelButton
-        executionOutputView = views.executionOutputView
         setContentView(views.root)
     }
 
@@ -153,7 +155,9 @@ class MainActivity : Activity() {
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    executionOutputView.append("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                    app.terminalSessionCoordinator.appendPythonOutput(
+                        "[Python 執行例外]\n${failure.stackTraceToString()}\n"
+                    )
                 }
             }
         }
@@ -325,7 +329,7 @@ class MainActivity : Activity() {
             // 大型文字寫入 App 私有檔案；Bundle 僅攜帶小型恢復標記。
             activityStateStore.save(
                 source = sourceEditor.text.toString(),
-                output = executionOutputView.text.toString(),
+                output = "",
                 status = statusView.text.toString()
             )
             outState.putBoolean(STATE_FILE_SAVED, true)
@@ -344,7 +348,7 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())
         }
-        executionOutputView.append(buildString {
+        (application as CpythonApplication).terminalSessionCoordinator.appendPythonOutput(buildString {
             append("\n[Python 執行結果]\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {

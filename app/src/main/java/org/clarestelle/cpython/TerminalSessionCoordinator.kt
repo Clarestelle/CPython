@@ -5,6 +5,7 @@ import android.os.Looper
 import android.util.Log
 import org.clarestelle.cpython.terminal.TerminalSessionController
 import org.clarestelle.cpython.terminal.Utf8StreamDecoder
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 internal data class TerminalSessionSnapshot(
@@ -14,7 +15,8 @@ internal data class TerminalSessionSnapshot(
 )
 
 /** Application-scoped PTY owner; UI observers may attach/detach without closing Shell. */
-internal class TerminalSessionCoordinator {
+internal class TerminalSessionCoordinator(filesDirectory: File) {
+    private val stateStore = ActivityStateStore(filesDirectory, TERMINAL_STATE_FILE)
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<(TerminalSessionSnapshot) -> Unit>()
@@ -23,6 +25,19 @@ internal class TerminalSessionCoordinator {
     private var started = false
     private var ready = false
     private var status = "正在啟動互動式 Shell…"
+
+    init {
+        runCatching { stateStore.restore() }
+            .onSuccess { saved ->
+                if (saved != null) {
+                    output.append(saved.output)
+                    status = "已恢復終端歷史；Shell 尚未啟動。"
+                }
+            }
+            .onFailure { failure ->
+                Log.e(TAG, "Unable to restore persisted Terminal history.", failure)
+            }
+    }
 
     private val controller = TerminalSessionController(object : TerminalSessionController.Listener {
         override fun onStarted(processId: Int) {
@@ -132,6 +147,37 @@ internal class TerminalSessionCoordinator {
         }
     }
 
+    /** Python stdout/stderr/例外統一進入 Terminal 的共用輸出流。 */
+    fun appendPythonOutput(value: String) {
+        if (value.isEmpty()) return
+        val entry = buildString {
+            append("\n[Python 執行]\n")
+            append(value)
+            if (!value.endsWith("\n")) append('\n')
+        }
+        synchronized(lock) { appendLocked(entry) }
+        publish()
+    }
+
+    /** 舊版 Editor 曾把 Shell 與 Python 混存在同一輸出欄；保留原文並明確標示。 */
+    fun importLegacyOutput(value: String) {
+        if (value.isBlank()) return
+        synchronized(lock) {
+            if (output.isEmpty() && !started) {
+                appendLocked("[舊版混合輸出紀錄：來源無法可靠區分]\n")
+                appendLocked(value)
+                if (!value.endsWith("\n")) appendLocked("\n")
+            }
+        }
+        publish()
+    }
+
+    /** 在 Activity 離開前保存共用輸出歷史；寫入失敗會回報呼叫端。 */
+    fun persist() {
+        val current = snapshot()
+        stateStore.save(source = "", output = current.output, status = current.status)
+    }
+
     fun currentSnapshot(): TerminalSessionSnapshot = snapshot()
 
     private fun snapshot(): TerminalSessionSnapshot = synchronized(lock) {
@@ -151,5 +197,6 @@ internal class TerminalSessionCoordinator {
     private companion object {
         const val TAG = "CPythonTerminalSession"
         const val MAX_OUTPUT_CHARS = 12_000_000
+        const val TERMINAL_STATE_FILE = "terminal-state-v1.bin"
     }
 }

@@ -136,31 +136,37 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button is disabled before execution.", executableButton.isEnabled)
             executableButton.click()
 
+            // 執行狀態仍留在 Editor，但 stdout/stderr 必須只進入 Terminal 共用輸出區。
             assertTrue(
-                "Python output marker did not appear after tapping Run Python.",
-                device.wait(
-                    Until.hasObject(By.textContains("CPYTHON_UI_BUTTON_EXECUTION_OK")),
-                    45_000L
-                )
+                "Execution completion status did not appear.",
+                device.wait(Until.hasObject(By.textContains("執行完成")), 45_000L)
             )
-            val editorOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.editor.output")), 10_000L)
-            ) { "Python execution output view was not found in the Editor page." }
             assertTrue(
-                "Python stdout was not routed to the Editor result area.",
-                editorOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
+                "Editor must not contain a dedicated Python output view.",
+                device.wait(Until.gone(By.desc("cpython.editor.output")), 2_000L)
             )
             assertTrue(
                 "Terminal output view must not be attached to the Editor page.",
                 device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
             )
-            // Python 結果已出現後，先解除可能重新彈出的 Launcher ANR 系統視窗。
-            UiTestSupport.recoverLauncherAnrIfPresent(device)
+            val openTerminalForPythonOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
+            ) { "Editor page did not expose Terminal after Python execution." }
+            openTerminalForPythonOutput.click()
+            val sharedTerminalOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
+            ) { "Shared Terminal output view was not found." }
             assertTrue(
-                "Execution completion status did not appear.",
-                device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
+                "Python stdout was not routed to the shared Terminal output area.",
+                device.wait(Until.hasObject(By.textContains("CPYTHON_UI_BUTTON_EXECUTION_OK")), 10_000L) &&
+                    sharedTerminalOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
             )
-            capture(device, context, evidenceDirectory, "03-python-execution.png")
+            capture(device, context, evidenceDirectory, "03-python-execution-in-terminal.png")
+            val returnToEditorAfterPython = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
+            ) { "Terminal did not expose navigation back to Editor." }
+            returnToEditorAfterPython.click()
+            UiTestSupport.recoverLauncherAnrIfPresent(device)
 
             // 真正點擊 Wheel 按鈕，確認 Android 系統文件選擇器可正常開啟。
             val installButton = requireNotNull(
