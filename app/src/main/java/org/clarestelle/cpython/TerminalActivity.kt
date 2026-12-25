@@ -4,7 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.util.Log
 import android.view.Gravity
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -22,7 +22,7 @@ class TerminalActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var outputView: TerminalTextView
     private lateinit var terminalCommandInput: android.widget.EditText
-    private lateinit var sendTerminalCommandButton: Button
+    private lateinit var sendTerminalCommandButton: ImageButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
