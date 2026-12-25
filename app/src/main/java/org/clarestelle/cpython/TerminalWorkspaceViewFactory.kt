@@ -136,7 +136,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 letterSpacing = 0.08f
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(iconButton(
-                android.R.drawable.ic_menu_copy,
+                android.R.drawable.ic_menu_share,
                 "cpython.terminal.copy"
             ) {
                 val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
