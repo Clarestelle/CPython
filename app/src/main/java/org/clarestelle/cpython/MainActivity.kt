@@ -52,6 +52,15 @@ class MainActivity : Activity() {
         initializeRuntime()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::sourceEditor.isInitialized) {
+            // SettingsActivity 修改字體後返回此頁，立即套用保存的偏好。
+            sourceEditor.textSize = getSharedPreferences("editor_preferences", MODE_PRIVATE)
+                .getFloat("font_size_sp", 14f)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         val app = application as CpythonApplication
