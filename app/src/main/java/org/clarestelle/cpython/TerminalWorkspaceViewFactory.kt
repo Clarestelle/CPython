@@ -1,6 +1,8 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 /** 終端機工作區的 UI 契約；不暴露編輯器狀態或 Python 編輯控制。 */
 internal data class TerminalWorkspaceViews(
@@ -64,26 +67,62 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             contentDescription = "cpython.terminal.command"
-            hint = "輸入 Shell 命令"
+            hint = "輸入 Shell 命令（↑↓ 歷史）"
             textSize = 14f
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
         }
+        val commandHistory = TerminalCommandHistory()
+        fun setCommandInput(value: String) {
+            terminalCommandInput.setText(value)
+            terminalCommandInput.setSelection(terminalCommandInput.text.length)
+            terminalCommandInput.requestFocus()
+        }
+        val historyUpButton = Button(activity).apply {
+            text = "↑"
+            contentDescription = "cpython.terminal.history-up"
+            isAllCaps = false
+            minWidth = dp(36)
+            minHeight = dp(44)
+            isEnabled = false
+        }
+        val historyDownButton = Button(activity).apply {
+            text = "↓"
+            contentDescription = "cpython.terminal.history-down"
+            isAllCaps = false
+            minWidth = dp(36)
+            minHeight = dp(44)
+            isEnabled = false
+        }
+        historyUpButton.setOnClickListener {
+            commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+            historyUpButton.isEnabled = commandHistory.canNavigatePrevious
+            historyDownButton.isEnabled = commandHistory.canNavigateNext
+        }
+        historyDownButton.setOnClickListener {
+            commandHistory.next()?.let(::setCommandInput)
+            historyDownButton.isEnabled = commandHistory.canNavigateNext
+            historyUpButton.isEnabled = commandHistory.canNavigatePrevious
+        }
+        fun submitCurrentCommand() {
+            val command = terminalCommandInput.text.toString()
+            if (command.isBlank()) return
+            onTerminalCommand(command)
+            commandHistory.record(command)
+            historyUpButton.isEnabled = commandHistory.canNavigatePrevious
+            historyDownButton.isEnabled = commandHistory.canNavigateNext
+        }
         val sendTerminalCommandButton = Button(activity).apply {
-            text = "執行"
+            text = "送出"
             contentDescription = "cpython.terminal.send"
             isAllCaps = false
             minHeight = dp(48)
             isEnabled = false
-            setOnClickListener {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
-            }
+            setOnClickListener { submitCurrentCommand() }
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
+                submitCurrentCommand()
                 true
             } else false
         }
@@ -91,11 +130,17 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val terminalCommandRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            addView(historyUpButton, LinearLayout.LayoutParams(
+                dp(36), LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(4) })
             addView(terminalCommandInput, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(8) })
+            ).apply { marginEnd = dp(4) })
+            addView(historyDownButton, LinearLayout.LayoutParams(
+                dp(36), LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(4) })
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(
-                dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
+                dp(68), LinearLayout.LayoutParams.WRAP_CONTENT
             ))
         }
 
@@ -106,6 +151,26 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             addView(sectionHeading("終端機", "互動式 Android Shell · PTY"),
                 LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(activity).apply {
+                text = "複製"
+                contentDescription = "cpython.terminal.copy"
+                isAllCaps = false
+                minHeight = dp(40)
+                setOnClickListener {
+                    val value = outputView.text?.toString().orEmpty()
+                    if (value.isBlank()) {
+                        Toast.makeText(activity, "目前沒有終端輸出可複製。", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val clipboard = activity.getSystemService(Activity.CLIPBOARD_SERVICE) as? ClipboardManager
+                        if (clipboard == null) {
+                            Toast.makeText(activity, "無法存取系統剪貼簿。", Toast.LENGTH_SHORT).show()
+                        } else {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("CPython Terminal", value))
+                            Toast.makeText(activity, "已複製終端輸出。", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(Button(activity).apply {
                 text = "清空"
                 contentDescription = "cpython.terminal.clear"
                 isAllCaps = false
@@ -114,7 +179,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                     if (onClearOutput != null) onClearOutput.invoke()
                     else outputView.clearTerminal()
                 }
-            }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         panel.addView(terminalHeadingRow, wrapContent())
         if (showStatusView) {

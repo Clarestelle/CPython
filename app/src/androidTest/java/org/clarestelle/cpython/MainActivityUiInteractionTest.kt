@@ -119,6 +119,18 @@ class MainActivityUiInteractionTest {
             val terminalInput = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
             ) { "Terminal command input was not found on its independent page." }
+            assertTrue(
+                "Terminal copy-output action was not found.",
+                device.wait(Until.findObject(By.desc("cpython.terminal.copy")), 3_000L) != null
+            )
+            assertTrue(
+                "Terminal command history-up action was not found.",
+                device.wait(Until.findObject(By.desc("cpython.terminal.history-up")), 3_000L) != null
+            )
+            assertTrue(
+                "Terminal command history-down action was not found.",
+                device.wait(Until.findObject(By.desc("cpython.terminal.history-down")), 3_000L) != null
+            )
             terminalInput.setText("printf 'CPYTHON_TERMINAL_UI_OK\\n'")
             val sendTerminalCommand = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
