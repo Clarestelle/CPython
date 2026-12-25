@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,11 +18,11 @@ internal data class WorkspaceViews(
     val root: View,
     val statusView: TextView,
     val sourceEditor: EditText,
-    val runButton: Button,
+    val runButton: ImageButton,
     val installWheelButton: Button,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
-    val sendTerminalCommandButton: Button
+    val sendTerminalCommandButton: ImageButton
 )
 
 /** 使用 Android SDK 原生元件建立分層清楚的手機與大螢幕工作區。 */
