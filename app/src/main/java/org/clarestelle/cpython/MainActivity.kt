@@ -185,11 +185,11 @@ class MainActivity : Activity() {
                     statusView.text = getString(R.string.runtime_ready, runtimeId)
                     updateActionButtons()
                 }.onFailure { failure ->
+                    Log.e(TAG, "Official CPython Runtime initialization failed.", failure)
                     statusView.text = getString(
                         R.string.runtime_initialization_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.replaceTerminalText(failure.stackTraceToString())
                     runtimeReady = false
                     updateActionButtons()
                 }
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
     private fun executeSource() {
         val source = sourceEditor.text.toString()
         if (source.isBlank()) {
-            outputView.replaceTerminalText(getString(R.string.code_editor_hint))
+            statusView.text = getString(R.string.code_editor_hint)
             return
         }
 
@@ -224,11 +224,12 @@ class MainActivity : Activity() {
                 executionRunning = false
                 updateActionButtons()
                 result.onSuccess(::renderExecutionResult).onFailure { failure ->
+                    Log.e(TAG, "Python source execution failed.", failure)
                     statusView.text = getString(
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.replaceTerminalText(failure.stackTraceToString())
+                    outputView.appendTerminalText("\\n[Python 執行例外]\\n${failure.stackTraceToString()}\\n")
                 }
             }
         }
@@ -260,7 +261,8 @@ class MainActivity : Activity() {
                     statusView.text = "已下載 ${dest.name}，安裝中…"
                     installWheelFromUri(android.net.Uri.fromFile(dest))
                 }.onFailure { e ->
-                    statusView.text = "PyPI 安裝失敗：${e.message}"
+                    Log.e(TAG, "Unable to install package from PyPI: $name", e)
+                    statusView.text = "PyPI 安裝失敗：${e.message ?: e.javaClass.simpleName}"
                 }
             }
         }
@@ -295,7 +297,6 @@ class MainActivity : Activity() {
                 R.string.wheel_picker_failed,
                 failure.message ?: failure.javaClass.simpleName
             )
-            outputView.replaceTerminalText(failure.stackTraceToString())
         }
     }
 
@@ -353,7 +354,6 @@ class MainActivity : Activity() {
                 R.string.wheel_install_failed,
                 failure.message ?: failure.javaClass.simpleName
             )
-            outputView.replaceTerminalText(failure.stackTraceToString())
         }
     }
 
@@ -362,7 +362,6 @@ class MainActivity : Activity() {
             WheelInstallStatus.IDLE -> Unit
             WheelInstallStatus.INSTALLING -> {
                 statusView.text = getString(R.string.wheel_installing)
-                outputView.replaceTerminalText(getString(R.string.wheel_install_wait))
             }
             WheelInstallStatus.SUCCEEDED -> {
                 val result = snapshot.result ?: return
@@ -371,25 +370,21 @@ class MainActivity : Activity() {
                     result.distribution,
                     result.version
                 )
-                outputView.replaceTerminalText(getString(
-                    R.string.wheel_install_summary,
-                    result.installedFiles,
-                    result.alreadyPresentFiles
-                ))
+                statusView.text = statusView.text.toString() + " · 新增 ${result.installedFiles} 個檔案" +
+                    " · 已存在 ${result.alreadyPresentFiles} 個"
             }
             WheelInstallStatus.FAILED -> {
                 statusView.text = getString(
                     R.string.wheel_install_failed,
                     snapshot.errorMessage ?: getString(R.string.unknown_error)
                 )
-                outputView.replaceTerminalText(snapshot.errorStackTrace.orEmpty())
+                Log.e(TAG, "Wheel installation failed.", IllegalStateException(
+                    snapshot.errorMessage ?: getString(R.string.unknown_error)
+                ))
             }
             WheelInstallStatus.INTERRUPTED -> {
                 statusView.text = getString(R.string.wheel_install_interrupted)
-                outputView.replaceTerminalText(getString(
-                    R.string.wheel_install_interrupted_detail,
-                    snapshot.errorMessage.orEmpty()
-                ))
+                Log.w(TAG, "Wheel installation was interrupted: ${snapshot.errorMessage.orEmpty()}")
             }
         }
         updateActionButtons()
