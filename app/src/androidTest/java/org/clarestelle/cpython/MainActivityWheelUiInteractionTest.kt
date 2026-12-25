@@ -139,7 +139,7 @@ class MainActivityWheelUiInteractionTest {
             assertTrue(
                 "Wheel installation success state was not displayed for $distribution.",
                 device.wait(
-                    Until.hasObject(By.textContains("套件安裝完成：$distribution")),
+                    Until.hasObject(By.textContains("Wheel 安裝完成：$distribution")),
                     45_000L
                 )
             )
