@@ -237,6 +237,7 @@ jobs:
           echo "CPYTHON_RELEASE_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
           echo "Verified the configured Official CPython release Keystore and alias."
       - name: Build and verify R8-minified Official CPython release APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: release_apk
         shell: bash
         env:
@@ -395,9 +396,12 @@ jobs:
             echo "::error::R8 APK signature verification failed."
             exit 1
           }
-          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | sed -n 's/^[[:space:]]*V2 Signer: certificate SHA-256 digest: //p' | head -n 1)"
-          if [[ -z "$cert_sha256" ]]; then
-            echo "::error::Could not read the R8 APK signing certificate SHA-256 fingerprint."
+          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          keystore_cert_sha256="$(keytool -exportcert -keystore "$CPYTHON_RELEASE_STORE_FILE" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" | sha256sum | awk '{print toupper($1)}')"
+          if [[ -z "$cert_sha256" || -z "$keystore_cert_sha256" || "$cert_sha256" != "$keystore_cert_sha256" ]]; then
+            echo "::error::Release APK certificate does not match the configured Keystore alias."
+            echo "APK certificate SHA-256: ${cert_sha256:-missing}"
+            echo "Keystore certificate SHA-256: ${keystore_cert_sha256:-missing}"
             exit 1
           fi
 
@@ -430,12 +434,13 @@ jobs:
           import tempfile
           import zipfile
 
-          apk_paths = {
-              "official-debug": os.environ["OFFICIAL_DEBUG_APK"],
-              "official-release": os.environ["OFFICIAL_RELEASE_APK"],
-          }
+          apk_paths = {"official-debug": os.environ["OFFICIAL_DEBUG_APK"]}
+          release_apk = os.environ.get("OFFICIAL_RELEASE_APK", "").strip()
+          if release_apk:
+              apk_paths["official-release"] = release_apk
           page_size = 16 * 1024
-          expected_abis = {"arm64-v8a", "x86_64"}
+          # Runtime 仍支援多 ABI；正式交付 APK 只封裝 ARM64。
+          expected_abis = {"arm64-v8a"}
 
           for label, apk_path in apk_paths.items():
               if not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
@@ -544,7 +549,7 @@ jobs:
               print(
                   f"Verified {label}: {os.path.getsize(apk_path)} bytes, "
                   f"{elf_count} ELF shared objects, {native_count} APK-native libraries, "
-                  "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a/x86_64."
+                  "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a only."
               )
           PY
       # Emulator 37.x 在 TCG 模式下冷啟動極慢；先啟用 runner 已存在的 KVM 裝置。
@@ -608,11 +613,20 @@ jobs:
           path: ${{ runner.temp }}/cpython-runtime-diagnostics/
           if-no-files-found: warn
           retention-days: 7
-      - name: Upload directly installable Official CPython APK artifact
+      - name: Upload signed Official CPython release APK artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
-          name: cpython-android-build-${{ steps.build_number.outputs.build }}
+          name: cpython-android-release-${{ steps.build_number.outputs.build }}
           path: ${{ steps.release_apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload pull-request debug APK artifact
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-android-pr-debug-${{ steps.build_number.outputs.build }}
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 14
       - name: Remove temporary release Keystore
