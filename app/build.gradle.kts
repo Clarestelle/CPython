@@ -35,6 +35,17 @@ val hasReleaseSigning = listOf(
     releaseKeyPassword
 ).all { !it.isNullOrBlank() }
 
+// 正式 Release 不得靜默退回 Debug 憑證，避免產物被誤認為使用使用者的正式簽章。
+val requestsReleaseApk = gradle.startParameter.taskNames.any { taskName ->
+    taskName == "assembleRelease" || taskName.endsWith(":assembleRelease")
+}
+if (requestsReleaseApk && !hasReleaseSigning) {
+    throw GradleException(
+        "Release APK signing is not configured. Provide CPYTHON_RELEASE_STORE_FILE, " +
+            "KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD; Debug signing is never used as a fallback."
+    )
+}
+
 android {
     namespace = "org.clarestelle.cpython"
     compileSdk = 36
@@ -61,12 +72,11 @@ android {
 
     buildTypes {
         getByName("release") {
-            // Release 使用 R8 縮減程式碼與 Android resources。
-            // 正式 main 建置使用既有長期 Keystore；無 Secrets 的 PR 使用 Debug key。
+            // Release 使用 R8 縮減程式碼與 Android resources；只接受明確配置的正式 Keystore。
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
