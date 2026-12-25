@@ -184,7 +184,7 @@ class SettingsActivity : Activity() {
             } else {
                 status.text = "已提交 Wheel 安裝；請稍候。"
                 wheelSubscription?.close()
-                wheelSubscription = app.wheelInstallCoordinator.observe { snapshot ->
+                wheelSubscription = app.wheelInstallCoordinator.observe(listener = { snapshot ->
                     when (snapshot.status) {
                         WheelInstallStatus.SUCCEEDED -> status.text =
                             "Wheel 安裝完成：${snapshot.result?.distribution} ${snapshot.result?.version}"
@@ -195,7 +195,7 @@ class SettingsActivity : Activity() {
                         WheelInstallStatus.INSTALLING -> status.text = "正在安裝 Wheel…"
                         WheelInstallStatus.IDLE -> Unit
                     }
-                }
+                }, emitCurrent = true)
             }
         } catch (failure: Exception) {
             Log.e(TAG, "Unable to start Wheel installation.", failure)
