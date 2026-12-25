@@ -43,9 +43,13 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setBackgroundColor(Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
             // 設定固定放在左上角；右側只保留終端機入口。
-            navigationContentDescription = "cpython.open-settings"
-            setNavigationIcon(android.R.drawable.ic_menu_preferences)
-            setNavigationOnClickListener { onOpenSettings() }
+            // 設定入口改用與其他附加操作一致的 16dp 圖示。
+            addView(toolbarIcon(
+                android.R.drawable.ic_menu_preferences,
+                "cpython.open-settings",
+                "設定",
+                onOpenSettings
+            ), android.widget.Toolbar.LayoutParams(dp(48), dp(48), Gravity.START))
             toolbarActions.addView(toolbarIcon(
                 android.R.drawable.ic_menu_view,
                 "cpython.open-terminal",
@@ -65,8 +69,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setTextColor(Color.rgb(72, 99, 79))
             maxLines = 2
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = roundedSurface(Color.rgb(239, 243, 237), dp(10))
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            background = null
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(2)

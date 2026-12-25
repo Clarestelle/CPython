@@ -68,9 +68,26 @@ class TerminalActivity : Activity() {
         val toolbar = android.widget.Toolbar(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
-            navigationContentDescription = "cpython.workspace.editor"
-            setNavigationIcon(android.R.drawable.ic_media_previous)
-            setNavigationOnClickListener { finish() }
+            // 返回鍵與其他附加按鈕統一 16dp 圖示與 48dp 觸控區。
+            addView(ImageButton(this@TerminalActivity).apply {
+                setImageResource(android.R.drawable.ic_media_previous)
+                imageTintList = android.content.res.ColorStateList.valueOf(
+                    android.graphics.Color.rgb(75, 67, 79)
+                )
+                contentDescription = "cpython.workspace.editor"
+                scaleType = android.widget.ImageView.ScaleType.CENTER
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                minimumWidth = dp(48)
+                minimumHeight = dp(48)
+                val selectableBackground = android.util.TypedValue()
+                if (theme.resolveAttribute(
+                        android.R.attr.selectableItemBackgroundBorderless,
+                        selectableBackground,
+                        true
+                    )
+                ) setBackgroundResource(selectableBackground.resourceId)
+                setOnClickListener { finish() }
+            }, android.widget.Toolbar.LayoutParams(dp(48), dp(48), Gravity.START))
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
 
@@ -80,11 +97,8 @@ class TerminalActivity : Activity() {
             textSize = 13f
             setTextColor(android.graphics.Color.rgb(72, 99, 79))
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(239, 243, 237))
-                cornerRadius = dp(12).toFloat()
-            }
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            background = null
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(2)
