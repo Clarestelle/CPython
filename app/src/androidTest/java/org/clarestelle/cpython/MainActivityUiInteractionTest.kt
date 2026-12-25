@@ -88,10 +88,23 @@ class MainActivityUiInteractionTest {
             )
             capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
 
-            // 返回獨立編輯器，再透過 UIAutomator 輸入 Python 程式碼。
+            // 切換工作區不應銷毀 PTY 或清空其輸出；來回切換後驗證同一個 Shell 畫面仍在。
             val editorTab = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
             ) { "Editor workspace tab was not found." }
+            editorTab.click()
+            assertTrue(
+                "Terminal command input remained visible while the editor workspace was active.",
+                device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
+            )
+            val terminalTabAgain = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
+            ) { "Terminal workspace tab disappeared after switching to the editor." }
+            terminalTabAgain.click()
+            assertTrue(
+                "Terminal output was lost after switching workspaces.",
+                device.wait(Until.hasObject(By.textContains("CPYTHON_TERMINAL_UI_OK")), 5_000L)
+            )
             editorTab.click()
             val editor = requireNotNull(
                 device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
