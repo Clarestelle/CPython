@@ -103,6 +103,12 @@ internal class TerminalSessionCoordinator {
         }.getOrDefault(false)
     }
 
+    /** Python 執行結果直接進入 Terminal 的同一份輸出歷史，不另建 Editor Output 面板。 */
+    fun appendPythonOutput(value: String) {
+        if (value.isEmpty()) return
+        appendOutput(value)
+    }
+
     fun clearOutput() {
         synchronized(lock) { output.setLength(0) }
         publish()
