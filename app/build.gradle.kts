@@ -119,6 +119,7 @@ dependencies {
     implementation(project(":official-cpython-runtime"))
     implementation(project(":package-manager"))
     implementation(project(":terminal-core"))
+    // Test-only dependency; EPL-1.0 and transitive Hamcrest BSD-3 texts are retained under /licenses.
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
