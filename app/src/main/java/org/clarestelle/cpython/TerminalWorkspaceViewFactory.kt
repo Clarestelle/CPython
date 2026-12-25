@@ -10,7 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -21,7 +21,7 @@ internal data class TerminalWorkspaceViews(
     val panel: LinearLayout,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
-    val sendTerminalCommandButton: Button
+    val sendTerminalCommandButton: ImageButton
 )
 
 /** Full-screen terminal workspace with a persistent output viewport and a dedicated command row. */
@@ -78,33 +78,26 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 terminalCommandInput.text.clear()
             }
         }
-        val historyUpButton = Button(activity).apply {
-            text = "↑"
-            contentDescription = "cpython.terminal.history-up"
-            isAllCaps = false
-            minWidth = dp(44)
-            minHeight = dp(48)
-            setOnClickListener {
-                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
-            }
+        val historyUpButton = iconButton(
+            android.R.drawable.ic_media_previous,
+            "cpython.terminal.history-up"
+        ) {
+            commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
         }
-        val historyDownButton = Button(activity).apply {
-            text = "↓"
-            contentDescription = "cpython.terminal.history-down"
-            isAllCaps = false
-            minWidth = dp(44)
-            minHeight = dp(48)
-            setOnClickListener {
-                commandHistory.next()?.let(::setCommandInput)
-            }
+        val historyDownButton = iconButton(
+            android.R.drawable.ic_media_next,
+            "cpython.terminal.history-down"
+        ) {
+            commandHistory.next()?.let(::setCommandInput)
         }
 
-        val sendTerminalCommandButton = Button(activity).apply {
-            text = "執行"
-            contentDescription = "cpython.terminal.send"
-            isAllCaps = false
-            minHeight = dp(48)
-            setOnClickListener { submitCurrentCommand() }
+        val sendTerminalCommandButton = iconButton(
+            android.R.drawable.ic_menu_send,
+            "cpython.terminal.send",
+            tint = Color.WHITE,
+            action = ::submitCurrentCommand
+        ).apply {
+            background = roundedSurface(PROMPT_COLOR, PROMPT_COLOR, dp(10))
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
@@ -124,14 +117,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(PROMPT_COLOR)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(28), dp(48)))
-            addView(historyUpButton, LinearLayout.LayoutParams(dp(44), -2).apply { marginEnd = dp(4) })
+            addView(historyUpButton, LinearLayout.LayoutParams(dp(44), dp(48)).apply { marginEnd = dp(4) })
             addView(terminalCommandInput, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginEnd = dp(4) })
-            addView(historyDownButton, LinearLayout.LayoutParams(dp(44), -2).apply { marginEnd = dp(4) })
-            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(
-                dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
+            addView(historyDownButton, LinearLayout.LayoutParams(dp(44), dp(48)).apply { marginEnd = dp(4) })
+            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
         val header = LinearLayout(activity).apply {
@@ -144,26 +135,20 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(MUTED_TEXT_COLOR)
                 letterSpacing = 0.08f
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(Button(activity).apply {
-                text = "複製"
-                contentDescription = "cpython.terminal.copy"
-                isAllCaps = false
-                minHeight = dp(40)
-                setOnClickListener {
-                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
-                }
-            }, LinearLayout.LayoutParams(dp(72), -2))
-            addView(Button(activity).apply {
-                text = "清空"
-                contentDescription = "cpython.terminal.clear"
-                isAllCaps = false
-                minHeight = dp(40)
-                setOnClickListener {
-                    if (onClearOutput != null) onClearOutput.invoke()
-                    else outputView.clearTerminal()
-                }
-            }, LinearLayout.LayoutParams(dp(72), -2).apply { marginStart = dp(6) })
+            addView(iconButton(
+                android.R.drawable.ic_menu_copy,
+                "cpython.terminal.copy"
+            ) {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            addView(iconButton(
+                android.R.drawable.ic_menu_delete,
+                "cpython.terminal.clear"
+            ) {
+                if (onClearOutput != null) onClearOutput.invoke()
+                else outputView.clearTerminal()
+            }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(4) })
         }
 
         val panel = LinearLayout(activity).apply {
@@ -183,6 +168,32 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             terminalCommandInput = terminalCommandInput,
             sendTerminalCommandButton = sendTerminalCommandButton
         )
+    }
+
+    private fun iconButton(
+        icon: Int,
+        description: String,
+        tint: Int = MUTED_TEXT_COLOR,
+        action: () -> Unit
+    ) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        contentDescription = description
+        tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        setPadding(dp(10), dp(10), dp(10), dp(10))
+        minimumWidth = dp(48)
+        minimumHeight = dp(48)
+        val selectableBackground = android.util.TypedValue()
+        if (activity.theme.resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless,
+                selectableBackground,
+                true
+            )
+        ) {
+            setBackgroundResource(selectableBackground.resourceId)
+        }
+        setOnClickListener { action() }
     }
 
     private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
