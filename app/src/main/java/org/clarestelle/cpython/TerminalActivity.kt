@@ -61,12 +61,13 @@ class TerminalActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // 縮減頁面外圍空白，讓終端輸出取得更多垂直與水平空間。
-            setPadding(dp(8), dp(2), dp(8), dp(4))
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
+            setPadding(dp(4), 0, dp(4), dp(2))
+            // 整個 Terminal 共用同一張工作背景；子區域不再另畫卡片。
+            setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
         }
         // Terminal 使用獨立原生 Toolbar；返回動作結束本頁，不重建或關閉 PTY。
         val toolbar = android.widget.Toolbar(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
+            setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
             contentInsetStartWithNavigation = 0
             // 返回鍵與其他附加按鈕統一 16dp 圖示與 48dp 觸控區。
             addView(ImageButton(this@TerminalActivity).apply {
@@ -95,14 +96,14 @@ class TerminalActivity : Activity() {
             text = "正在啟動互動式 Shell…"
             contentDescription = "cpython.terminal.status"
             textSize = 13f
-            setTextColor(android.graphics.Color.rgb(72, 99, 79))
+            setTextColor(android.graphics.Color.rgb(145, 161, 179))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(4), dp(2))
             background = null
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(4)
+            topMargin = dp(1)
+            bottomMargin = dp(1)
         })
 
         val views = TerminalWorkspaceViewFactory(this).create(
