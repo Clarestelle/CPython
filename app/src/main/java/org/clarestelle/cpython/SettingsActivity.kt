@@ -75,7 +75,7 @@ class SettingsActivity : Activity() {
             }
         })
 
-        root.addView(sectionTitle("編輯器", "調整程式碼字體；設定會在下次開啟編輯器時套用。"))
+        root.addView(sectionTitle("編輯器", "調整程式碼字體；返回編輯器時立即套用。"))
         val fontPreferences = getSharedPreferences(EDITOR_PREFERENCES, MODE_PRIVATE)
         val fontSize = TextView(this).apply {
             contentDescription = "cpython.settings.editor-font-size"
