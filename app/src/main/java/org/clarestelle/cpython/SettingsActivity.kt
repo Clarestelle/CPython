@@ -16,6 +16,13 @@ class SettingsActivity : Activity() {
     private val app get() = application as CpythonApplication
     private lateinit var status: TextView
     private lateinit var packageName: EditText
+    private var wheelSubscription: AutoCloseable? = null
+
+    override fun onStop() {
+        wheelSubscription?.close()
+        wheelSubscription = null
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,7 +154,8 @@ class SettingsActivity : Activity() {
                 status.text = "已有 Wheel 安裝工作正在執行。"
             } else {
                 status.text = "已提交 Wheel 安裝；請稍候。"
-                app.wheelInstallCoordinator.observe { snapshot ->
+                wheelSubscription?.close()
+                wheelSubscription = app.wheelInstallCoordinator.observe { snapshot ->
                     when (snapshot.status) {
                         WheelInstallStatus.SUCCEEDED -> status.text =
                             "Wheel 安裝完成：${snapshot.result?.distribution} ${snapshot.result?.version}"
