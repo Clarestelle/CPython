@@ -238,8 +238,14 @@ jobs:
               if name.startswith("lib/") and name.endswith(".so") and len(name.split("/")) >= 3
           }
           if packaged_abis != {expected_abi}:
+              native_entries = [
+                  name for name in names
+                  if name.startswith("lib/") and name.endswith(".so")
+              ]
               raise SystemExit(
-                  f"ERROR: {apk_path} must contain only {expected_abi}; found {sorted(packaged_abis)}"
+                  f"ERROR: {apk_path} must contain only {expected_abi}; "
+                  f"found ABI directories {sorted(packaged_abis)}; "
+                  f"native entries={native_entries}"
               )
           foreign_marker = (
               "x86_64-linux-android" if expected_abi == "arm64-v8a"

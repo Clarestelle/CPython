@@ -24,6 +24,17 @@ val buildNumberProvider = providers.gradleProperty("buildNumber")
         previousBuildNumber + 1
     })
 
+val supportedCpythonAbis = setOf("arm64-v8a", "x86_64")
+val targetCpythonAbi = providers.gradleProperty("cpythonTargetAbi")
+    .orElse("arm64-v8a")
+    .get()
+if (targetCpythonAbi !in supportedCpythonAbis) {
+    throw GradleException(
+        "Unsupported cpythonTargetAbi '$targetCpythonAbi'. " +
+            "Supported values: ${supportedCpythonAbis.joinToString()}."
+    )
+}
+
 val releaseStoreFile = providers.environmentVariable("CPYTHON_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
@@ -57,6 +68,10 @@ android {
         versionCode = buildNumberProvider.get()
         versionName = "0.1.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 最終 APK 的 ABI 篩選必須設在 application module，不能只限制 runtime library。
+        ndk {
+            abiFilters += setOf(targetCpythonAbi)
+        }
     }
 
     signingConfigs {
