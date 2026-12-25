@@ -93,7 +93,8 @@ class MainActivity : Activity() {
             onInstallWheelClick = ::openWheelPicker,
             onTerminalCommand = ::sendTerminalCommand,
             onSaveFileClick = ::saveFilePicker,
-            onOpenFileClick = ::openFilePicker
+            onOpenFileClick = ::openFilePicker,
+            onInstallPackage = ::installPackageFromPyPi
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
@@ -228,6 +229,38 @@ class MainActivity : Activity() {
                         failure.message ?: failure.javaClass.simpleName
                     )
                     outputView.replaceTerminalText(failure.stackTraceToString())
+                }
+            }
+        }
+    }
+
+    private fun installPackageFromPyPi(name: String) {
+        statusView.text = "正在從 PyPI 安裝 $name …"
+        val app = application as CpythonApplication
+        app.runtimeExecutor.execute {
+            val result = runCatching {
+                val client = org.clarestelle.cpython.packages.PyPiJsonClient()
+                val project = client.getProject(name)
+                val requirement = org.clarestelle.cpython.packages.PythonRequirementParser.parse(name)
+                val abi = android.os.Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
+                val target = org.clarestelle.cpython.packages.AndroidWheelTarget(
+                    pythonVersion = "3.15.3",
+                    abi = abi,
+                    minAndroidApi = android.os.Build.VERSION.SDK_INT,
+                    runtimeHome = java.io.File(filesDir, "runtime"),
+                    sitePackages = java.io.File(filesDir, "runtime/lib/python3.15/site-packages")
+                )
+                val file = org.clarestelle.cpython.packages.PyPiWheelSelector(target).select(project, requirement)
+                val dest = java.io.File(cacheDir, file.filename)
+                org.clarestelle.cpython.packages.PyPiWheelDownloader().download(file, dest)
+                dest
+            }
+            mainHandler.post {
+                result.onSuccess { dest ->
+                    statusView.text = "已下載 ${dest.name}，安裝中…"
+                    installWheelFromUri(android.net.Uri.fromFile(dest))
+                }.onFailure { e ->
+                    statusView.text = "PyPI 安裝失敗：${e.message}"
                 }
             }
         }

@@ -39,7 +39,8 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         onInstallWheelClick: () -> Unit,
         onTerminalCommand: (String) -> Unit,
         onSaveFileClick: () -> Unit = {},
-        onOpenFileClick: () -> Unit = {}
+        onOpenFileClick: () -> Unit = {},
+        onInstallPackage: (String) -> Unit = {}
     ): WorkspaceViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -337,6 +338,23 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             text = "清空輸出"; isAllCaps = false; minHeight = dp(40)
             setOnClickListener { outputView.replaceTerminalText("") }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val packageInput = EditText(activity).apply {
+            hint = "PyPI 套件名，如 requests"; setSingleLine(true); textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+        }
+        packageRow.addView(packageInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
+        packageRow.addView(Button(activity).apply {
+            text = "安裝套件"; isAllCaps = false; minHeight = dp(48)
+            setOnClickListener {
+                val name = packageInput.text.toString().trim()
+                if (name.isNotEmpty()) onInstallPackage(name)
+            }
+        }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(packageRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
         root.addView(settingsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(8) })
