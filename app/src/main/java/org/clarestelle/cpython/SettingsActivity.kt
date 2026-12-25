@@ -75,6 +75,30 @@ class SettingsActivity : Activity() {
             }
         })
 
+        root.addView(sectionTitle("編輯器", "調整程式碼字體；設定會在下次開啟編輯器時套用。"))
+        val fontPreferences = getSharedPreferences(EDITOR_PREFERENCES, MODE_PRIVATE)
+        val fontSize = TextView(this).apply {
+            contentDescription = "cpython.settings.editor-font-size"
+            textSize = 14f
+            setTextColor(android.graphics.Color.rgb(55, 47, 58))
+            text = "目前字體：${fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f).toInt()} sp"
+        }
+        val fontActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(actionButton("字體－", "cpython.settings.font-decrease") {
+                val next = (fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f) - 1f).coerceAtLeast(10f)
+                fontPreferences.edit().putFloat(EDITOR_FONT_SIZE_SP, next).apply()
+                fontSize.text = "目前字體：${next.toInt()} sp"
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(actionButton("字體＋", "cpython.settings.font-increase") {
+                val next = (fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f) + 1f).coerceAtMost(32f)
+                fontPreferences.edit().putFloat(EDITOR_FONT_SIZE_SP, next).apply()
+                fontSize.text = "目前字體：${next.toInt()} sp"
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(fontSize, LinearLayout.LayoutParams(-1, -2))
+        root.addView(fontActions, LinearLayout.LayoutParams(-1, -2))
+
         root.addView(sectionTitle("Runtime 資訊", "檢視目前裝置與 Python 環境。"))
         root.addView(actionButton("查看 Runtime 狀態", "cpython.settings.runtime-info") {
             app.runtimeExecutor.execute {
@@ -204,5 +228,7 @@ class SettingsActivity : Activity() {
     private companion object {
         const val TAG = "CPythonSettings"
         const val REQUEST_WHEEL = 4201
+        const val EDITOR_PREFERENCES = "editor_preferences"
+        const val EDITOR_FONT_SIZE_SP = "font_size_sp"
     }
 }
