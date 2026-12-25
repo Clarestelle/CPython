@@ -46,8 +46,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             typeface = Typeface.MONOSPACE
             textSize = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
                 .getFloat(EDITOR_FONT_SIZE_SP, 14f)
-            minLines = 8
-            setPadding(dp(10), dp(12), dp(10), dp(12))
+            minLines = 12
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             setText(activity.getString(R.string.python_sample))
             hint = activity.getString(R.string.code_editor_hint)
             isVerticalScrollBarEnabled = true
@@ -105,7 +105,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     text = if (name == activeDocument) "● $name" else name
                     contentDescription = "cpython.editor.tab.$name"
                     isAllCaps = false
-                    minHeight = dp(40)
+                    minHeight = dp(36)
                     setTextColor(if (name == activeDocument) ACCENT_COLOR else MUTED_COLOR)
                     backgroundTintList = ColorStateList.valueOf(
                         if (name == activeDocument) TAB_ACTIVE else TAB_BACKGROUND
@@ -123,8 +123,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 text = "+"
                 contentDescription = "cpython.editor.new-document"
                 isAllCaps = false
-                minWidth = dp(44)
-                minHeight = dp(40)
+                minWidth = dp(40)
+                minHeight = dp(36)
                 setOnClickListener {
                     documents[activeDocument] = sourceEditor.text.toString()
                     var index = documents.size + 1
@@ -154,7 +154,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             textSize = sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity
             setTextColor(MUTED_COLOR)
             gravity = Gravity.TOP or Gravity.END
-            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setPadding(dp(6), dp(8), dp(6), dp(8))
             text = "1"
             background = roundedSurface(LINE_NUMBER_BACKGROUND, PANEL_BORDER_COLOR, dp(8))
         }
@@ -169,7 +169,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val editorSurface = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             background = roundedSurface(EDITOR_BACKGROUND, PANEL_BORDER_COLOR, dp(12))
             addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
             addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
@@ -225,9 +225,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 bottomMargin = dp(4)
             })
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(runButton, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
+            addView(runButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 gravity = Gravity.END
-                topMargin = dp(8)
+                topMargin = dp(4)
             })
         }
 
@@ -252,7 +252,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()
