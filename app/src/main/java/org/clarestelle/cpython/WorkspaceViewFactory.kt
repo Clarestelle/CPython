@@ -29,7 +29,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
-        onTerminalCommand: (String) -> Unit,
+        onTerminalCommand: (String) -> Boolean,
         onSaveFileClick: () -> Unit = {},
         onOpenFileClick: () -> Unit = {},
         onInstallPackage: (String) -> Unit = {}
