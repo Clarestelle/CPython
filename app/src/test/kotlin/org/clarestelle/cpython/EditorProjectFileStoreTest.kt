@@ -17,7 +17,7 @@ class EditorProjectFileStoreTest {
     fun createsWritesAndReadsProjectFile() {
         val store = EditorProjectFileStore(temporaryFolder.root)
         val file = store.createPythonFile("main.py")
-        val source = "print('hello')\\n"
+        val source = "print('hello')\n"
         store.write(file, source)
         assertTrue(file.isFile)
         assertTrue(file.length() > 0L)
