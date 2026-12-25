@@ -1,6 +1,9 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -13,7 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** 終端機工作區的 UI 契約；不暴露編輯器狀態或 Python 編輯控制。 */
+/** Terminal UI contract; it exposes neither editor state nor code-editing controls. */
 internal data class TerminalWorkspaceViews(
     val panel: LinearLayout,
     val outputView: TerminalTextView,
@@ -21,43 +24,46 @@ internal data class TerminalWorkspaceViews(
     val sendTerminalCommandButton: Button
 )
 
-/** 終端機專屬 UI 建立器；PTY/session 仍由既有 TerminalSessionController 管理。 */
+/** Full-screen terminal workspace with a persistent output viewport and a dedicated command row. */
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onTerminalCommand: (String) -> Unit,
         onClearOutput: (() -> Unit)? = null
     ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
-            // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
             contentDescription = "cpython.terminal.output"
-            // 輸出區保留等寬字型、文字選取及原生複製行為。
             isSaveEnabled = false
             typeface = Typeface.MONOSPACE
             textSize = 13f
             text = ""
             hint = activity.getString(R.string.output_placeholder)
-            setTextColor(INK_COLOR)
+            setTextColor(OUTPUT_TEXT_COLOR)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
+            setBackgroundColor(OUTPUT_BACKGROUND)
         }
         val outputScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            background = roundedSurface(OUTPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            clipToPadding = false
+            setBackgroundColor(OUTPUT_BACKGROUND)
             addView(outputView, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+
         val terminalCommandInput = EditText(activity).apply {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             contentDescription = "cpython.terminal.command"
             hint = "輸入 Shell 命令"
+            setHintTextColor(MUTED_TEXT_COLOR)
             textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = roundedSurface(INPUT_BACKGROUND, INPUT_BORDER, dp(10))
         }
         val sendTerminalCommandButton = Button(activity).apply {
             text = "執行"
@@ -77,9 +83,17 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             } else false
         }
 
-        val terminalCommandRow = LinearLayout(activity).apply {
+        val commandRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+            addView(TextView(activity).apply {
+                text = "$"
+                typeface = Typeface.MONOSPACE
+                textSize = 18f
+                setTextColor(PROMPT_COLOR)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(28), dp(48)))
             addView(terminalCommandInput, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             ).apply { marginEnd = dp(8) })
@@ -88,12 +102,26 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ))
         }
 
-        val panel = createPanel()
-        val terminalHeadingRow = LinearLayout(activity).apply {
+        val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(sectionHeading("終端機", "互動式 Android Shell · PTY"),
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(TextView(activity).apply {
+                text = "SESSION OUTPUT"
+                typeface = Typeface.MONOSPACE
+                textSize = 11f
+                setTextColor(MUTED_TEXT_COLOR)
+                letterSpacing = 0.08f
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Button(activity).apply {
+                text = "複製"
+                contentDescription = "cpython.terminal.copy"
+                isAllCaps = false
+                minHeight = dp(40)
+                setOnClickListener {
+                    val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
+                }
+            }, LinearLayout.LayoutParams(dp(72), -2))
             addView(Button(activity).apply {
                 text = "清空"
                 contentDescription = "cpython.terminal.clear"
@@ -103,15 +131,19 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                     if (onClearOutput != null) onClearOutput.invoke()
                     else outputView.clearTerminal()
                 }
-            }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(dp(72), -2).apply { marginStart = dp(6) })
         }
-        panel.addView(terminalHeadingRow, wrapContent())
-        panel.addView(outputScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { topMargin = dp(8) })
-        panel.addView(terminalCommandRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
+
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(12))
+            setBackgroundColor(PANEL_BACKGROUND)
+            addView(header, LinearLayout.LayoutParams(-1, -2))
+            addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = dp(4)
+            })
+            addView(commandRow, LinearLayout.LayoutParams(-1, -2))
+        }
 
         return TerminalWorkspaceViews(
             panel = panel,
@@ -121,29 +153,6 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         )
     }
 
-    private fun createPanel() = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(10), dp(12), dp(12))
-        background = roundedSurface(PANEL_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(16))
-    }
-
-    private fun sectionHeading(title: String, description: String) =
-        LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(activity).apply {
-                text = title
-                textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(INK_COLOR)
-            }, wrapContent())
-            addView(TextView(activity).apply {
-                text = description
-                textSize = 12f
-                setTextColor(MUTED_COLOR)
-                setPadding(0, dp(3), 0, 0)
-            }, wrapContent())
-        }
-
     private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -152,20 +161,16 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setStroke(dp(1), strokeColor)
         }
 
-    private fun wrapContent() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
-
     private fun dp(value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
-        val PANEL_SURFACE_COLOR = Color.rgb(255, 253, 250)
-        val INPUT_SURFACE_COLOR = Color.rgb(255, 255, 255)
-        val OUTPUT_SURFACE_COLOR = Color.rgb(250, 248, 245)
-        val PANEL_BORDER_COLOR = Color.rgb(230, 224, 217)
-        val INK_COLOR = Color.rgb(55, 47, 58)
-        val MUTED_COLOR = Color.rgb(132, 121, 132)
+        val PANEL_BACKGROUND = Color.rgb(20, 27, 36)
+        val OUTPUT_BACKGROUND = Color.rgb(13, 19, 27)
+        val INPUT_BACKGROUND = Color.rgb(29, 39, 51)
+        val INPUT_BORDER = Color.rgb(55, 70, 88)
+        val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
+        val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
+        val PROMPT_COLOR = Color.rgb(115, 210, 160)
     }
 }
