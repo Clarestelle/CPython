@@ -158,7 +158,7 @@ class MainActivity : Activity() {
                     )
                     (application as CpythonApplication).terminalSessionCoordinator.apply {
                         start()
-                        appendPythonOutput("\\n[Python 執行例外]\\n${failure.stackTraceToString()}\\n")
+                        appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
                     }
                     startActivity(Intent(this, TerminalActivity::class.java))
                 }
@@ -356,20 +356,20 @@ class MainActivity : Activity() {
         val terminal = (application as CpythonApplication).terminalSessionCoordinator
         terminal.start()
         terminal.appendPythonOutput(buildString {
-            append("\\n[Python 執行結果]\\n")
+            append("\n[Python 執行結果]\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
-                if (result.standardOutput.isNotEmpty()) append("\\n")
+                if (result.standardOutput.isNotEmpty()) append("\n")
                 append(getString(R.string.stderr_label))
-                append("\\n")
+                append("\n")
                 append(result.standardError)
             }
             if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
                 append(getString(R.string.output_empty))
             }
-            append("\\n")
+            append("\n")
             append(getString(R.string.exit_code_label, result.exitCode))
-            append("\\n")
+            append("\n")
         })
         startActivity(Intent(this, TerminalActivity::class.java))
     }
