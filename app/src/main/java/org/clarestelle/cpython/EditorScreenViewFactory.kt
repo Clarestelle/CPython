@@ -39,22 +39,28 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val toolbar = android.widget.Toolbar(activity).apply {
-            setBackgroundColor(Color.rgb(247, 244, 239))
-            contentInsetStartWithNavigation = 0
-            // 設定固定放在左上角；右側只保留終端機入口。
-            // 設定入口改用與其他附加操作一致的 16dp 圖示。
+        // 主要操作獨立一列：設定與執行使用相同 48dp 觸控尺寸。
+        val primaryActions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "cpython.editor.primary-actions"
             addView(toolbarIcon(
                 android.R.drawable.ic_menu_preferences,
                 "cpython.open-settings",
                 "設定",
-                onOpenSettings
-            ), android.widget.Toolbar.LayoutParams(dp(48), dp(48), Gravity.START))
-            addView(toolbarActions, android.widget.Toolbar.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
-            ))
+                onOpenSettings,
+                primary = true
+            ), LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
+        // 附加操作另列，不再與設定／執行混排。
+        toolbarActions.contentDescription = "cpython.editor.secondary-actions"
+        val toolbar = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(247, 244, 239))
+            addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(96)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -79,6 +85,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onInstallPackage = onInstallPackage
         )
         // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
+        toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.START
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
         ))
@@ -88,7 +95,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             "終端機",
             onOpenTerminal
         ), LinearLayout.LayoutParams(dp(48), dp(48)))
-        toolbarActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        primaryActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            gravity = Gravity.END
+        })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // 保留舊 Activity 狀態介面相容性；輸出由 TerminalSessionCoordinator 統一持有。
@@ -110,6 +119,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tooltip: String,
+        primary: Boolean = false,
         action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
@@ -119,7 +129,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+        setPadding(dp(if (primary) 14 else 16), dp(if (primary) 14 else 16),
+            dp(if (primary) 14 else 16), dp(if (primary) 14 else 16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()
