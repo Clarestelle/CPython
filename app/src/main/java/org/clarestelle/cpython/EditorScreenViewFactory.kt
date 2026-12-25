@@ -3,7 +3,7 @@ package org.clarestelle.cpython
 import android.app.Activity
 import android.graphics.Color
 import android.view.Gravity
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -12,7 +12,7 @@ internal data class EditorScreenViews(
     val root: LinearLayout,
     val statusView: TextView,
     val sourceEditor: EditText,
-    val runButton: Button,
+    val runButton: ImageButton,
     val installWheelButton: Button,
     val executionOutputView: TextView
 )
@@ -43,20 +43,20 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             val actions = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(Button(activity).apply {
-                    text = "設定"
-                    contentDescription = "cpython.open-settings"
-                    isAllCaps = false
-                    minHeight = dp(44)
-                    setOnClickListener { onOpenSettings() }
-                }, LinearLayout.LayoutParams(dp(76), -2))
-                addView(Button(activity).apply {
-                    text = "終端機"
-                    contentDescription = "cpython.open-terminal"
-                    isAllCaps = false
-                    minHeight = dp(44)
-                    setOnClickListener { onOpenTerminal() }
-                }, LinearLayout.LayoutParams(dp(88), -2))
+                addView(toolbarIcon(
+                    android.R.drawable.ic_menu_preferences,
+                    "cpython.open-settings",
+                    "設定",
+                    onOpenSettings
+                ), LinearLayout.LayoutParams(dp(48), dp(48)))
+                addView(toolbarIcon(
+                    android.R.drawable.ic_menu_view,
+                    "cpython.open-terminal",
+                    "終端機",
+                    onOpenTerminal
+                ), LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                    marginStart = dp(4)
+                })
             }
             addView(actions, android.widget.Toolbar.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
@@ -101,6 +101,30 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             installWheelButton = editor.installWheelButton,
             executionOutputView = legacyOutput
         )
+    }
+
+    private fun toolbarIcon(
+        icon: Int,
+        description: String,
+        tooltip: String,
+        action: () -> Unit
+    ) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(75, 67, 79))
+        contentDescription = description
+        tooltipText = tooltip
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        val selectableBackground = android.util.TypedValue()
+        if (activity.theme.resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless,
+                selectableBackground,
+                true
+            )
+        ) {
+            setBackgroundResource(selectableBackground.resourceId)
+        }
+        setOnClickListener { action() }
     }
 
     private fun roundedSurface(fillColor: Int, radius: Int) =
