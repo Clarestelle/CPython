@@ -60,7 +60,8 @@ class TerminalActivity : Activity() {
     private fun buildContent() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(12))
+            // 縮減頁面外圍空白，讓終端輸出取得更多垂直與水平空間。
+            setPadding(dp(8), dp(2), dp(8), dp(4))
             setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
         }
         // Terminal 使用獨立原生 Toolbar；返回動作結束本頁，不重建或關閉 PTY。
@@ -75,7 +76,7 @@ class TerminalActivity : Activity() {
             setNavigationIcon(android.R.drawable.ic_media_previous)
             setNavigationOnClickListener { finish() }
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
 
         statusView = TextView(this).apply {
             text = "正在啟動互動式 Shell…"
@@ -90,8 +91,8 @@ class TerminalActivity : Activity() {
             }
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(8)
+            topMargin = dp(2)
+            bottomMargin = dp(4)
         })
 
         val views = TerminalWorkspaceViewFactory(this).create(
