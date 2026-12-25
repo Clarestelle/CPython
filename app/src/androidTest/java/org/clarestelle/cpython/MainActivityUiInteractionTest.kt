@@ -1,6 +1,7 @@
 package org.clarestelle.cpython
 
 import android.content.ContentValues
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
@@ -18,7 +19,7 @@ import org.junit.runner.RunWith
 
 /**
  * Uses real Android UI automation input rather than directly invoking Activity callbacks.
- * Screenshots are exported by the emulator workflow for visual review.
+ * Screenshots are captured on a connected physical Android device when this test is run.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityUiInteractionTest {
@@ -54,6 +55,54 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
             capture(device, context, evidenceDirectory, "02-main-ready.png")
 
+            // 驗證 DroidPy 風格 Editor 工具列、符號列與可收合專案側欄的可見操作入口。
+            val searchButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.editor.search")), 5_000L)
+            ) { "Editor search/replace toolbar action was not found." }
+            searchButton.click()
+            assertTrue(
+                "Editor search/replace dialog did not open.",
+                device.wait(Until.hasObject(By.text("搜尋／取代")), 3_000L)
+            )
+            device.pressBack()
+            if (device.wait(Until.hasObject(By.text("搜尋／取代")), 500L)) {
+                device.pressBack()
+            }
+
+            val symbolsButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.editor.symbols")), 5_000L)
+            ) { "Editor symbol toolbar action was not found." }
+            symbolsButton.click()
+            assertTrue(
+                "Editor Python symbol bar did not appear.",
+                device.wait(Until.findObject(By.desc("cpython.editor.symbol.0")), 3_000L) != null
+            )
+            symbolsButton.click()
+
+            val projectToggle = device.findObject(By.desc("cpython.project.toggle"))
+            if (projectToggle != null) projectToggle.click()
+            assertTrue(
+                "Project explorer create action was not visible.",
+                device.wait(Until.findObject(By.desc("cpython.project.create")), 3_000L) != null
+            )
+            if (projectToggle != null) projectToggle.click()
+
+            val tabletLandscape = context.resources.configuration.smallestScreenWidthDp >= 600 &&
+                context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (tabletLandscape) {
+                assertTrue(
+                    "Tablet split layout must keep the Editor visible.",
+                    device.wait(Until.findObject(By.desc("cpython.editor")), 5_000L) != null
+                )
+                assertTrue(
+                    "Tablet split layout must keep the Terminal command input visible.",
+                    device.wait(Until.findObject(By.desc("cpython.terminal.command")), 5_000L) != null
+                )
+                capture(device, context, evidenceDirectory, "02-tablet-split-workspaces.png")
+                return
+            }
+
+            // 手機採單工作區切換；平板橫向則在上方分支驗證雙窗格同時存在。
             // 進入獨立 Terminal workspace；Editor 頁面不應同時掛載在視窗樹中。
             val openTerminal = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)

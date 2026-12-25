@@ -3,6 +3,7 @@ package org.clarestelle.cpython
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,12 +13,16 @@ import android.text.Spannable
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 
 /** 編輯器工作區的 UI 契約；不持有 PTY 或終端機狀態。 */
 internal data class EditorWorkspaceViews(
@@ -169,11 +174,44 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             ))
         }
         renderTabs()
+        val configuration = activity.resources.configuration
+        val isWideEditor = configuration.smallestScreenWidthDp >= 600 &&
+            configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val editorSection = createPanel()
-        editorSection.addView(
-            sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
-            wrapContent()
-        )
+        // 平板常駐專案側欄；手機預設收合，避免檔案清單擠壓程式碼編輯區。
+        val projectExplorer = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = roundedSurface(PANEL_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(12))
+            visibility = if (isWideEditor) View.VISIBLE else View.GONE
+        }
+        val editorPane = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val editorBody = LinearLayout(activity).apply {
+            orientation = if (isWideEditor) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        }
+        val editorHeader = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val projectToggleButton = Button(activity).apply {
+            text = "專案"
+            contentDescription = "cpython.project.toggle"
+            isAllCaps = false
+            minHeight = dp(36)
+            visibility = if (isWideEditor) View.GONE else View.VISIBLE
+            setOnClickListener {
+                projectExplorer.visibility =
+                    if (projectExplorer.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        editorHeader.addView(projectToggleButton, LinearLayout.LayoutParams(
+            dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        editorSection.addView(editorHeader, wrapContent())
         val tabScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
             addView(tabRow, LinearLayout.LayoutParams(
@@ -181,7 +219,92 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
         }
-        editorSection.addView(tabScroll, wrapContent())
+        editorPane.addView(tabScroll, wrapContent())
+
+        // 精簡工具列沿用 DroidPy EditorPane 的操作密度，不更換既有品牌配色。
+        val editorToolbar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        editorToolbar.addView(Button(activity).apply {
+            text = "搜尋"
+            contentDescription = "cpython.editor.search"
+            isAllCaps = false
+            minHeight = dp(36)
+            setOnClickListener { showSearchReplaceDialog(sourceEditor, ::updateDocumentStatus) }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        editorToolbar.addView(Button(activity).apply {
+            text = "整理"
+            contentDescription = "cpython.editor.format"
+            isAllCaps = false
+            minHeight = dp(36)
+            setOnClickListener {
+                val original = sourceEditor.text.toString()
+                val cursor = sourceEditor.selectionStart.coerceAtLeast(0)
+                val hadFinalNewline = original.endsWith("\n")
+                val cleaned = original.lines().joinToString("\n") { it.trimEnd() }
+                val formatted = cleaned.trimEnd() + if (hadFinalNewline) "\n" else ""
+                sourceEditor.setText(formatted)
+                sourceEditor.setSelection(cursor.coerceAtMost(formatted.length))
+                updateDocumentStatus()
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val symbolsToggleButton = Button(activity).apply {
+            text = "符號"
+            contentDescription = "cpython.editor.symbols"
+            isAllCaps = false
+            minHeight = dp(36)
+        }
+        editorToolbar.addView(symbolsToggleButton, LinearLayout.LayoutParams(
+            dp(64), LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+        editorPane.addView(editorToolbar, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+
+        val symbolBar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val symbolScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(symbolBar, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val editorSymbols = listOf("()", "[]", "{}", "''", "\"\"", ":", "=", "->", "#", "@", "_", "/")
+        editorSymbols.forEachIndexed { index, symbol ->
+            symbolBar.addView(Button(activity).apply {
+                text = symbol
+                contentDescription = "cpython.editor.symbol.$index"
+                isAllCaps = false
+                minWidth = dp(42)
+                minHeight = dp(36)
+                setOnClickListener {
+                    val start = sourceEditor.selectionStart.coerceAtLeast(0)
+                        .coerceAtMost(sourceEditor.text.length)
+                    val end = sourceEditor.selectionEnd.coerceAtLeast(start)
+                        .coerceAtMost(sourceEditor.text.length)
+                    sourceEditor.text.replace(start, end, symbol)
+                    val insidePair = symbol in setOf("()", "[]", "{}", "''", "\"\"")
+                    sourceEditor.setSelection((start + if (insidePair) 1 else symbol.length)
+                        .coerceAtMost(sourceEditor.text.length))
+                    sourceEditor.requestFocus()
+                    updateDocumentStatus()
+                }
+            }, LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(4) })
+        }
+        symbolsToggleButton.setOnClickListener {
+            symbolScroll.visibility = if (symbolScroll.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        editorPane.addView(symbolScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(2) })
 
         // 專案檔案清單只管理 Editor 文件，不接觸 Shell 或 PTY。
         val projectFileList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -197,7 +320,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             }
             if (files.isEmpty()) {
                 projectFileList.addView(TextView(activity).apply {
-                    text = "尚無專案檔案。按「新增 .py」建立第一個檔案。"
+                    text = "尚無專案檔案。按「＋」建立第一個檔案。"
                     textSize = 11f
                     setTextColor(MUTED_COLOR)
                     setPadding(dp(4), dp(8), dp(4), dp(8))
@@ -246,13 +369,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(activity).apply {
-                text = "專案檔案"
+                text = "專案"
                 textSize = 12f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(INK_COLOR)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             addView(Button(activity).apply {
-                text = "新增 .py"
+                text = "＋"
                 contentDescription = "cpython.project.create"
                 isAllCaps = false
                 minHeight = dp(36)
@@ -294,7 +417,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 }
             })
             addView(Button(activity).apply {
-                text = "重新整理"
+                text = "↻"
                 contentDescription = "cpython.project.refresh"
                 isAllCaps = false
                 minHeight = dp(36)
@@ -308,12 +431,12 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ))
         }
-        editorSection.addView(projectHeader, wrapContent())
-        editorSection.addView(projectScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
-        ).apply { topMargin = dp(3) })
+        projectExplorer.addView(projectHeader, wrapContent())
+        projectExplorer.addView(projectScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { topMargin = dp(4) })
         val projectSaveButton = Button(activity).apply {
-            text = "儲存目前專案檔"
+            text = "儲存"
             contentDescription = "cpython.project.save"
             isAllCaps = false
             minHeight = dp(40)
@@ -322,7 +445,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 if (file == null) {
                     AlertDialog.Builder(activity)
                         .setTitle("尚未加入專案")
-                        .setMessage("目前分頁是暫存文件。請先使用「新增 .py」建立專案檔，再將內容貼入該檔案。")
+                        .setMessage("目前分頁是暫存文件。請先使用「＋」建立專案檔，再將內容貼入該檔案。")
                         .setPositiveButton("確定", null)
                         .show()
                 } else {
@@ -344,10 +467,10 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 }
             }
         }
-        editorSection.addView(projectSaveButton, LinearLayout.LayoutParams(
+        projectExplorer.addView(projectSaveButton, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4) })
+        ).apply { topMargin = dp(6) })
 
         renderProjectFiles()
         val lineNumbers = TextView(activity).apply {
@@ -370,9 +493,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val editorRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         editorRow.addView(lineNumbers, LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT))
         editorRow.addView(sourceEditor, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        editorSection.addView(documentStatus, wrapContent())
+        editorPane.addView(documentStatus, wrapContent())
         updateDocumentStatus()
-        editorSection.addView(
+        editorPane.addView(
             editorRow,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -410,10 +533,10 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             text = "儲存檔案"; isAllCaps = false; minHeight = dp(48)
             setOnClickListener { onSaveFileClick() }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-        editorSection.addView(fileActions, LinearLayout.LayoutParams(
+        editorPane.addView(fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
-        editorSection.addView(actions, LinearLayout.LayoutParams(
+        editorPane.addView(actions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
@@ -440,7 +563,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 if (name.isNotEmpty()) onInstallPackage(name)
             }
         }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
-        editorSection.addView(packageRow, LinearLayout.LayoutParams(
+        editorPane.addView(packageRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
 
@@ -462,8 +585,30 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 ).coerceAtLeast(10f)
             }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        editorSection.addView(editorSettingsRow, LinearLayout.LayoutParams(
+        editorPane.addView(editorSettingsRow, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+
+        if (isWideEditor) {
+            editorBody.addView(projectExplorer, LinearLayout.LayoutParams(
+                dp(168), LinearLayout.LayoutParams.MATCH_PARENT
+            ))
+            editorBody.addView(View(activity).apply {
+                background = roundedSurface(PANEL_BORDER_COLOR, Color.TRANSPARENT, dp(1))
+            }, LinearLayout.LayoutParams(dp(1), LinearLayout.LayoutParams.MATCH_PARENT))
+            editorBody.addView(editorPane, LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 1f
+            ).apply { marginStart = dp(8) })
+        } else {
+            editorBody.addView(projectExplorer, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(156)
+            ))
+            editorBody.addView(editorPane, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+        }
+        editorSection.addView(editorBody, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ).apply { topMargin = dp(6) })
 
         return EditorWorkspaceViews(
@@ -472,6 +617,163 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             runButton = runButton,
             installWheelButton = installWheelButton
         )
+    }
+
+    /** 搜尋規則獨立於 Runtime；支援文字、正規表示式、大小寫與全字匹配。 */
+    private fun showSearchReplaceDialog(sourceEditor: EditText, onCursorChanged: () -> Unit) {
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val selectionStart = sourceEditor.selectionStart.coerceAtLeast(0)
+            .coerceAtMost(sourceEditor.text.length)
+        val selectionEnd = sourceEditor.selectionEnd.coerceAtLeast(selectionStart)
+            .coerceAtMost(sourceEditor.text.length)
+        val selectedText = sourceEditor.text.substring(selectionStart, selectionEnd)
+        val searchInput = EditText(activity).apply {
+            hint = "搜尋內容"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            if (selectedText.isNotBlank()) setText(selectedText)
+        }
+        val replaceInput = EditText(activity).apply {
+            hint = "取代為"
+            setSingleLine(true)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        val matchCase = CheckBox(activity).apply { text = "區分大小寫" }
+        val regex = CheckBox(activity).apply { text = "正規表示式" }
+        val wholeWord = CheckBox(activity).apply { text = "全字匹配" }
+        val status = TextView(activity).apply {
+            text = "可搜尋文字或正規表示式。"
+            textSize = 12f
+            setTextColor(MUTED_COLOR)
+            setPadding(0, dp(6), 0, dp(4))
+        }
+        content.addView(searchInput, wrapContent())
+        content.addView(replaceInput, wrapContent())
+        content.addView(matchCase, wrapContent())
+        content.addView(regex, wrapContent())
+        content.addView(wholeWord, wrapContent())
+        content.addView(status, wrapContent())
+
+        fun compileCurrentPattern(): Pattern? {
+            val query = searchInput.text.toString()
+            if (query.isEmpty()) {
+                status.text = "請先輸入搜尋內容。"
+                return null
+            }
+            return runCatching {
+                EditorSearchEngine.compile(
+                    query,
+                    EditorSearchOptions(
+                        matchCase = matchCase.isChecked,
+                        regex = regex.isChecked,
+                        wholeWord = wholeWord.isChecked
+                    )
+                )
+            }.onFailure { failure ->
+                status.text = when (failure) {
+                    is PatternSyntaxException -> "正規表示式錯誤：${failure.description}"
+                    else -> failure.message ?: failure.javaClass.simpleName
+                }
+            }.getOrNull()
+        }
+
+        fun findNext(pattern: Pattern): Boolean {
+            val text = sourceEditor.text.toString()
+            val start = sourceEditor.selectionEnd.takeIf { it >= 0 } ?: 0
+            val match = EditorSearchEngine.findNext(text, pattern, start)
+            if (match == null) {
+                status.text = "找不到符合項目。"
+                return false
+            }
+            sourceEditor.requestFocus()
+            sourceEditor.setSelection(match.start, match.end)
+            onCursorChanged()
+            val before = text.substring(0, match.start)
+            val line = before.count { it == '\n' } + 1
+            val lineStart = before.lastIndexOf('\n') + 1
+            val column = match.start - lineStart + 1
+            status.text = "已定位到第 $line 行、第 $column 列。"
+            return true
+        }
+
+        val actionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        actionRow.addView(Button(activity).apply {
+            text = "尋找下一個"
+            contentDescription = "cpython.editor.search.next"
+            isAllCaps = false
+            minHeight = dp(44)
+            setOnClickListener {
+                compileCurrentPattern()?.let(::findNext)
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionRow.addView(Button(activity).apply {
+            text = "取代"
+            contentDescription = "cpython.editor.search.replace"
+            isAllCaps = false
+            minHeight = dp(44)
+            setOnClickListener {
+                val pattern = compileCurrentPattern() ?: return@setOnClickListener
+                val oldText = sourceEditor.text.toString()
+                val start = sourceEditor.selectionStart
+                val end = sourceEditor.selectionEnd
+                val result = runCatching {
+                    EditorSearchEngine.replaceSelection(
+                        oldText,
+                        start,
+                        end,
+                        pattern,
+                        replaceInput.text.toString(),
+                        regexReplacement = regex.isChecked
+                    )
+                }.onFailure { failure ->
+                    status.text = failure.message ?: failure.javaClass.simpleName
+                }.getOrNull()
+                if (result == null) {
+                    status.text = "先選取一個搜尋結果，再按「取代」。"
+                } else {
+                    sourceEditor.setText(result.text)
+                    sourceEditor.setSelection(start.coerceAtMost(result.text.length))
+                    onCursorChanged()
+                    status.text = "已取代 1 個項目。"
+                }
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        actionRow.addView(Button(activity).apply {
+            text = "全部取代"
+            contentDescription = "cpython.editor.search.replace-all"
+            isAllCaps = false
+            minHeight = dp(44)
+            setOnClickListener {
+                val pattern = compileCurrentPattern() ?: return@setOnClickListener
+                val oldCursor = sourceEditor.selectionStart.coerceAtLeast(0)
+                val result = runCatching {
+                    EditorSearchEngine.replaceAll(
+                        sourceEditor.text.toString(),
+                        pattern,
+                        replaceInput.text.toString(),
+                        regexReplacement = regex.isChecked
+                    )
+                }.onFailure { failure ->
+                    status.text = failure.message ?: failure.javaClass.simpleName
+                }.getOrNull() ?: return@setOnClickListener
+                sourceEditor.setText(result.text)
+                sourceEditor.setSelection(oldCursor.coerceAtMost(result.text.length))
+                onCursorChanged()
+                status.text = "已全部取代 ${result.replacements} 個項目。"
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        content.addView(actionRow, wrapContent())
+
+        AlertDialog.Builder(activity)
+            .setTitle("搜尋／取代")
+            .setView(content)
+            .setPositiveButton("完成", null)
+            .show()
     }
 
     /** 編輯器面板維持獨立表面與一致留白。 */
