@@ -207,7 +207,7 @@ jobs:
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
       - name: Prepare Official CPython release signing key
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -237,7 +237,7 @@ jobs:
           echo "CPYTHON_RELEASE_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
           echo "Verified the configured Official CPython release Keystore and alias."
       - name: Build and verify R8-minified Official CPython release APK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         id: release_apk
         shell: bash
         env:
@@ -614,7 +614,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Upload signed Official CPython release APK artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
         with:
           name: cpython-android-release-${{ steps.build_number.outputs.build }}
