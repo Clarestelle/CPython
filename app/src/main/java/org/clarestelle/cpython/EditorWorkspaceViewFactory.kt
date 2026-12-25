@@ -43,7 +43,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.TOP or Gravity.START
             typeface = Typeface.MONOSPACE
-            textSize = 14f
+            textSize = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
+                .getFloat(EDITOR_FONT_SIZE_SP, 14f)
             minLines = 6
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setText(activity.getString(R.string.python_sample))
@@ -223,6 +224,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val EDITOR_PREFERENCES = "editor_preferences"
+        const val EDITOR_FONT_SIZE_SP = "font_size_sp"
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
         val ACCENT_SOFT_COLOR = Color.rgb(239, 232, 243)
         val INK_COLOR = Color.rgb(55, 47, 58)
