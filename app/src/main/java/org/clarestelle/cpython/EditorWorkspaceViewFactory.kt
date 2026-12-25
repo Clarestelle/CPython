@@ -13,6 +13,7 @@ import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.widget.Button
+import android.widget.HorizontalScrollView
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -95,6 +96,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         var activeTab = "main.py"
         tabs[activeTab] = sourceEditor.text.toString()
         val tabRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val tabButtons = mutableMapOf<String, Button>()
         val documentStatus = TextView(activity).apply {
             contentDescription = "cpython.editor.document-status"
             textSize = 11f
@@ -112,14 +114,22 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             val name = file?.name ?: activeTab
             documentStatus.text = "$name  ·  第 $line 行，第 $column 列  ·  ${if (dirty) "未儲存" else "已儲存"}"
         }
+        fun tabLabel(name: String): String {
+            val displayName = projectFilesByTab[name]?.name ?: name
+            val dirty = savedContents[name]?.let { it != tabs[name] } ?: true
+            return (if (name == activeTab) "● " else "") +
+                (if (dirty) "• " else "") + displayName
+        }
+        fun updateActiveTabLabel() {
+            tabButtons[activeTab]?.text = tabLabel(activeTab)
+        }
         fun renderTabs() {
             tabRow.removeAllViews()
+            tabButtons.clear()
             tabs.keys.forEach { name ->
                 val displayName = projectFilesByTab[name]?.name ?: name
-                val dirty = savedContents[name]?.let { it != tabs[name] } ?: true
-                tabRow.addView(Button(activity).apply {
-                    text = (if (name == activeTab) "● " else "") +
-                        (if (dirty) "• " else "") + displayName
+                val tabButton = Button(activity).apply {
+                    text = tabLabel(name)
                     contentDescription = "cpython.editor.tab.$displayName"
                     isAllCaps = false
                     minHeight = dp(40)
@@ -131,7 +141,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                         renderTabs()
                         updateDocumentStatus()
                     }
-                }, LinearLayout.LayoutParams(
+                }
+                tabButtons[name] = tabButton
+                tabRow.addView(tabButton, LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ))
@@ -162,7 +174,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
             wrapContent()
         )
-        editorSection.addView(tabRow, wrapContent())
+        val tabScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(tabRow, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        editorSection.addView(tabScroll, wrapContent())
 
         // 專案檔案清單只管理 Editor 文件，不接觸 Shell 或 PTY。
         val projectFileList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -343,7 +362,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 val lines = (e?.count { it == '\n' } ?: 0) + 1
                 lineNumbers.text = (1..lines).joinToString("\n")
                 tabs[activeTab] = e?.toString().orEmpty()
-                renderTabs()
+                updateActiveTabLabel()
                 updateDocumentStatus()
             }
         })
