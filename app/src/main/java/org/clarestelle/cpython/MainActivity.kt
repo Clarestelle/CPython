@@ -7,7 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
@@ -23,7 +23,7 @@ class MainActivity : Activity() {
     private var activityStateRestored = false
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
-    private lateinit var runButton: Button
+    private lateinit var runButton: ImageButton
     private lateinit var installWheelButton: Button
     private lateinit var executionOutputView: TextView
 
@@ -332,7 +332,13 @@ class MainActivity : Activity() {
         val app = application as CpythonApplication
         val installing = app.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING
         runButton.isEnabled = runtimeReady && !installing
-        runButton.text = getString(if (executionRunning) R.string.cancel_python else R.string.run_python)
+        runButton.setImageResource(
+            if (executionRunning) android.R.drawable.ic_media_pause
+            else android.R.drawable.ic_media_play
+        )
+        runButton.tooltipText = getString(
+            if (executionRunning) R.string.cancel_python else R.string.run_python
+        )
         installWheelButton.isEnabled = runtimeReady && !executionRunning && !installing
     }
 
