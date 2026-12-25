@@ -4,9 +4,19 @@ plugins {
 }
 
 val extractedRoot = rootProject.layout.buildDirectory.dir("official-cpython/extracted").get().asFile
+val supportedCpythonAbis = setOf("arm64-v8a", "x86_64")
+val targetCpythonAbi = providers.gradleProperty("cpythonTargetAbi")
+    .orElse("arm64-v8a")
+    .get()
+if (targetCpythonAbi !in supportedCpythonAbis) {
+    throw GradleException(
+        "Unsupported cpythonTargetAbi '$targetCpythonAbi'. " +
+            "Supported values: ${supportedCpythonAbis.joinToString()}."
+    )
+}
+// 每個 APK 只攜帶一種 ABI 的 CPython 標準庫擴充模組與 JNI 原生函式庫。
 val prefixes = mapOf(
-    "arm64-v8a" to File(extractedRoot, "arm64-v8a/prefix"),
-    "x86_64" to File(extractedRoot, "x86_64/prefix")
+    targetCpythonAbi to File(extractedRoot, "$targetCpythonAbi/prefix")
 )
 val missingPrefixes = prefixes.filterValues { !it.isDirectory }
 if (missingPrefixes.isNotEmpty()) {
@@ -58,7 +68,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            abiFilters += setOf("arm64-v8a", "x86_64")
+            abiFilters += setOf(targetCpythonAbi)
         }
         externalNativeBuild {
             cmake {

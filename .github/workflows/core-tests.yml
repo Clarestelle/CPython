@@ -153,56 +153,137 @@ jobs:
           echo "Allocated Official CPython APK build: $build_number"
       - name: Test runtime modules
         run: gradle --no-daemon :runtime-api:test :runtime-manager:test :package-manager:test
-      - name: Build Official CPython debug APK
-        run: gradle --no-daemon -PbuildNumber=${{ steps.build_number.outputs.build }} :app:assembleDebug
-      - name: Verify and name Official CPython APK
-        id: apk
+      - name: Build Official CPython debug APKs per ABI
+        id: build_debug_apks
         shell: bash
         env:
           BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
         run: |
           set -euo pipefail
           mkdir -p dist
+          for abi in arm64-v8a x86_64; do
+            echo "::group::Build Official CPython Debug APK for $abi"
+            gradle --no-daemon \
+              -PbuildNumber="$BUILD_NUMBER" \
+              -PcpythonTargetAbi="$abi" \
+              :app:assembleDebug
+
+            source_apk="app/build/outputs/apk/debug/app-debug.apk"
+            apk_name="CPython-0.1.0-alpha-debug-$abi-build-$BUILD_NUMBER.apk"
+            apk_path="dist/$apk_name"
+            if [[ ! -s "$source_apk" ]]; then
+              echo "::error::Gradle completed but Debug APK for $abi is missing or empty: $source_apk"
+              exit 1
+            fi
+            cp "$source_apk" "$apk_path"
+            if [[ ! -s "$apk_path" ]]; then
+              echo "::error::Debug APK copy for $abi is missing or empty: $apk_path"
+              exit 1
+            fi
+            echo "Created Debug APK for $abi: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
+            sha256sum "$apk_path"
+            echo "::endgroup::"
+          done
+      - name: Verify and name Official CPython Debug APKs per ABI
+        id: apk
+        shell: bash
+        env:
+          BUILD_NUMBER: ${{ steps.build_number.outputs.build }}
+        run: |
+          set -euo pipefail
           aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           if [[ -z "$aapt" || ! -x "$aapt" ]]; then
-            echo "::error::Android aapt tool was not found; cannot verify APK manifest."
+            echo "::error::Android aapt tool was not found; cannot verify APK manifests."
             exit 1
           fi
           if [[ -z "$apksigner" || ! -x "$apksigner" ]]; then
-            echo "::error::Android apksigner tool was not found; cannot verify APK signature."
+            echo "::error::Android apksigner tool was not found; cannot verify APK signatures."
             exit 1
           fi
 
-          source_apk="app/build/outputs/apk/debug/app-debug.apk"
-          apk_name="CPython-0.1.0-alpha-debug-build-$BUILD_NUMBER.apk"
-          apk_path="dist/$apk_name"
-          if [[ ! -s "$source_apk" ]]; then
-            echo "::error::Gradle completed but Official CPython APK is missing or empty: $source_apk"
-            exit 1
-          fi
-          cp "$source_apk" "$apk_path"
-          if [[ ! -s "$apk_path" ]]; then
-            echo "::error::Official CPython APK copy is missing or empty: $apk_path"
-            exit 1
-          fi
+          arm64_path=""
+          x86_64_path=""
+          for abi in arm64-v8a x86_64; do
+            apk_path="dist/CPython-0.1.0-alpha-debug-$abi-build-$BUILD_NUMBER.apk"
+            if [[ ! -s "$apk_path" ]]; then
+              echo "::error::Expected Debug APK for $abi is missing or empty: $apk_path"
+              exit 1
+            fi
 
-          badging="$("$aapt" dump badging "$apk_path")"
-          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
-            echo "::error::Official CPython APK versionCode does not match $BUILD_NUMBER."
-            exit 1
+            badging="$("$aapt" dump badging "$apk_path")"
+            printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
+              echo "::error::Debug APK for $abi has the wrong versionCode."
+              exit 1
+            }
+            printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
+              echo "::error::Debug APK for $abi has the wrong versionName."
+              exit 1
+            }
+            "$apksigner" verify --verbose --print-certs "$apk_path" || {
+              echo "::error::Debug APK signature verification failed: $apk_path"
+              exit 1
+            }
+
+            python - "$apk_path" "$abi" <<'PY'
+          import sys
+          import zipfile
+
+          apk_path, expected_abi = sys.argv[1:]
+          with zipfile.ZipFile(apk_path) as archive:
+              names = archive.namelist()
+          packaged_abis = {
+              name.split("/")[1]
+              for name in names
+              if name.startswith("lib/") and name.endswith(".so") and len(name.split("/")) >= 3
           }
-          printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
-            echo "::error::Official CPython APK versionName does not match 0.1.0-alpha."
+          if packaged_abis != {expected_abi}:
+              raise SystemExit(
+                  f"ERROR: {apk_path} must contain only {expected_abi}; found {sorted(packaged_abis)}"
+              )
+          foreign_marker = (
+              "x86_64-linux-android" if expected_abi == "arm64-v8a"
+              else "aarch64-linux-android"
+          )
+          foreign_assets = [
+              name for name in names
+              if name.startswith("assets/python/") and name.endswith(".so")
+              and foreign_marker in name
+          ]
+          if foreign_assets:
+              raise SystemExit(
+                  f"ERROR: {apk_path} contains {len(foreign_assets)} foreign-ABI Python extensions; "
+                  f"first={foreign_assets[0]}"
+              )
+          extension_count = sum(
+              1 for name in names
+              if name.startswith("assets/python/") and name.endswith(".so")
+          )
+          if extension_count == 0:
+              raise SystemExit(f"ERROR: No Python extension modules were packaged in {apk_path}")
+          print(
+              f"Verified ABI contents for {apk_path}: {expected_abi}, "
+              f"{len(packaged_abis)} native ABI directory, {extension_count} Python extension modules."
+          )
+          PY
+
+            if [[ "$abi" == "arm64-v8a" ]]; then
+              arm64_path="$apk_path"
+              echo "arm64_path=$apk_path" >> "$GITHUB_OUTPUT"
+            else
+              x86_64_path="$apk_path"
+              echo "x86_64_path=$apk_path" >> "$GITHUB_OUTPUT"
+            fi
+            echo "Verified Official CPython Debug APK for $abi: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
+            sha256sum "$apk_path"
+          done
+
+          if [[ -z "$arm64_path" || -z "$x86_64_path" ]]; then
+            echo "::error::Both ARM64 and x86_64 Debug APKs are required."
             exit 1
-          }
-          "$apksigner" verify --verbose --print-certs "$apk_path" || {
-            echo "::error::Official CPython APK signature verification failed: $apk_path"
-            exit 1
-          }
-          echo "Verified Official CPython APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
-          sha256sum "$apk_path"
-          echo "path=$apk_path" >> "$GITHUB_OUTPUT"
+          fi
+          echo "path=$arm64_path" >> "$GITHUB_OUTPUT"
+
       - name: Verify complete project checks
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
@@ -250,7 +331,7 @@ jobs:
           echo "CPYTHON_RELEASE_CERT_SHA256=$certificate_sha256" >> "$GITHUB_ENV"
           echo "Configured release Keystore certificate SHA-256: $certificate_sha256"
           echo "Verified the configured Official CPython release Keystore, alias, and certificate."
-      - name: Build and verify R8-minified Official CPython release APK
+      - name: Build and verify R8-minified Official CPython Release APKs per ABI
         if: >-
           (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
@@ -263,31 +344,53 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleRelease
-
-          source_apk="app/build/outputs/apk/release/app-release.apk"
-          mapping="app/build/outputs/mapping/release/mapping.txt"
-          if [[ ! -s "$source_apk" || ! -s "$mapping" ]]; then
-            echo "::error::Signed R8 APK or mapping is missing or empty."
+          mkdir -p dist
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          if [[ -z "$aapt" || ! -x "$aapt" || -z "$apksigner" || ! -x "$apksigner" ]]; then
+            echo "::error::Android aapt or apksigner tool was not found."
             exit 1
           fi
-          grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping" || {
-            echo "::error::Official R8 mapping does not preserve the JNI bridge class name."
-            exit 1
-          }
-          grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonRuntime -> org.clarestelle.cpython.official.OfficialCpythonRuntime:' "$mapping" || {
-            echo "::error::Official R8 mapping does not preserve the Official CPython Runtime Adapter."
-            exit 1
-          }
 
-          # 解析 R8 mapping，分別統計類別與成員的實際改名數量。
-          python - "$mapping" "$GITHUB_STEP_SUMMARY" <<'PY'
+          arm64_path=""
+          x86_64_path=""
+          for abi in arm64-v8a x86_64; do
+            echo "::group::Build and verify R8 Release APK for $abi"
+            gradle --no-daemon \
+              -PbuildNumber="$BUILD_NUMBER" \
+              -PcpythonTargetAbi="$abi" \
+              :app:assembleRelease
+
+            source_apk="app/build/outputs/apk/release/app-release.apk"
+            mapping="app/build/outputs/mapping/release/mapping.txt"
+            mapping_copy="dist/r8-mapping-$abi.txt"
+            if [[ ! -s "$source_apk" || ! -s "$mapping" ]]; then
+              echo "::error::R8 APK or mapping for $abi is missing or empty."
+              exit 1
+            fi
+            cp "$mapping" "$mapping_copy"
+            if [[ ! -s "$mapping_copy" ]]; then
+              echo "::error::R8 mapping copy for $abi is missing or empty."
+              exit 1
+            fi
+            grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping_copy" || {
+              echo "::error::Official R8 mapping for $abi does not preserve the JNI bridge class name."
+              exit 1
+            }
+            grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonRuntime -> org.clarestelle.cpython.official.OfficialCpythonRuntime:' "$mapping_copy" || {
+              echo "::error::Official R8 mapping for $abi does not preserve the Official CPython Runtime Adapter."
+              exit 1
+            }
+
+            # 每個 ABI 分別驗證 R8 mapping，避免只檢查最後一次建置輸出。
+            python - "$mapping_copy" "$GITHUB_STEP_SUMMARY" "$abi" <<'PY'
           import re
           import sys
           from pathlib import Path
 
           mapping_path = Path(sys.argv[1])
           summary_path = Path(sys.argv[2])
+          abi = sys.argv[3]
           if not mapping_path.is_file() or mapping_path.stat().st_size <= 0:
               raise SystemExit(f"ERROR: R8 mapping is missing or empty: {mapping_path}")
 
@@ -302,7 +405,6 @@ jobs:
           ):
               if not line or line.lstrip().startswith("#"):
                   continue
-
               if not line[0].isspace():
                   match = re.fullmatch(r"([^\s].*?)\s+->\s+([^\s]+):", line)
                   if match is None:
@@ -323,7 +425,6 @@ jobs:
               member_line = line.strip()
               if " -> " not in member_line:
                   continue
-
               original_member, mapped_member = member_line.rsplit(" -> ", 1)
               original_member = re.sub(r"^\d+:\d+:", "", original_member)
               original_member = re.sub(r":\d+:\d+$", "", original_member)
@@ -332,7 +433,6 @@ jobs:
                   original_name = method_match.group(1)
               else:
                   original_name = original_member.rsplit(None, 1)[-1]
-
               if not original_name or not mapped_member:
                   raise SystemExit(
                       f"ERROR: Invalid R8 member mapping at line {line_number}: {line}"
@@ -343,7 +443,6 @@ jobs:
 
           if class_count == 0:
               raise SystemExit("ERROR: R8 mapping contains no class mapping entries.")
-
           kept_class_count = class_count - obfuscated_class_count
           kept_member_count = member_count - obfuscated_member_count
           class_rate = obfuscated_class_count / class_count * 100
@@ -351,17 +450,17 @@ jobs:
               obfuscated_member_count / member_count * 100 if member_count else 0.0
           )
 
-          print(f"R8 class mappings: {class_count}")
-          print(f"R8 obfuscated classes: {obfuscated_class_count}")
-          print(f"R8 kept class names: {kept_class_count}")
-          print(f"R8 member mappings: {member_count}")
-          print(f"R8 obfuscated members: {obfuscated_member_count}")
-          print(f"R8 kept member names: {kept_member_count}")
-          print(f"R8 class obfuscation rate: {class_rate:.2f}%")
-          print(f"R8 member obfuscation rate: {member_rate:.2f}%")
+          print(f"R8 {abi} class mappings: {class_count}")
+          print(f"R8 {abi} obfuscated classes: {obfuscated_class_count}")
+          print(f"R8 {abi} kept class names: {kept_class_count}")
+          print(f"R8 {abi} member mappings: {member_count}")
+          print(f"R8 {abi} obfuscated members: {obfuscated_member_count}")
+          print(f"R8 {abi} kept member names: {kept_member_count}")
+          print(f"R8 {abi} class obfuscation rate: {class_rate:.2f}%")
+          print(f"R8 {abi} member obfuscation rate: {member_rate:.2f}%")
 
           lines = [
-              "## R8 mapping verification",
+              f"## R8 mapping verification ({abi})",
               "",
               "| Metric | Count |",
               "|---|---:|",
@@ -381,68 +480,75 @@ jobs:
                   "> R8 task execution alone is not evidence of effective name obfuscation.",
                   "",
               ])
-              print("::warning::R8 mapping contains no renamed classes or members.")
+              print(f"::warning::R8 mapping for {abi} contains no renamed classes or members.")
           else:
               lines.extend([
                   "> **Result: R8 mapping contains renamed classes and/or members.**",
                   "> This verifies name obfuscation entries; code/resource shrinking is a separate build output property.",
                   "",
               ])
-
           with summary_path.open("a", encoding="utf-8") as summary:
               summary.write("\n".join(lines))
           PY
 
-          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
-          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
-          if [[ -z "$aapt" || ! -x "$aapt" || -z "$apksigner" || ! -x "$apksigner" ]]; then
-            echo "::error::Android aapt or apksigner tool was not found."
-            exit 1
-          fi
-          badging="$("$aapt" dump badging "$source_apk")"
-          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
-            echo "::error::R8 APK versionCode does not match $BUILD_NUMBER."
-            exit 1
-          }
-          printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
-            echo "::error::R8 APK versionName does not match 0.1.0-alpha."
-            exit 1
-          }
-          "$apksigner" verify --verbose --print-certs "$source_apk" || {
-            echo "::error::R8 APK signature verification failed."
-            exit 1
-          }
-          cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | awk -F': ' '/certificate SHA-256 digest:/ { print $NF; exit }')"
-          if [[ -z "$cert_sha256" ]]; then
-            echo "::error::Could not read the R8 APK signing certificate SHA-256 fingerprint."
-            exit 1
-          fi
-          normalized_apk_cert="$(printf '%s' "$cert_sha256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          echo "Release APK certificate SHA-256: $normalized_apk_cert"
-          if [[ -z "${CPYTHON_RELEASE_CERT_SHA256:-}" || "$normalized_apk_cert" != "$CPYTHON_RELEASE_CERT_SHA256" ]]; then
-            echo "::error::Release APK certificate does not match the configured Official CPython Keystore certificate."
-            exit 1
-          fi
+            badging="$("$aapt" dump badging "$source_apk")"
+            printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
+              echo "::error::R8 APK for $abi has the wrong versionCode."
+              exit 1
+            }
+            printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
+              echo "::error::R8 APK for $abi has the wrong versionName."
+              exit 1
+            }
+            "$apksigner" verify --verbose --print-certs "$source_apk" || {
+              echo "::error::R8 APK signature verification failed for $abi."
+              exit 1
+            }
+            cert_sha256="$("$apksigner" verify --print-certs "$source_apk" | awk -F': ' '/certificate SHA-256 digest:/ { print $NF; exit }')"
+            if [[ -z "$cert_sha256" ]]; then
+              echo "::error::Could not read the R8 APK signing certificate SHA-256 fingerprint for $abi."
+              exit 1
+            fi
+            normalized_apk_cert="$(printf '%s' "$cert_sha256" | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            echo "Release APK ($abi) certificate SHA-256: $normalized_apk_cert"
+            if [[ -z "${CPYTHON_RELEASE_CERT_SHA256:-}" || "$normalized_apk_cert" != "$CPYTHON_RELEASE_CERT_SHA256" ]]; then
+              echo "::error::Release APK certificate for $abi does not match the configured Official CPython Keystore certificate."
+              exit 1
+            fi
 
-          mkdir -p dist
-          apk_name="CPython-0.1.0-alpha-build-$BUILD_NUMBER.apk"
-          apk_path="dist/$apk_name"
-          cp "$source_apk" "$apk_path"
-          if [[ ! -s "$apk_path" ]]; then
-            echo "::error::Final R8 APK is missing or empty: $apk_path"
+            apk_name="CPython-0.1.0-alpha-$abi-build-$BUILD_NUMBER.apk"
+            apk_path="dist/$apk_name"
+            cp "$source_apk" "$apk_path"
+            if [[ ! -s "$apk_path" ]]; then
+              echo "::error::Final R8 APK for $abi is missing or empty: $apk_path"
+              exit 1
+            fi
+            echo "Verified final R8-minified APK for $abi: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
+            sha256sum "$apk_path" "$mapping_copy"
+            if [[ "$abi" == "arm64-v8a" ]]; then
+              arm64_path="$apk_path"
+              echo "arm64_path=$apk_path" >> "$GITHUB_OUTPUT"
+            else
+              x86_64_path="$apk_path"
+              echo "x86_64_path=$apk_path" >> "$GITHUB_OUTPUT"
+            fi
+            echo "::endgroup::"
+          done
+
+          if [[ -z "$arm64_path" || -z "$x86_64_path" ]]; then
+            echo "::error::Both ARM64 and x86_64 Release APKs are required."
             exit 1
           fi
-          echo "Verified final R8-minified APK: $apk_path ($(stat -c '%s' "$apk_path") bytes)"
-          echo "Signing certificate SHA-256: $cert_sha256"
-          sha256sum "$apk_path" "$mapping"
-          echo "path=$apk_path" >> "$GITHUB_OUTPUT"
+          echo "path=$arm64_path" >> "$GITHUB_OUTPUT"
           echo "certificate_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
 
-      - name: Verify 16 KB native library compatibility in available Official CPython APK variants
+      - name: Verify 16 KB native library compatibility in per-ABI Official CPython APKs
         shell: bash
         env:
-          OFFICIAL_DEBUG_APK: ${{ steps.apk.outputs.path }}
-          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+          OFFICIAL_DEBUG_ARM64_APK: ${{ steps.apk.outputs.arm64_path }}
+          OFFICIAL_DEBUG_X86_64_APK: ${{ steps.apk.outputs.x86_64_path }}
+          OFFICIAL_RELEASE_ARM64_APK: ${{ steps.release_apk.outputs.arm64_path }}
+          OFFICIAL_RELEASE_X86_64_APK: ${{ steps.release_apk.outputs.x86_64_path }}
         run: |
           set -euo pipefail
           python - <<'PY'
@@ -453,27 +559,46 @@ jobs:
           import tempfile
           import zipfile
 
+          candidates = [
+              ("official-debug-arm64-v8a", "OFFICIAL_DEBUG_ARM64_APK"),
+              ("official-debug-x86_64", "OFFICIAL_DEBUG_X86_64_APK"),
+              ("official-release-arm64-v8a", "OFFICIAL_RELEASE_ARM64_APK"),
+              ("official-release-x86_64", "OFFICIAL_RELEASE_X86_64_APK"),
+          ]
           apk_paths = {
-              "official-debug": os.environ["OFFICIAL_DEBUG_APK"],
+              label: os.environ.get(variable, "").strip()
+              for label, variable in candidates
+              if os.environ.get(variable, "").strip()
           }
-          release_apk = os.environ.get("OFFICIAL_RELEASE_APK", "").strip()
-          if release_apk:
-              apk_paths["official-release"] = release_apk
-          page_size = 16 * 1024
-          expected_abis = {"arm64-v8a", "x86_64"}
+          if not apk_paths:
+              raise SystemExit("ERROR: No per-ABI APK paths were provided for 16 KB verification.")
 
+          page_size = 16 * 1024
           for label, apk_path in apk_paths.items():
+              expected_abi = "arm64-v8a" if "arm64-v8a" in label else "x86_64"
+              foreign_marker = (
+                  "x86_64-linux-android" if expected_abi == "arm64-v8a"
+                  else "aarch64-linux-android"
+              )
               if not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
                   raise SystemExit(f"ERROR: {label} APK is missing or empty: {apk_path}")
 
-              abi_counts = {abi: 0 for abi in expected_abis}
+              abi_count = 0
               elf_count = 0
               native_count = 0
+              extension_count = 0
 
               with zipfile.ZipFile(apk_path) as archive, open(apk_path, "rb") as apk_file:
                   for entry in archive.infolist():
                       if not entry.filename.endswith(".so"):
                           continue
+                      if entry.filename.startswith("assets/python/"):
+                          extension_count += 1
+                          if foreign_marker in entry.filename:
+                              raise SystemExit(
+                                  f"ERROR: {label} contains a foreign-ABI Python extension: "
+                                  f"{entry.filename}"
+                              )
                       payload = archive.read(entry)
                       if not payload.startswith(b"\x7fELF"):
                           raise SystemExit(
@@ -484,7 +609,7 @@ jobs:
                           native_file.write(payload)
                           native_file.flush()
                           result = subprocess.run(
-                              ["readelf", "-lW", native_file.name],
+                              ["readelf", "-h", "-lW", native_file.name],
                               check=False,
                               capture_output=True,
                               text=True,
@@ -493,6 +618,20 @@ jobs:
                           detail = result.stderr.strip() or result.stdout.strip()
                           raise SystemExit(
                               f"ERROR: readelf failed for {label}:{entry.filename}: {detail}"
+                          )
+
+                      expected_machine = (
+                          "AArch64" if expected_abi == "arm64-v8a"
+                          else "Advanced Micro Devices X86-64"
+                      )
+                      machine_match = re.search(
+                          r"^\s*Machine:\s*(.+)$", result.stdout, re.MULTILINE
+                      )
+                      if machine_match is None or machine_match.group(1).strip() != expected_machine:
+                          actual_machine = machine_match.group(1).strip() if machine_match else "unknown"
+                          raise SystemExit(
+                              f"ERROR: {label}:{entry.filename} has ELF machine "
+                              f"{actual_machine}; expected {expected_machine}."
                           )
 
                       load_alignments = []
@@ -506,7 +645,6 @@ jobs:
                                       f"ERROR: Cannot parse PT_LOAD alignment for "
                                       f"{label}:{entry.filename}: {line}"
                                   ) from failure
-
                       if not load_alignments:
                           raise SystemExit(
                               f"ERROR: No PT_LOAD segments found: {label}:{entry.filename}"
@@ -524,11 +662,12 @@ jobs:
 
                       if entry.filename.startswith("lib/"):
                           parts = entry.filename.split("/")
-                          if len(parts) < 3 or parts[1] not in expected_abis:
+                          if len(parts) < 3 or parts[1] != expected_abi:
                               raise SystemExit(
-                                  f"ERROR: Unexpected packaged native ABI path: {entry.filename}"
+                                  f"ERROR: {label} contains a native library for an unexpected ABI: "
+                                  f"{entry.filename}"
                               )
-                          abi_counts[parts[1]] += 1
+                          abi_count += 1
                           native_count += 1
                           if entry.compress_type != zipfile.ZIP_STORED:
                               raise SystemExit(
@@ -557,116 +696,121 @@ jobs:
                                   f"{label}:{entry.filename} offset={data_offset}"
                               )
 
-              missing_abis = sorted(
-                  abi for abi, count in abi_counts.items() if count == 0
-              )
-              if missing_abis:
+              if abi_count == 0 or native_count == 0:
                   raise SystemExit(
-                      f"ERROR: {label} APK is missing native libraries for ABI(s): "
-                      f"{', '.join(missing_abis)}"
+                      f"ERROR: {label} does not contain native libraries for {expected_abi}."
                   )
-
+              if extension_count == 0:
+                  raise SystemExit(
+                      f"ERROR: {label} does not contain Python extension modules for {expected_abi}."
+                  )
               print(
                   f"Verified {label}: {os.path.getsize(apk_path)} bytes, "
-                  f"{elf_count} ELF shared objects, {native_count} APK-native libraries, "
-                  "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a/x86_64."
+                  f"{elf_count} ELF shared objects, {native_count} packaged native libraries, "
+                  f"{extension_count} Python extension modules; only {expected_abi}; "
+                  "16 KB PT_LOAD and ZIP alignment passed."
               )
           PY
-      - name: Analyze Official CPython APK size composition
+      - name: Analyze per-ABI Official CPython APK size composition
         shell: bash
         env:
-          OFFICIAL_DEBUG_APK: ${{ steps.apk.outputs.path }}
-          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+          OFFICIAL_DEBUG_ARM64_APK: ${{ steps.apk.outputs.arm64_path }}
+          OFFICIAL_DEBUG_X86_64_APK: ${{ steps.apk.outputs.x86_64_path }}
+          OFFICIAL_RELEASE_ARM64_APK: ${{ steps.release_apk.outputs.arm64_path }}
+          OFFICIAL_RELEASE_X86_64_APK: ${{ steps.release_apk.outputs.x86_64_path }}
         run: |
           set -euo pipefail
-          apk_path="${OFFICIAL_RELEASE_APK:-$OFFICIAL_DEBUG_APK}"
-          if [[ -z "$apk_path" || ! -s "$apk_path" ]]; then
-            echo "::error::Cannot analyze APK size; selected APK is missing or empty: $apk_path"
-            exit 1
-          fi
-          python - "$apk_path" "$GITHUB_STEP_SUMMARY" <<'PY'
+          python - "$GITHUB_STEP_SUMMARY" <<'PY'
           import collections
           import os
           import sys
           import zipfile
           from pathlib import PurePosixPath
 
-          apk_path, summary_path = sys.argv[1:]
-          if not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
-              raise SystemExit(f"ERROR: APK is missing or empty: {apk_path}")
-
-          totals = collections.defaultdict(lambda: [0, 0, 0])
-          abi_extensions = collections.defaultdict(lambda: [0, 0, 0])
-          largest = []
-          with zipfile.ZipFile(apk_path) as archive:
-              for entry in archive.infolist():
-                  if entry.is_dir():
-                      continue
-                  path = PurePosixPath(entry.filename)
-                  top = path.parts[0] if path.parts else "(root)"
-                  group = top
-                  if entry.filename.startswith("assets/python/"):
-                      group = "assets/python (CPython standard library)"
-                  elif entry.filename.startswith("lib/"):
-                      group = "/".join(path.parts[:2])
-                  row = totals[group]
-                  row[0] += entry.compress_size
-                  row[1] += entry.file_size
-                  row[2] += 1
-
-                  if entry.filename.endswith(".so"):
-                      largest.append((entry.file_size, entry.compress_size, entry.filename))
-                      if entry.filename.startswith("assets/python/"):
-                          if "aarch64-linux-android" in entry.filename:
-                              key = "arm64-v8a Python extension modules in assets"
-                          elif "x86_64-linux-android" in entry.filename:
-                              key = "x86_64 Python extension modules in assets"
-                          else:
-                              key = "other ELF shared objects in assets"
-                          row = abi_extensions[key]
-                          row[0] += entry.compress_size
-                          row[1] += entry.file_size
-                          row[2] += 1
-
-          apk_size = os.path.getsize(apk_path)
-          lines = [
-              "## Official CPython APK size analysis",
-              "",
-              f"- APK: `{apk_path}`",
-              f"- APK file size: **{apk_size:,} bytes ({apk_size / 1024 / 1024:.2f} MiB)**",
-              "",
-              "| APK section | ZIP bytes | Uncompressed bytes | Files |",
-              "|---|---:|---:|---:|",
+          summary_path = sys.argv[1]
+          release_specs = [
+              ("Release ARM64", os.environ.get("OFFICIAL_RELEASE_ARM64_APK", "").strip()),
+              ("Release x86_64", os.environ.get("OFFICIAL_RELEASE_X86_64_APK", "").strip()),
           ]
-          for name, (compressed, raw, count) in sorted(
-              totals.items(), key=lambda item: item[1][0], reverse=True
-          ):
-              lines.append(
-                  f"| {name} | {compressed:,} | {raw:,} | {count:,} |"
-              )
-          lines.extend([
-              "",
-              "### ABI-specific Python extension modules stored in assets",
-              "",
-              "| Group | ZIP bytes | Uncompressed bytes | .so files |",
-              "|---|---:|---:|---:|",
-          ])
-          for name, (compressed, raw, count) in sorted(abi_extensions.items()):
-              lines.append(f"| {name} | {compressed:,} | {raw:,} | {count:,} |")
-          lines.extend([
-              "",
-              "### Largest native shared objects",
-              "",
-              "| File | Uncompressed bytes | ZIP bytes |",
-              "|---|---:|---:|",
-          ])
-          for raw, compressed, name in sorted(largest, reverse=True)[:20]:
-              lines.append(f"| `{name}` | {raw:,} | {compressed:,} |")
+          specs = [item for item in release_specs if item[1]]
+          if not specs:
+              specs = [
+                  ("Debug ARM64", os.environ.get("OFFICIAL_DEBUG_ARM64_APK", "").strip()),
+                  ("Debug x86_64", os.environ.get("OFFICIAL_DEBUG_X86_64_APK", "").strip()),
+              ]
+          if not specs or any(not path or not os.path.isfile(path) or os.path.getsize(path) <= 0 for _, path in specs):
+              raise SystemExit("ERROR: One or more per-ABI APKs are missing or empty for size analysis.")
 
-          report = "\n".join(lines) + "\n"
-          print(report)
-          with open(summary_path, "a", encoding="utf-8") as summary:
-              summary.write(report)
+          for label, apk_path in specs:
+              totals = collections.defaultdict(lambda: [0, 0, 0])
+              abi_extensions = collections.defaultdict(lambda: [0, 0, 0])
+              largest = []
+              with zipfile.ZipFile(apk_path) as archive:
+                  for entry in archive.infolist():
+                      if entry.is_dir():
+                          continue
+                      path = PurePosixPath(entry.filename)
+                      top = path.parts[0] if path.parts else "(root)"
+                      group = top
+                      if entry.filename.startswith("assets/python/"):
+                          group = "assets/python (CPython standard library)"
+                      elif entry.filename.startswith("lib/"):
+                          group = "/".join(path.parts[:2])
+                      row = totals[group]
+                      row[0] += entry.compress_size
+                      row[1] += entry.file_size
+                      row[2] += 1
+
+                      if entry.filename.endswith(".so"):
+                          largest.append((entry.file_size, entry.compress_size, entry.filename))
+                          if entry.filename.startswith("assets/python/"):
+                              if "aarch64-linux-android" in entry.filename:
+                                  key = "arm64-v8a Python extension modules in assets"
+                              elif "x86_64-linux-android" in entry.filename:
+                                  key = "x86_64 Python extension modules in assets"
+                              else:
+                                  key = "other ELF shared objects in assets"
+                              row = abi_extensions[key]
+                              row[0] += entry.compress_size
+                              row[1] += entry.file_size
+                              row[2] += 1
+
+              apk_size = os.path.getsize(apk_path)
+              lines = [
+                  f"## Official CPython APK size analysis — {label}",
+                  "",
+                  f"- APK: {apk_path}",
+                  f"- APK file size: **{apk_size:,} bytes ({apk_size / 1024 / 1024:.2f} MiB)**",
+                  "",
+                  "| APK section | ZIP bytes | Uncompressed bytes | Files |",
+                  "|---|---:|---:|---:|",
+              ]
+              for name, (compressed, raw, count) in sorted(
+                  totals.items(), key=lambda item: item[1][0], reverse=True
+              ):
+                  lines.append(f"| {name} | {compressed:,} | {raw:,} | {count:,} |")
+              lines.extend([
+                  "",
+                  "### ABI-specific Python extension modules stored in assets",
+                  "",
+                  "| Group | ZIP bytes | Uncompressed bytes | .so files |",
+                  "|---|---:|---:|---:|",
+              ])
+              for name, (compressed, raw, count) in sorted(abi_extensions.items()):
+                  lines.append(f"| {name} | {compressed:,} | {raw:,} | {count:,} |")
+              lines.extend([
+                  "",
+                  "### Largest native shared objects",
+                  "",
+                  "| File | Uncompressed bytes | ZIP bytes |",
+                  "|---|---:|---:|",
+              ])
+              for raw, compressed, name in sorted(largest, reverse=True)[:20]:
+                  lines.append(f"| {name} | {raw:,} | {compressed:,} |")
+              report = "\n".join(lines) + "\n"
+              print(report)
+              with open(summary_path, "a", encoding="utf-8") as summary:
+                  summary.write(report)
           PY
 
       # Emulator 37.x 在 TCG 模式下冷啟動極慢；先啟用 runner 已存在的 KVM 裝置。
@@ -703,7 +847,7 @@ jobs:
         if: ${{ false }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.arm64_path }}
         with:
           api-level: 35
           system-image-api-level: 35
@@ -735,7 +879,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpython-pr-debug-validation-${{ steps.build_number.outputs.build }}
-          path: ${{ steps.apk.outputs.path }}
+          path: |
+            ${{ steps.apk.outputs.arm64_path }}
+            ${{ steps.apk.outputs.x86_64_path }}
           if-no-files-found: error
           retention-days: 7
       - name: Upload same-repository PR Release APK signed with configured Keystore
@@ -743,7 +889,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpython-pr-release-signed-${{ steps.build_number.outputs.build }}
-          path: ${{ steps.release_apk.outputs.path }}
+          path: |
+            ${{ steps.release_apk.outputs.arm64_path }}
+            ${{ steps.release_apk.outputs.x86_64_path }}
           if-no-files-found: error
           retention-days: 7
       - name: Upload directly installable Official CPython Release APK
@@ -751,7 +899,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: cpython-android-release-${{ steps.build_number.outputs.build }}
-          path: ${{ steps.release_apk.outputs.path }}
+          path: |
+            ${{ steps.release_apk.outputs.arm64_path }}
+            ${{ steps.release_apk.outputs.x86_64_path }}
           if-no-files-found: error
           retention-days: 14
       - name: Remove temporary release Keystore
