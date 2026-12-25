@@ -51,7 +51,7 @@ class CpythonApplication : Application() {
 
     /** App-scoped PTY owner; changing Activities does not terminate the interactive Shell. */
     internal val terminalSessionCoordinator: TerminalSessionCoordinator by lazy {
-        TerminalSessionCoordinator(filesDir)
+        TerminalSessionCoordinator().apply { configurePersistence(filesDir) }
     }
 
     @Synchronized
