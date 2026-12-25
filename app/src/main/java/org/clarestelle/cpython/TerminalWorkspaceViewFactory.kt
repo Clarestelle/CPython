@@ -16,6 +16,7 @@ import android.widget.TextView
 /** 終端機工作區的 UI 契約；不暴露編輯器狀態或 Python 編輯控制。 */
 internal data class TerminalWorkspaceViews(
     val panel: LinearLayout,
+    val statusView: TextView,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
     val sendTerminalCommandButton: Button
@@ -25,8 +26,17 @@ internal data class TerminalWorkspaceViews(
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onTerminalCommand: (String) -> Unit,
-        onClearOutput: (() -> Unit)? = null
+        onClearOutput: (() -> Unit)? = null,
+        showStatusView: Boolean = true
     ): TerminalWorkspaceViews {
+        val statusView = TextView(activity).apply {
+            contentDescription = "cpython.terminal.status"
+            text = "正在啟動互動式 Shell…"
+            textSize = 12f
+            setTextColor(MUTED_COLOR)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = roundedSurface(Color.rgb(239, 243, 237), PANEL_BORDER_COLOR, dp(10))
+        }
         val outputView = TerminalTextView(activity).apply {
             // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
             contentDescription = "cpython.terminal.output"
@@ -64,6 +74,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentDescription = "cpython.terminal.send"
             isAllCaps = false
             minHeight = dp(48)
+            isEnabled = false
             setOnClickListener {
                 val command = terminalCommandInput.text.toString()
                 if (command.isNotBlank()) onTerminalCommand(command)
@@ -106,6 +117,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         panel.addView(terminalHeadingRow, wrapContent())
+        if (showStatusView) {
+            panel.addView(statusView, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) })
+        }
         panel.addView(outputScroll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ).apply { topMargin = dp(8) })
@@ -115,6 +132,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
 
         return TerminalWorkspaceViews(
             panel = panel,
+            statusView = statusView,
             outputView = outputView,
             terminalCommandInput = terminalCommandInput,
             sendTerminalCommandButton = sendTerminalCommandButton

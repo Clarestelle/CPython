@@ -572,6 +572,103 @@ jobs:
                   "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a/x86_64."
               )
           PY
+      - name: Analyze Official CPython APK size composition
+        shell: bash
+        env:
+          OFFICIAL_DEBUG_APK: ${{ steps.apk.outputs.path }}
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+        run: |
+          set -euo pipefail
+          apk_path="${OFFICIAL_RELEASE_APK:-$OFFICIAL_DEBUG_APK}"
+          if [[ -z "$apk_path" || ! -s "$apk_path" ]]; then
+            echo "::error::Cannot analyze APK size; selected APK is missing or empty: $apk_path"
+            exit 1
+          fi
+          python - "$apk_path" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import collections
+          import os
+          import sys
+          import zipfile
+          from pathlib import PurePosixPath
+
+          apk_path, summary_path = sys.argv[1:]
+          if not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
+              raise SystemExit(f"ERROR: APK is missing or empty: {apk_path}")
+
+          totals = collections.defaultdict(lambda: [0, 0, 0])
+          abi_extensions = collections.defaultdict(lambda: [0, 0, 0])
+          largest = []
+          with zipfile.ZipFile(apk_path) as archive:
+              for entry in archive.infolist():
+                  if entry.is_dir():
+                      continue
+                  path = PurePosixPath(entry.filename)
+                  top = path.parts[0] if path.parts else "(root)"
+                  group = top
+                  if entry.filename.startswith("assets/python/"):
+                      group = "assets/python (CPython standard library)"
+                  elif entry.filename.startswith("lib/"):
+                      group = "/".join(path.parts[:2])
+                  row = totals[group]
+                  row[0] += entry.compress_size
+                  row[1] += entry.file_size
+                  row[2] += 1
+
+                  if entry.filename.endswith(".so"):
+                      largest.append((entry.file_size, entry.compress_size, entry.filename))
+                      if entry.filename.startswith("assets/python/"):
+                          if "aarch64-linux-android" in entry.filename:
+                              key = "arm64-v8a Python extension modules in assets"
+                          elif "x86_64-linux-android" in entry.filename:
+                              key = "x86_64 Python extension modules in assets"
+                          else:
+                              key = "other ELF shared objects in assets"
+                          row = abi_extensions[key]
+                          row[0] += entry.compress_size
+                          row[1] += entry.file_size
+                          row[2] += 1
+
+          apk_size = os.path.getsize(apk_path)
+          lines = [
+              "## Official CPython APK size analysis",
+              "",
+              f"- APK: `{apk_path}`",
+              f"- APK file size: **{apk_size:,} bytes ({apk_size / 1024 / 1024:.2f} MiB)**",
+              "",
+              "| APK section | ZIP bytes | Uncompressed bytes | Files |",
+              "|---|---:|---:|---:|",
+          ]
+          for name, (compressed, raw, count) in sorted(
+              totals.items(), key=lambda item: item[1][0], reverse=True
+          ):
+              lines.append(
+                  f"| {name} | {compressed:,} | {raw:,} | {count:,} |"
+              )
+          lines.extend([
+              "",
+              "### ABI-specific Python extension modules stored in assets",
+              "",
+              "| Group | ZIP bytes | Uncompressed bytes | .so files |",
+              "|---|---:|---:|---:|",
+          ])
+          for name, (compressed, raw, count) in sorted(abi_extensions.items()):
+              lines.append(f"| {name} | {compressed:,} | {raw:,} | {count:,} |")
+          lines.extend([
+              "",
+              "### Largest native shared objects",
+              "",
+              "| File | Uncompressed bytes | ZIP bytes |",
+              "|---|---:|---:|",
+          ])
+          for raw, compressed, name in sorted(largest, reverse=True)[:20]:
+              lines.append(f"| `{name}` | {raw:,} | {compressed:,} |")
+
+          report = "\\n".join(lines) + "\\n"
+          print(report)
+          with open(summary_path, "a", encoding="utf-8") as summary:
+              summary.write(report)
+          PY
+
       # Emulator 37.x 在 TCG 模式下冷啟動極慢；先啟用 runner 已存在的 KVM 裝置。
       - name: Enable KVM for Android emulator
         if: ${{ false }}

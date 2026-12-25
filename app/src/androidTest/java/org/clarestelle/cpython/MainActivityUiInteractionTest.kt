@@ -54,17 +54,17 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
             capture(device, context, evidenceDirectory, "02-main-ready.png")
 
-            // 進入獨立 Terminal Activity；Editor 頁面不應同時掛載在視窗樹中。
+            // 進入獨立 Terminal workspace；Editor 頁面不應同時掛載在視窗樹中。
             val openTerminal = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-            ) { "Editor page did not expose its Terminal navigation action." }
+                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
+            ) { "Editor workspace did not expose its Terminal navigation action." }
             assertTrue(
-                "Terminal command input must not exist on the Editor page.",
+                "Terminal command input must not exist on the Editor workspace.",
                 device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
             )
             openTerminal.click()
             assertTrue(
-                "Editor source view remained attached after opening the separate Terminal page.",
+                "Editor source view remained attached after opening the separate Terminal workspace.",
                 device.wait(Until.gone(By.desc("cpython.editor")), 5_000L)
             )
             val terminalInput = requireNotNull(
@@ -96,24 +96,24 @@ class MainActivityUiInteractionTest {
             )
             capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
 
-            // 返回 Editor 時 Terminal Activity 會離開前景，但 Application 持有的 PTY 不會關閉。
+            // 返回 Editor 時 Terminal workspace 會離開前景，但 Application 持有的 PTY 不會關閉。
             val returnToEditor = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Terminal page did not expose its Editor navigation action." }
+            ) { "Terminal workspace did not expose its Editor navigation action." }
             returnToEditor.click()
             assertTrue(
-                "Terminal command input remained attached to the Editor page.",
+                "Terminal command input remained attached to the Editor workspace.",
                 device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
             )
             val reopenTerminal = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-            ) { "Editor page lost its Terminal navigation action." }
+                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
+            ) { "Editor workspace lost its Terminal navigation action." }
             reopenTerminal.click()
             val preservedTerminalOutput = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
-            ) { "Terminal page could not be reopened." }
+            ) { "Terminal workspace could not be reopened." }
             assertTrue(
-                "PTY output history was lost after leaving and reopening the Terminal Activity.",
+                "PTY output history was lost after leaving and switching back to the Terminal workspace.",
                 device.wait(
                     Until.hasObject(By.textContains("CPYTHON_TERMINAL_UI_OK")),
                     5_000L
@@ -121,7 +121,7 @@ class MainActivityUiInteractionTest {
             )
             val returnToEditorAgain = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Terminal page did not expose its Editor navigation action after reopening." }
+            ) { "Terminal workspace did not expose its Editor navigation action after reopening." }
             returnToEditorAgain.click()
             val editor = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
@@ -146,12 +146,12 @@ class MainActivityUiInteractionTest {
                 device.wait(Until.gone(By.desc("cpython.editor.output")), 2_000L)
             )
             assertTrue(
-                "Terminal output view must not be attached to the Editor page.",
+                "Terminal output view must not be attached to the Editor workspace.",
                 device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
             )
             val openTerminalForPythonOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-            ) { "Editor page did not expose Terminal after Python execution." }
+                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
+            ) { "Editor workspace did not expose Terminal after Python execution." }
             openTerminalForPythonOutput.click()
             val sharedTerminalOutput = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)

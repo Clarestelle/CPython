@@ -20,11 +20,17 @@ class MainActivity : Activity() {
     private var runtimeReady = false
     private var executionRunning = false
     private var wheelInstallSubscription: AutoCloseable? = null
+    private var terminalSubscription: AutoCloseable? = null
+    private var lastRenderedTerminalOutput = ""
     private var activityStateRestored = false
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
     private lateinit var installWheelButton: Button
+    private lateinit var terminalStatusView: TextView
+    private lateinit var terminalOutputView: TerminalTextView
+    private lateinit var terminalCommandInput: EditText
+    private lateinit var sendTerminalCommandButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,35 +74,63 @@ class MainActivity : Activity() {
             ::renderWheelInstallSnapshot,
             emitCurrent = emitCurrentSnapshot
         )
+        terminalSubscription?.close()
+        terminalSubscription = app.terminalSessionCoordinator.observe(::renderTerminalSnapshot)
+        app.terminalSessionCoordinator.start()
     }
 
     override fun onStop() {
         wheelInstallSubscription?.close()
         wheelInstallSubscription = null
+        terminalSubscription?.close()
+        terminalSubscription = null
         runCatching { (application as CpythonApplication).terminalSessionCoordinator.persist() }
             .onFailure { failure -> Log.e(TAG, "Unable to persist shared Terminal output.", failure) }
         super.onStop()
     }
 
     private fun buildContent() {
-        // 啟動頁只建立 Editor；Terminal 由獨立 Activity 顯示與管理。
-        val views = EditorScreenViewFactory(this).create(
+        // 主工作區同時保留 Editor 與 Terminal；手機切換、平板橫向並列。
+        val app = application as CpythonApplication
+        val views = WorkspaceViewFactory(this).create(
             onRunClick = {
                 if (executionRunning) cancelSource() else executeSource()
             },
             onInstallWheelClick = ::openWheelPicker,
+            onTerminalCommand = { command ->
+                if (app.terminalSessionCoordinator.sendCommand(command)) {
+                    terminalCommandInput.text.clear()
+                } else {
+                    terminalStatusView.text = "Shell 尚未就緒，命令未送出。"
+                }
+            },
             onSaveFileClick = ::saveFilePicker,
             onOpenFileClick = ::openFilePicker,
             onInstallPackage = ::installPackageFromPyPi,
-            onOpenTerminal = {
-                startActivity(Intent(this, TerminalActivity::class.java))
-            }
+            onClearOutput = app.terminalSessionCoordinator::clearOutput
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
         runButton = views.runButton
         installWheelButton = views.installWheelButton
+        terminalStatusView = views.terminalStatusView
+        terminalOutputView = views.outputView
+        terminalCommandInput = views.terminalCommandInput
+        sendTerminalCommandButton = views.sendTerminalCommandButton
         setContentView(views.root)
+    }
+
+    private fun renderTerminalSnapshot(snapshot: TerminalSessionSnapshot) {
+        if (!::terminalOutputView.isInitialized) return
+        if (snapshot.output.startsWith(lastRenderedTerminalOutput)) {
+            val appended = snapshot.output.substring(lastRenderedTerminalOutput.length)
+            if (appended.isNotEmpty()) terminalOutputView.appendTerminalText(appended)
+        } else {
+            terminalOutputView.replaceTerminalText(snapshot.output)
+        }
+        lastRenderedTerminalOutput = snapshot.output
+        terminalStatusView.text = snapshot.status
+        sendTerminalCommandButton.isEnabled = snapshot.ready
     }
 
     private fun initializeRuntime() {

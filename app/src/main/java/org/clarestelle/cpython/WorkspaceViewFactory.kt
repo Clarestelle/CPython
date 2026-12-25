@@ -2,11 +2,14 @@ package org.clarestelle.cpython
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -19,6 +22,7 @@ internal data class WorkspaceViews(
     val sourceEditor: EditText,
     val runButton: Button,
     val installWheelButton: Button,
+    val terminalStatusView: TextView,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
     val sendTerminalCommandButton: Button
@@ -32,7 +36,8 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         onTerminalCommand: (String) -> Unit,
         onSaveFileClick: () -> Unit = {},
         onOpenFileClick: () -> Unit = {},
-        onInstallPackage: (String) -> Unit = {}
+        onInstallPackage: (String) -> Unit = {},
+        onClearOutput: (() -> Unit)? = null
     ): WorkspaceViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -72,7 +77,9 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             bottomMargin = dp(12)
         })
 
-        val wideLayout = activity.resources.configuration.screenWidthDp >= 600
+        val configuration = activity.resources.configuration
+        val wideLayout = configuration.smallestScreenWidthDp >= 600 &&
+            configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val workspace = LinearLayout(activity).apply {
             orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }
@@ -91,8 +98,12 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val installWheelButton = editorViews.installWheelButton
 
         // 終端機 UI 由獨立 Factory 建立；Activity 僅持有介面供生命週期協調。
-        val terminalViews = TerminalWorkspaceViewFactory(activity).create(onTerminalCommand)
+        val terminalViews = TerminalWorkspaceViewFactory(activity).create(
+            onTerminalCommand = onTerminalCommand,
+            onClearOutput = onClearOutput
+        )
         val outputSection = terminalViews.panel
+        val terminalStatusView = terminalViews.statusView
         val outputView = terminalViews.outputView
         val terminalCommandInput = terminalViews.terminalCommandInput
         val sendTerminalCommandButton = terminalViews.sendTerminalCommandButton
@@ -137,13 +148,53 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         terminalWorkspaceButton.setOnClickListener { showWorkspace(false) }
 
         if (wideLayout) {
-            workspaceNavigation.visibility = View.GONE
-            workspace.addView(editorSection, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 1.15f
-            ).apply { marginEnd = dp(8) })
-            workspace.addView(outputSection, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.MATCH_PARENT, 0.85f
-            ).apply { marginStart = dp(8) })
+            // DroidPy 的平板橫向工作區：兩個獨立窗格，中間保留可拖曳分隔帶。
+            val editorParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 0.58f
+            ).apply { marginEnd = dp(2) }
+            val terminalParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.MATCH_PARENT, 0.42f
+            ).apply { marginStart = dp(2) }
+            val divider = FrameLayout(activity).apply {
+                contentDescription = "cpython.workspace.split-divider"
+                addView(
+                    View(activity).apply {
+                        background = roundedSurface(
+                            Color.rgb(194, 184, 199),
+                            Color.TRANSPARENT,
+                            dp(8)
+                        )
+                    },
+                    FrameLayout.LayoutParams(dp(4), dp(48), Gravity.CENTER)
+                )
+                var dragStartX = 0f
+                var dragStartRatio = 0.58f
+                setOnTouchListener { _, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            dragStartX = event.rawX
+                            dragStartRatio = editorParams.weight
+                            true
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val availableWidth = (workspace.width - dp(24)).coerceAtLeast(1)
+                            val ratio = (
+                                dragStartRatio + (event.rawX - dragStartX) / availableWidth
+                            ).coerceIn(0.25f, 0.75f)
+                            editorParams.weight = ratio
+                            terminalParams.weight = 1f - ratio
+                            editorSection.layoutParams = editorParams
+                            outputSection.layoutParams = terminalParams
+                            true
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                        else -> false
+                    }
+                }
+            }
+            workspace.addView(editorSection, editorParams)
+            workspace.addView(divider, LinearLayout.LayoutParams(dp(24), LinearLayout.LayoutParams.MATCH_PARENT))
+            workspace.addView(outputSection, terminalParams)
         } else {
             showWorkspace(true)
             workspace.addView(editorSection, LinearLayout.LayoutParams(
@@ -152,13 +203,16 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             workspace.addView(outputSection, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
             ))
-            root.addView(workspaceNavigation, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) })
         }
         root.addView(workspace, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        if (!wideLayout) {
+            // 手機導航固定在工作區底部，讓 Editor 與 Terminal 各自取得最大內容高度。
+            root.addView(workspaceNavigation, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) })
+        }
 
         return WorkspaceViews(
             root = root,
@@ -166,6 +220,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             sourceEditor = sourceEditor,
             runButton = runButton,
             installWheelButton = installWheelButton,
+            terminalStatusView = terminalStatusView,
             outputView = outputView,
             terminalCommandInput = terminalCommandInput,
             sendTerminalCommandButton = sendTerminalCommandButton

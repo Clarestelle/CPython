@@ -24,22 +24,30 @@ class TerminalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildContent()
-        terminalSubscription = terminalCoordinator.observe { snapshot ->
-            if (destroyed) return@observe
-            // 增量追加保留 TerminalTextView 的 ANSI/UTF-8 畫面狀態；清空或截斷才完整重建。
-            if (snapshot.output.startsWith(lastRenderedOutput)) {
-                val appended = snapshot.output.substring(lastRenderedOutput.length)
-                if (appended.isNotEmpty()) outputView.appendTerminalText(appended)
-            } else {
-                outputView.replaceTerminalText(snapshot.output)
-            }
-            lastRenderedOutput = snapshot.output
-            statusView.text = snapshot.status
-            sendTerminalCommandButton.isEnabled = snapshot.ready
-            val parent = outputView.parent as? android.widget.ScrollView
-            parent?.post { parent.fullScroll(android.view.View.FOCUS_DOWN) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (terminalSubscription == null) {
+            terminalSubscription = terminalCoordinator.observe(::renderTerminalSnapshot)
+            terminalCoordinator.start()
         }
-        terminalCoordinator.start()
+    }
+
+    private fun renderTerminalSnapshot(snapshot: TerminalSessionSnapshot) {
+        if (destroyed) return
+        // 增量追加保留 TerminalTextView 的 ANSI/UTF-8 畫面狀態；清空或截斷才完整重建。
+        if (snapshot.output.startsWith(lastRenderedOutput)) {
+            val appended = snapshot.output.substring(lastRenderedOutput.length)
+            if (appended.isNotEmpty()) outputView.appendTerminalText(appended)
+        } else {
+            outputView.replaceTerminalText(snapshot.output)
+        }
+        lastRenderedOutput = snapshot.output
+        statusView.text = snapshot.status
+        sendTerminalCommandButton.isEnabled = snapshot.ready
+        val parent = outputView.parent as? android.widget.ScrollView
+        parent?.post { parent.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun buildContent() {
@@ -91,7 +99,8 @@ class TerminalActivity : Activity() {
                     statusView.text = "Shell 尚未就緒，命令未送出。"
                 }
             },
-            onClearOutput = terminalCoordinator::clearOutput
+            onClearOutput = terminalCoordinator::clearOutput,
+            showStatusView = false
         )
         outputView = views.outputView
         terminalCommandInput = views.terminalCommandInput
