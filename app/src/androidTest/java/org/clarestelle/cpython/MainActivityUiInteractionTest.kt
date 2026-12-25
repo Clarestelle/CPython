@@ -27,6 +27,28 @@ class MainActivityUiInteractionTest {
         val run = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
         ) { "Run action was not found." }
+        val settings = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
+        ) { "Settings action was not found." }
+        val primaryRow = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.primary-actions")), 10_000L)
+        ) { "Primary action row was not found." }
+        val secondaryRow = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.secondary-actions")), 10_000L)
+        ) { "Secondary action row was not found." }
+        assertTrue(
+            "Settings and Run must have the same touch target size.",
+            settings.visibleBounds.width() == run.visibleBounds.width() &&
+                settings.visibleBounds.height() == run.visibleBounds.height()
+        )
+        assertTrue(
+            "Settings and Run must share the primary action row.",
+            settings.visibleBounds.centerY() == run.visibleBounds.centerY()
+        )
+        assertTrue(
+            "File and Terminal actions must be on a separate lower row.",
+            secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom
+        )
 
         val readyDeadline = SystemClock.uptimeMillis() + 45_000L
         while (!run.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
@@ -61,6 +83,14 @@ class MainActivityUiInteractionTest {
         val shellInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
         ) { "Terminal command input was not found." }
+        assertTrue(
+            "Terminal command input must retain usable width on the current screen.",
+            shellInput.visibleBounds.width() >= device.displayWidth / 5
+        )
+        assertTrue(
+            "Terminal output viewport must occupy substantially more height than the command row.",
+            terminalOutput.visibleBounds.height() > shellInput.visibleBounds.height() * 2
+        )
         shellInput.setText("printf 'CPYTHON_SHELL_OUTPUT_OK\\n'")
         val send = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
@@ -88,9 +118,6 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
         ) { "Terminal native back action was not found." }
         backToEditor.click()
-        val settings = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
-        ) { "Editor Settings entry was not found." }
         settings.click()
 
         assertTrue(
