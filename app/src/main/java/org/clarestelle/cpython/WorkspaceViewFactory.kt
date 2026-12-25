@@ -15,6 +15,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toolbar
+import android.text.Editable
+import android.text.TextWatcher
+import android.text.Spannable
+import android.text.style.ForegroundColorSpan
 
 /** Activity 與畫面分離：此類別只負責建立原生 Android 工作區元件。 */
 internal data class WorkspaceViews(
@@ -96,6 +100,18 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             isVerticalScrollBarEnabled = true
             // 保留 EditText 原生輸入與游標行為，僅整理輸入區的表面層次。
             background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(e: Editable?) {
+                    if (e == null) return
+                    val kw = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
+                    e.getSpans(0, e.length, ForegroundColorSpan::class.java).forEach { e.removeSpan(it) }
+                    kw.findAll(e).forEach { m ->
+                        e.setSpan(ForegroundColorSpan(Color.rgb(105, 82, 119)), m.range.first, m.range.last + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                }
+            })
         }
 
         val runButton = Button(activity).apply {
