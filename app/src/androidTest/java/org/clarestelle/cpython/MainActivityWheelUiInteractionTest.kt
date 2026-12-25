@@ -142,13 +142,9 @@ class MainActivityWheelUiInteractionTest {
             captureAndPublish(device, context, evidenceDirectory, "08-wheel-ui-installed.png")
             UiTestSupport.recoverLauncherAnrIfPresent(device)
 
-            // 安裝訊息留在狀態列；切回獨立編輯器驗證 import 與執行。
-            val editorTab = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Editor workspace tab was not found after Wheel installation." }
-            editorTab.click()
+            // Wheel 安裝後仍停留在獨立 Editor Activity，直接驗證套件可匯入與執行。
             val editor = requireNotNull(
-                device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
+                device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
             ) { "Python source editor was not found after Wheel installation." }
             editor.click()
             editor.setText("import $distribution; print($distribution.VALUE)")

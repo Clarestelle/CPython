@@ -7,13 +7,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 import org.clarestelle.cpython.api.PythonExecutionResult
-import org.clarestelle.cpython.terminal.TerminalSessionController
-import org.clarestelle.cpython.terminal.Utf8StreamDecoder
 
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
@@ -28,12 +25,7 @@ class MainActivity : Activity() {
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: Button
     private lateinit var installWheelButton: Button
-    private lateinit var outputView: TerminalTextView
-    private var terminalUtf8Decoder = Utf8StreamDecoder()
-    private lateinit var terminalCommandInput: EditText
-    private lateinit var sendTerminalCommandButton: Button
-    private var terminalController: TerminalSessionController? = null
-    private var terminalReady = false
+    private lateinit var executionOutputView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,7 +36,7 @@ class MainActivity : Activity() {
                 if (snapshot != null) {
                     activityStateRestored = true
                     sourceEditor.setText(snapshot.source)
-                    outputView.replaceTerminalText(snapshot.output)
+                    executionOutputView.text = snapshot.output
                     statusView.text = snapshot.status
                 } else {
                     Log.w(TAG, "Activity state restore was requested, but no saved state file exists.")
@@ -57,7 +49,6 @@ class MainActivity : Activity() {
                     }
             }
         }
-        startTerminalSession()
         initializeRuntime()
     }
 
@@ -85,92 +76,25 @@ class MainActivity : Activity() {
     }
 
     private fun buildContent() {
-        // Activity 只接收畫面元件與事件；所有 UI 建構集中在獨立的 WorkspaceViewFactory。
-        val views = WorkspaceViewFactory(this).create(
+        // 啟動頁只建立 Editor；Terminal 由獨立 Activity 顯示與管理。
+        val views = EditorScreenViewFactory(this).create(
             onRunClick = {
                 if (executionRunning) cancelSource() else executeSource()
             },
             onInstallWheelClick = ::openWheelPicker,
-            onTerminalCommand = ::sendTerminalCommand,
             onSaveFileClick = ::saveFilePicker,
             onOpenFileClick = ::openFilePicker,
-            onInstallPackage = ::installPackageFromPyPi
+            onInstallPackage = ::installPackageFromPyPi,
+            onOpenTerminal = {
+                startActivity(Intent(this, TerminalActivity::class.java))
+            }
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
         runButton = views.runButton
         installWheelButton = views.installWheelButton
-        outputView = views.outputView
-        terminalCommandInput = views.terminalCommandInput
-        sendTerminalCommandButton = views.sendTerminalCommandButton
+        executionOutputView = views.executionOutputView
         setContentView(views.root)
-    }
-
-    /** 啟動獨立 PTY Shell；所有 Listener 回呼都切回 Android 主執行緒。 */
-    private fun startTerminalSession() {
-        val controller = TerminalSessionController(object : TerminalSessionController.Listener {
-            override fun onStarted(processId: Int) {
-                mainHandler.post {
-                    if (activityDestroyed) return@post
-                    terminalReady = true
-                    // Terminal 連線狀態由 Shell 提示字元與輸入按鈕呈現，不覆蓋 Runtime/Wheel 狀態。
-                    sendTerminalCommandButton.isEnabled = true
-                }
-            }
-
-            override fun onOutput(bytes: ByteArray) {
-                mainHandler.post {
-                    if (activityDestroyed) return@post
-                    outputView.appendTerminalText(terminalUtf8Decoder.decode(bytes))
-                    val scrollParent = outputView.parent as? android.widget.ScrollView
-                    scrollParent?.post { scrollParent.fullScroll(View.FOCUS_DOWN) }
-                }
-            }
-
-            override fun onClosed(exitCode: Int?) {
-                mainHandler.post {
-                    if (activityDestroyed) return@post
-                    terminalReady = false
-                    outputView.appendTerminalText(terminalUtf8Decoder.finish())
-                    outputView.appendTerminalText("\n[Shell 已結束：${exitCode ?: "unknown"}]\n")
-                    sendTerminalCommandButton.isEnabled = false
-                }
-            }
-
-            override fun onFailure(failure: Throwable) {
-                Log.e(TAG, "Terminal PTY operation failed.", failure)
-                mainHandler.post {
-                    if (activityDestroyed) return@post
-                    terminalReady = false
-                    outputView.appendTerminalText("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
-                    sendTerminalCommandButton.isEnabled = false
-                }
-            }
-        })
-        terminalController = controller
-        sendTerminalCommandButton.isEnabled = false
-        try {
-            controller.start()
-        } catch (failure: Exception) {
-            Log.e(TAG, "Unable to start Terminal PTY session.", failure)
-            outputView.appendTerminalText("Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}\n")
-        }
-    }
-
-    /** 命令明確附加換行後才送進互動式 Shell。 */
-    private fun sendTerminalCommand(command: String) {
-        val controller = terminalController
-        if (!terminalReady || controller == null) {
-            statusView.text = "Terminal 尚未就緒，命令未送出。"
-            return
-        }
-        try {
-            controller.sendText(command + "\n")
-            terminalCommandInput.text.clear()
-        } catch (failure: Exception) {
-            Log.e(TAG, "Unable to send command to Terminal.", failure)
-            statusView.text = "Terminal 命令送出失敗：${failure.message ?: failure.javaClass.simpleName}"
-        }
     }
 
     private fun initializeRuntime() {
@@ -229,7 +153,7 @@ class MainActivity : Activity() {
                         R.string.runtime_execution_failed,
                         failure.message ?: failure.javaClass.simpleName
                     )
-                    outputView.appendTerminalText("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                    executionOutputView.append("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
                 }
             }
         }
@@ -401,7 +325,7 @@ class MainActivity : Activity() {
             // 大型文字寫入 App 私有檔案；Bundle 僅攜帶小型恢復標記。
             activityStateStore.save(
                 source = sourceEditor.text.toString(),
-                output = outputView.text.toString(),
+                output = executionOutputView.text.toString(),
                 status = statusView.text.toString()
             )
             outState.putBoolean(STATE_FILE_SAVED, true)
@@ -420,7 +344,7 @@ class MainActivity : Activity() {
         } else {
             getString(R.string.runtime_execution_failed, result.exitCode.toString())
         }
-        outputView.appendTerminalText(buildString {
+        executionOutputView.append(buildString {
             append("\n[Python 執行結果]\n")
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
@@ -440,9 +364,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         activityDestroyed = true
-        terminalReady = false
-        terminalController?.close()
-        terminalController = null
         super.onDestroy()
     }
 

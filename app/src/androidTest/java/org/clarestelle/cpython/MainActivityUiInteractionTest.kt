@@ -54,14 +54,22 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
             capture(device, context, evidenceDirectory, "02-main-ready.png")
 
-            // 手機工作區先切換到獨立 Terminal；Shell 輸入不屬於程式碼編輯器。
-            val terminalTab = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
-            ) { "Terminal workspace tab was not found." }
-            terminalTab.click()
+            // 進入獨立 Terminal Activity；Editor 頁面不應同時掛載在視窗樹中。
+            val openTerminal = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
+            ) { "Editor page did not expose its Terminal navigation action." }
+            assertTrue(
+                "Terminal command input must not exist on the Editor page.",
+                device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
+            )
+            openTerminal.click()
+            assertTrue(
+                "Editor source view remained attached after opening the separate Terminal page.",
+                device.wait(Until.gone(By.desc("cpython.editor")), 5_000L)
+            )
             val terminalInput = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
-            ) { "Terminal command input was not found." }
+            ) { "Terminal command input was not found on its independent page." }
             terminalInput.setText("printf 'CPYTHON_TERMINAL_UI_OK\\n'")
             val sendTerminalCommand = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
@@ -88,27 +96,36 @@ class MainActivityUiInteractionTest {
             )
             capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
 
-            // 切換工作區不應銷毀 PTY 或清空其輸出；來回切換後驗證同一個 Shell 畫面仍在。
-            val editorTab = requireNotNull(
+            // 返回 Editor 時 Terminal Activity 會離開前景，但 Application 持有的 PTY 不會關閉。
+            val returnToEditor = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Editor workspace tab was not found." }
-            editorTab.click()
+            ) { "Terminal page did not expose its Editor navigation action." }
+            returnToEditor.click()
             assertTrue(
-                "Terminal command input remained visible while the editor workspace was active.",
+                "Terminal command input remained attached to the Editor page.",
                 device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
             )
-            val terminalTabAgain = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
-            ) { "Terminal workspace tab disappeared after switching to the editor." }
-            terminalTabAgain.click()
+            val reopenTerminal = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
+            ) { "Editor page lost its Terminal navigation action." }
+            reopenTerminal.click()
+            val preservedTerminalOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
+            ) { "Terminal page could not be reopened." }
             assertTrue(
-                "Terminal output was lost after switching workspaces.",
-                device.wait(Until.hasObject(By.textContains("CPYTHON_TERMINAL_UI_OK")), 5_000L)
+                "PTY output history was lost after leaving and reopening the Terminal Activity.",
+                device.wait(
+                    Until.hasObject(By.textContains("CPYTHON_TERMINAL_UI_OK")),
+                    5_000L
+                ) && preservedTerminalOutput.text.contains("CPYTHON_TERMINAL_UI_OK")
             )
-            editorTab.click()
+            val returnToEditorAgain = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
+            ) { "Terminal page did not expose its Editor navigation action after reopening." }
+            returnToEditorAgain.click()
             val editor = requireNotNull(
-                device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
-            ) { "Python source editor was not found." }
+                device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
+            ) { "Python source editor was not restored after returning from Terminal." }
             editor.click()
             editor.setText("print('CPYTHON_UI_BUTTON_EXECUTION_OK')")
             device.pressBack()
@@ -125,6 +142,28 @@ class MainActivityUiInteractionTest {
                     Until.hasObject(By.textContains("CPYTHON_UI_BUTTON_EXECUTION_OK")),
                     45_000L
                 )
+            )
+            val editorOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.editor.output")), 10_000L)
+            ) { "Python execution output view was not found in the Editor page." }
+            assertTrue(
+                "Python stdout was not routed to the Editor result area.",
+                editorOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
+            )
+            assertTrue(
+                "Terminal output view must not be attached to the Editor page.",
+                device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
+            )
+            val editorOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.editor.output")), 10_000L)
+            ) { "Python execution output view was not found in the Editor page." }
+            assertTrue(
+                "Python stdout was not routed to the Editor result area.",
+                editorOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
+            )
+            assertTrue(
+                "Terminal output view must not be attached to the Editor page.",
+                device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
             )
             // Python 結果已出現後，先解除可能重新彈出的 Launcher ANR 系統視窗。
             UiTestSupport.recoverLauncherAnrIfPresent(device)

@@ -23,7 +23,10 @@ internal data class TerminalWorkspaceViews(
 
 /** 終端機專屬 UI 建立器；PTY/session 仍由既有 TerminalSessionController 管理。 */
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
-    fun create(onTerminalCommand: (String) -> Unit): TerminalWorkspaceViews {
+    fun create(
+        onTerminalCommand: (String) -> Unit,
+        onClearOutput: (() -> Unit)? = null
+    ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
             // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
             contentDescription = "cpython.terminal.output"
@@ -96,7 +99,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 contentDescription = "cpython.terminal.clear"
                 isAllCaps = false
                 minHeight = dp(40)
-                setOnClickListener { outputView.clearTerminal() }
+                setOnClickListener {
+                    if (onClearOutput != null) onClearOutput.invoke()
+                    else outputView.clearTerminal()
+                }
             }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         panel.addView(terminalHeadingRow, wrapContent())

@@ -49,6 +49,11 @@ class CpythonApplication : Application() {
         WheelInstallCoordinator(this)
     }
 
+    /** App-scoped PTY owner; changing Activities does not terminate the interactive Shell. */
+    internal val terminalSessionCoordinator: TerminalSessionCoordinator by lazy {
+        TerminalSessionCoordinator()
+    }
+
     @Synchronized
     fun ensureRuntime(): RuntimeManagerSnapshot {
         val current = runtimeManager.snapshot()

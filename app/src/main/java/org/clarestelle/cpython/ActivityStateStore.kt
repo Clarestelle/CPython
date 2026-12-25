@@ -13,8 +13,11 @@ import java.util.zip.CheckedOutputStream
 data class ActivityStateSnapshot(val source: String, val output: String, val status: String)
 
 /** 用 AtomicFile 將大型 Activity 文字狀態存入 App 私有目錄。 */
-internal class ActivityStateStore(filesDirectory: File) {
-    private val stateFile = File(filesDirectory, FILE_NAME)
+internal class ActivityStateStore(
+    filesDirectory: File,
+    fileName: String = FILE_NAME
+) {
+    private val stateFile = File(filesDirectory, fileName)
     private val atomicFile = AtomicFile(stateFile)
 
     fun save(source: String, output: String, status: String) {
