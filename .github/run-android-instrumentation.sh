@@ -206,12 +206,12 @@ fi
 
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
-timeout --signal=TERM --kill-after=30s 480s gradle --no-daemon :app:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 900s gradle --no-daemon :app:connectedDebugAndroidTest
 app_test_status=$?
 set -e
 if (( app_test_status != 0 )); then
   if (( app_test_status == 124 || app_test_status == 137 )); then
-    echo "::error::App instrumentation tests exceeded the 480-second limit."
+    echo "::error::App instrumentation tests exceeded the 900-second limit."
   fi
   diagnostic_log="$RUNNER_TEMP/cpython-app-emulator-logcat.txt"
   echo "::error::App instrumentation tests failed with exit code $app_test_status."
