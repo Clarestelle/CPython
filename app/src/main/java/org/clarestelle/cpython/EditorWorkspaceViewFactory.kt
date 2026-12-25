@@ -109,9 +109,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     isAllCaps = false
                     minHeight = dp(36)
                     setTextColor(if (name == activeDocument) ACCENT_COLOR else MUTED_COLOR)
-                    backgroundTintList = ColorStateList.valueOf(
-                        if (name == activeDocument) TAB_ACTIVE else TAB_BACKGROUND
-                    )
+                    // 分頁保留選取文字提示，不再建立獨立色塊表面。
+                    backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+                    background = null
                     setOnClickListener {
                         documents[activeDocument] = sourceEditor.text.toString()
                         activeDocument = name
@@ -126,7 +126,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 contentDescription = "cpython.editor.new-document"
                 isAllCaps = false
                 minWidth = dp(40)
-                minHeight = dp(36)
+                minHeight = dp(40)
+                background = null
                 setOnClickListener {
                     documents[activeDocument] = sourceEditor.text.toString()
                     var index = documents.size + 1
@@ -192,14 +193,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             ) {
                 documents[activeDocument] = sourceEditor.text.toString()
                 onSaveFileClick()
-            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            // 保留唯一一層工作區表面；編輯器與行號區不再各自套卡片。
-            background = roundedSurface(PANEL_BACKGROUND, dp(14))
+            setPadding(dp(2), 0, dp(2), 0)
+            // 工作區透明並沿用 Activity 根背景；整頁只保留一張背景表面。
+            background = null
             addView(tabScroll, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(4)
                 bottomMargin = dp(6)
@@ -258,9 +259,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         const val EDITOR_PREFERENCES = "editor_preferences"
         const val EDITOR_FONT_SIZE_SP = "font_size_sp"
         val KEYWORDS = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
-        val PANEL_BACKGROUND = Color.rgb(255, 253, 250)
-        val TAB_ACTIVE = Color.rgb(239, 232, 243)
-        val TAB_BACKGROUND = Color.rgb(246, 243, 239)
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
         val KEYWORD_COLOR = Color.rgb(105, 82, 119)
         val MUTED_COLOR = Color.rgb(132, 121, 132)
