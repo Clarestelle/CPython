@@ -51,6 +51,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 onOpenSettings,
                 primary = true
             ), LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(android.view.View(activity), LinearLayout.LayoutParams(0, 1, 1f))
         }
         // 附加操作另列，不再與設定／執行混排。
         toolbarActions.contentDescription = "cpython.editor.secondary-actions"
