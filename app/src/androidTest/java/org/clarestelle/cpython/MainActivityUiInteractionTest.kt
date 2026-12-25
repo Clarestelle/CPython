@@ -54,7 +54,11 @@ class MainActivityUiInteractionTest {
             assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
             capture(device, context, evidenceDirectory, "02-main-ready.png")
 
-            // 從真正的 PTY Shell 輸入命令，並確認回傳行而非只看到命令回顯。
+            // 手機工作區先切換到獨立 Terminal；Shell 輸入不屬於程式碼編輯器。
+            val terminalTab = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.workspace.terminal")), 10_000L)
+            ) { "Terminal workspace tab was not found." }
+            terminalTab.click()
             val terminalInput = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
             ) { "Terminal command input was not found." }
@@ -84,7 +88,11 @@ class MainActivityUiInteractionTest {
             )
             capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
 
-            // 透過 UIAutomator 實際點擊編輯器並輸入程式碼，再收起鍵盤。
+            // 返回獨立編輯器，再透過 UIAutomator 輸入 Python 程式碼。
+            val editorTab = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
+            ) { "Editor workspace tab was not found." }
+            editorTab.click()
             val editor = requireNotNull(
                 device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000L)
             ) { "Python source editor was not found." }
