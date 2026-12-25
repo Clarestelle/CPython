@@ -151,8 +151,8 @@ jobs:
           fi
           echo "build=$build_number" >> "$GITHUB_OUTPUT"
           echo "Allocated Official CPython APK build: $build_number"
-      - name: Test runtime modules
-        run: gradle --no-daemon :runtime-api:test :runtime-manager:test :package-manager:test
+      - name: Test runtime and app modules
+        run: gradle --no-daemon :runtime-api:test :runtime-manager:test :package-manager:test :app:testDebugUnitTest
       - name: Build Official CPython debug APK
         run: gradle --no-daemon -PbuildNumber=${{ steps.build_number.outputs.build }} :app:assembleDebug
       - name: Verify and name Official CPython APK
