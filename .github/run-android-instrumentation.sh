@@ -89,7 +89,7 @@ echo "Android emulator is stable: API $detected_api; $required_stable_checks con
 
 # 先驗收獨立 PTY/Shell 核心；此測試不依賴 CPython 初始化或編輯器 UI。
 set +e
-timeout --signal=TERM --kill-after=30s 300s gradle --no-daemon :terminal-core:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 300s gradle --parallel --build-cache :terminal-core:connectedDebugAndroidTest
 terminal_test_status=$?
 set -e
 if (( terminal_test_status != 0 )); then
@@ -127,7 +127,7 @@ fi
 
 # 先驗證 Runtime 模組本身；外層 timeout 防止 Instrumentation／Gradle 永久等待。
 set +e
-timeout --signal=TERM --kill-after=30s 480s gradle --no-daemon :official-cpython-runtime:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 480s gradle --parallel --build-cache :official-cpython-runtime:connectedDebugAndroidTest
 runtime_test_status=$?
 set -e
 if (( runtime_test_status != 0 )); then
@@ -206,7 +206,7 @@ fi
 
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
-timeout --signal=TERM --kill-after=30s 900s gradle --no-daemon :app:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 900s gradle --parallel --build-cache :app:connectedDebugAndroidTest
 app_test_status=$?
 set -e
 if (( app_test_status != 0 )); then
