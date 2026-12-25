@@ -94,6 +94,8 @@ kotlin {
 }
 
 dependencies {
+    // App 模組的 JVM 單元測試使用 JUnit 4；Instrumentation 測試仍獨立使用 AndroidX Test。
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":runtime-manager"))
     implementation(project(":official-cpython-runtime"))
     implementation(project(":package-manager"))
