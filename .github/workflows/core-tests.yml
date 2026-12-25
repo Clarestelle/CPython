@@ -207,7 +207,9 @@ jobs:
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
       - name: Prepare Official CPython release signing key
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -248,7 +250,9 @@ jobs:
           echo "CPYTHON_RELEASE_CERT_SHA256=$certificate_sha256" >> "$GITHUB_ENV"
           echo "Verified the configured Official CPython release Keystore, alias, and certificate."
       - name: Build and verify R8-minified Official CPython release APK
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         id: release_apk
         shell: bash
         env:
@@ -627,12 +631,20 @@ jobs:
           path: ${{ runner.temp }}/cpython-runtime-diagnostics/
           if-no-files-found: warn
           retention-days: 7
-      - name: Upload PR Debug validation APK (not a release-signed artifact)
-        if: github.event_name == 'pull_request'
+      - name: Upload PR Debug validation APK (fork PR only; not release-signed)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
         uses: actions/upload-artifact@v4
         with:
           name: cpython-pr-debug-validation-${{ steps.build_number.outputs.build }}
           path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload same-repository PR Release APK signed with configured Keystore
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-pr-release-signed-${{ steps.build_number.outputs.build }}
+          path: ${{ steps.release_apk.outputs.path }}
           if-no-files-found: error
           retention-days: 7
       - name: Upload directly installable Official CPython Release APK
