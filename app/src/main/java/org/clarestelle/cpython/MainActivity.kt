@@ -337,9 +337,12 @@ class MainActivity : Activity() {
             if (executionRunning) android.R.drawable.ic_media_pause
             else android.R.drawable.ic_media_play
         )
-        runButton.tooltipText = getString(
-            if (executionRunning) R.string.cancel_python else R.string.run_python
-        )
+        // Tooltip 僅在 API 26+ 設定；API 24/25 仍保留圖示與無障礙描述。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runButton.tooltipText = getString(
+                if (executionRunning) R.string.cancel_python else R.string.run_python
+            )
+        }
         installWheelButton.isEnabled = runtimeReady && !executionRunning && !installing
     }
 
