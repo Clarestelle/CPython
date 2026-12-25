@@ -40,20 +40,27 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setSubtitleTextColor(Color.rgb(132, 121, 132))
             setBackgroundColor(Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
-            addView(Button(activity).apply {
-                text = "設定"
-                contentDescription = "cpython.open-settings"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener { onOpenSettings() }
-            }, android.widget.Toolbar.LayoutParams(dp(76), -2, Gravity.END))
-            addView(Button(activity).apply {
-                text = "終端機"
-                contentDescription = "cpython.open-terminal"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener { onOpenTerminal() }
-            }, android.widget.Toolbar.LayoutParams(dp(88), -2, Gravity.END))
+            val actions = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Button(activity).apply {
+                    text = "設定"
+                    contentDescription = "cpython.open-settings"
+                    isAllCaps = false
+                    minHeight = dp(44)
+                    setOnClickListener { onOpenSettings() }
+                }, LinearLayout.LayoutParams(dp(76), -2))
+                addView(Button(activity).apply {
+                    text = "終端機"
+                    contentDescription = "cpython.open-terminal"
+                    isAllCaps = false
+                    minHeight = dp(44)
+                    setOnClickListener { onOpenTerminal() }
+                }, LinearLayout.LayoutParams(dp(88), -2))
+            }
+            addView(actions, android.widget.Toolbar.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
+            ))
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
 
