@@ -288,25 +288,6 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         }
 
         val outputSection = createPanel()
-        outputSection.addView(
-            sectionHeading("終端機", "互動式 Android Shell · PTY"),
-            wrapContent()
-        )
-        outputSection.addView(
-            outputScroll,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            ).apply { topMargin = dp(8) }
-        )
-        outputSection.addView(
-            terminalCommandRow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-        )
 
         // 套件安裝與編輯器字體控制屬於編輯工作區，不放在 Terminal 區域。
         val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
