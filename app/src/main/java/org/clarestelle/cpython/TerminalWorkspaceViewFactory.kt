@@ -27,7 +27,7 @@ internal data class TerminalWorkspaceViews(
 /** Full-screen terminal workspace with a persistent output viewport and a dedicated command row. */
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
-        onTerminalCommand: (String) -> Unit,
+        onTerminalCommand: (String) -> Boolean,
         onClearOutput: (() -> Unit)? = null
     ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
@@ -65,20 +65,50 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = roundedSurface(INPUT_BACKGROUND, INPUT_BORDER, dp(10))
         }
+        val commandHistory = TerminalCommandHistory()
+        fun setCommandInput(value: String) {
+            terminalCommandInput.setText(value)
+            terminalCommandInput.setSelection(value.length)
+        }
+        fun submitCurrentCommand() {
+            val command = terminalCommandInput.text.toString()
+            if (command.isBlank()) return
+            if (onTerminalCommand(command)) {
+                commandHistory.record(command)
+                terminalCommandInput.text.clear()
+            }
+        }
+        val historyUpButton = Button(activity).apply {
+            text = "↑"
+            contentDescription = "cpython.terminal.history-up"
+            isAllCaps = false
+            minWidth = dp(44)
+            minHeight = dp(48)
+            setOnClickListener {
+                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+            }
+        }
+        val historyDownButton = Button(activity).apply {
+            text = "↓"
+            contentDescription = "cpython.terminal.history-down"
+            isAllCaps = false
+            minWidth = dp(44)
+            minHeight = dp(48)
+            setOnClickListener {
+                commandHistory.next()?.let(::setCommandInput)
+            }
+        }
+
         val sendTerminalCommandButton = Button(activity).apply {
             text = "執行"
             contentDescription = "cpython.terminal.send"
             isAllCaps = false
             minHeight = dp(48)
-            setOnClickListener {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
-            }
+            setOnClickListener { submitCurrentCommand() }
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
+                submitCurrentCommand()
                 true
             } else false
         }
@@ -94,9 +124,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(PROMPT_COLOR)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(28), dp(48)))
+            addView(historyUpButton, LinearLayout.LayoutParams(dp(44), -2).apply { marginEnd = dp(4) })
             addView(terminalCommandInput, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(8) })
+            ).apply { marginEnd = dp(4) })
+            addView(historyDownButton, LinearLayout.LayoutParams(dp(44), -2).apply { marginEnd = dp(4) })
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(
                 dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
             ))
