@@ -324,6 +324,22 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.85f
             ).apply { topMargin = dp(8) })
         }
+        val settingsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        settingsRow.addView(Button(activity).apply {
+            text = "字體＋"; isAllCaps = false; minHeight = dp(40)
+            setOnClickListener { sourceEditor.textSize = (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) + 1f }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        settingsRow.addView(Button(activity).apply {
+            text = "字體－"; isAllCaps = false; minHeight = dp(40)
+            setOnClickListener { sourceEditor.textSize = ((sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) - 1f).coerceAtLeast(10f) }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        settingsRow.addView(Button(activity).apply {
+            text = "清空輸出"; isAllCaps = false; minHeight = dp(40)
+            setOnClickListener { outputView.replaceTerminalText("") }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        root.addView(settingsRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(8) })
         root.addView(workspace, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             0,
