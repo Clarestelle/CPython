@@ -47,7 +47,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             textSize = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
                 .getFloat(EDITOR_FONT_SIZE_SP, 14f)
             minLines = 12
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setText(activity.getString(R.string.python_sample))
             hint = activity.getString(R.string.code_editor_hint)
             isVerticalScrollBarEnabled = true
@@ -213,7 +213,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             background = roundedSurface(PANEL_BACKGROUND, PANEL_BORDER_COLOR, dp(14))
             addView(header, LinearLayout.LayoutParams(-1, -2))
             addView(tabScroll, LinearLayout.LayoutParams(-1, -2).apply {
