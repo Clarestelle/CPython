@@ -177,7 +177,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
-        scaleType = android.widget.ImageView.ScaleType.CENTER
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)

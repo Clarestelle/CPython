@@ -50,12 +50,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 "設定",
                 onOpenSettings
             ), android.widget.Toolbar.LayoutParams(dp(48), dp(48), Gravity.START))
-            toolbarActions.addView(toolbarIcon(
-                android.R.drawable.ic_menu_view,
-                "cpython.open-terminal",
-                "終端機",
-                onOpenTerminal
-            ), LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(toolbarActions, android.widget.Toolbar.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
             ))
@@ -84,7 +78,16 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onOpenFileClick = onOpenFileClick,
             onInstallPackage = onInstallPackage
         )
-        // 執行是主要操作，固定在頂部工具列最右側；其餘圖示維持 16dp。
+        // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
+        toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
+        ))
+        toolbarActions.addView(toolbarIcon(
+            android.R.drawable.ic_menu_view,
+            "cpython.open-terminal",
+            "終端機",
+            onOpenTerminal
+        ), LinearLayout.LayoutParams(dp(48), dp(48)))
         toolbarActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -115,7 +118,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             tooltipText = tooltip
         }
-        scaleType = android.widget.ImageView.ScaleType.CENTER
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)

@@ -24,7 +24,8 @@ internal data class EditorWorkspaceViews(
     val panel: LinearLayout,
     val sourceEditor: EditText,
     val runButton: ImageButton,
-    val installWheelButton: Button
+    val installWheelButton: Button,
+    val fileActions: LinearLayout
 )
 
 /** Rebuilt code workspace: document tabs, a spacious source editor, and a compact action bar. */
@@ -178,7 +179,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         // 檔案操作與文件分頁留在編輯器內；執行操作統一置於頂部右側。
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
@@ -203,10 +204,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 topMargin = dp(4)
                 bottomMargin = dp(6)
             })
-            addView(fileActions, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(4)
-            })
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
@@ -214,7 +211,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             panel = panel,
             sourceEditor = sourceEditor,
             runButton = runButton,
-            installWheelButton = installWheelButton
+            installWheelButton = installWheelButton,
+            fileActions = fileActions
         )
     }
 
@@ -230,7 +228,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
-        scaleType = android.widget.ImageView.ScaleType.CENTER
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)

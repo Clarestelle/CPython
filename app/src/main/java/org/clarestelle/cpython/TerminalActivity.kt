@@ -75,7 +75,7 @@ class TerminalActivity : Activity() {
                     android.graphics.Color.rgb(75, 67, 79)
                 )
                 contentDescription = "cpython.workspace.editor"
-                scaleType = android.widget.ImageView.ScaleType.CENTER
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(16), dp(16), dp(16), dp(16))
                 minimumWidth = dp(48)
                 minimumHeight = dp(48)
