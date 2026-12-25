@@ -31,7 +31,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
     ): EditorScreenViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(4), dp(12), dp(8))
+            // 減少外圍留白，把可用高度留給編輯器。
+            setPadding(dp(8), 0, dp(8), dp(4))
             setBackgroundColor(Color.rgb(247, 244, 239))
         }
         val toolbar = android.widget.Toolbar(activity).apply {
@@ -41,29 +42,25 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setSubtitleTextColor(Color.rgb(132, 121, 132))
             setBackgroundColor(Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
+            // 設定固定放在左上角；右側只保留終端機入口。
+            navigationContentDescription = "cpython.open-settings"
+            setNavigationIcon(android.R.drawable.ic_menu_preferences)
+            setNavigationOnClickListener { onOpenSettings() }
             val actions = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(toolbarIcon(
-                    android.R.drawable.ic_menu_preferences,
-                    "cpython.open-settings",
-                    "設定",
-                    onOpenSettings
-                ), LinearLayout.LayoutParams(dp(48), dp(48)))
                 addView(toolbarIcon(
                     android.R.drawable.ic_menu_view,
                     "cpython.open-terminal",
                     "終端機",
                     onOpenTerminal
-                ), LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                    marginStart = dp(4)
-                })
+                ), LinearLayout.LayoutParams(dp(48), dp(48)))
             }
             addView(actions, android.widget.Toolbar.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
             ))
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -76,8 +73,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = roundedSurface(Color.rgb(239, 243, 237), dp(10))
         }
         root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(6)
+            topMargin = dp(2)
+            bottomMargin = dp(3)
         })
 
         val editor = EditorWorkspaceViewFactory(activity).create(
@@ -117,7 +114,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER
-        setPadding(dp(12), dp(12), dp(12), dp(12))
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        minimumWidth = dp(48)
+        minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()
         if (activity.theme.resolveAttribute(
                 android.R.attr.selectableItemBackgroundBorderless,
