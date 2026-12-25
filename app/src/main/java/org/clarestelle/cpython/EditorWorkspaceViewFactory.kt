@@ -11,6 +11,7 @@ import android.text.Spannable
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -143,7 +144,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val tabScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
-            addView(tabRow, HorizontalScrollView.LayoutParams(-2, -2))
+            addView(tabRow, ViewGroup.LayoutParams(-2, -2))
         }
         val lineNumbers = TextView(activity).apply {
             typeface = Typeface.MONOSPACE
