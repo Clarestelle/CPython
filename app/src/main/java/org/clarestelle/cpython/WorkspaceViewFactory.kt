@@ -232,8 +232,6 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val terminalCommandInput = terminalViews.terminalCommandInput
         val sendTerminalCommandButton = terminalViews.sendTerminalCommandButton
 
-        val outputSection = createPanel()
-
         // 套件安裝與編輯器字體控制屬於編輯工作區，不放在 Terminal 區域。
         val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val packageInput = EditText(activity).apply {
