@@ -8,6 +8,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 internal data class EditorScreenViews(
     val root: LinearLayout,
@@ -113,7 +114,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         setImageResource(icon)
         imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(75, 67, 79))
         contentDescription = description
-        tooltipText = tooltip
+        ViewCompat.setTooltipText(this, tooltip)
         scaleType = android.widget.ImageView.ScaleType.CENTER
         setPadding(dp(12), dp(12), dp(12), dp(12))
         val selectableBackground = android.util.TypedValue()
