@@ -73,7 +73,7 @@ class TerminalActivity : Activity() {
             addView(ImageButton(this@TerminalActivity).apply {
                 setImageResource(android.R.drawable.ic_media_previous)
                 imageTintList = android.content.res.ColorStateList.valueOf(
-                    android.graphics.Color.rgb(75, 67, 79)
+                    android.graphics.Color.rgb(220, 230, 240)
                 )
                 contentDescription = "cpython.workspace.editor"
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
