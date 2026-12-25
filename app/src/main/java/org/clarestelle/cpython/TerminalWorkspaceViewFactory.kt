@@ -38,7 +38,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             text = ""
             hint = activity.getString(R.string.output_placeholder)
             setTextColor(OUTPUT_TEXT_COLOR)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
             setBackgroundColor(OUTPUT_BACKGROUND)
         }
@@ -109,7 +109,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val commandRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(4), 0, 0)
             addView(TextView(activity).apply {
                 text = "$"
                 typeface = Typeface.MONOSPACE
@@ -117,11 +117,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(PROMPT_COLOR)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(28), dp(48)))
-            addView(historyUpButton, LinearLayout.LayoutParams(dp(44), dp(48)).apply { marginEnd = dp(4) })
+            addView(historyUpButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
             addView(terminalCommandInput, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(4) })
-            addView(historyDownButton, LinearLayout.LayoutParams(dp(44), dp(48)).apply { marginEnd = dp(4) })
+            ).apply { marginEnd = dp(2) })
+            addView(historyDownButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
@@ -153,11 +153,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
 
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(12))
+            setPadding(dp(8), dp(4), dp(8), dp(8))
             setBackgroundColor(PANEL_BACKGROUND)
             addView(header, LinearLayout.LayoutParams(-1, -2))
             addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-                topMargin = dp(4)
+                topMargin = dp(2)
             })
             addView(commandRow, LinearLayout.LayoutParams(-1, -2))
         }
@@ -183,7 +183,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER
-        setPadding(dp(10), dp(10), dp(10), dp(10))
+        setPadding(dp(16), dp(16), dp(16), dp(16))
         minimumWidth = dp(48)
         minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()
