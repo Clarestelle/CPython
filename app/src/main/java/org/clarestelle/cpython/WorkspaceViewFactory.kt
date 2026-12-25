@@ -142,8 +142,24 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
             wrapContent()
         )
+        val lineNumbers = TextView(activity).apply {
+            typeface = Typeface.MONOSPACE; textSize = 14f
+            setTextColor(MUTED_COLOR); gravity = Gravity.TOP or Gravity.END
+            setPadding(dp(4), dp(12), dp(6), dp(12)); text = "1"
+        }
+        sourceEditor.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: Editable?) {
+                val lines = (e?.count { it == '\n' } ?: 0) + 1
+                lineNumbers.text = (1..lines).joinToString("\n")
+            }
+        })
+        val editorRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        editorRow.addView(lineNumbers, LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT))
+        editorRow.addView(sourceEditor, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
         editorSection.addView(
-            sourceEditor,
+            editorRow,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
