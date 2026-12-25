@@ -151,12 +151,11 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        // Wheel 安裝屬於低頻進階操作，移至 Settings；編輯器只保留執行主流程。
+        installWheelButton.visibility = android.view.View.GONE
         actions.addView(runButton, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(6) })
-        actions.addView(installWheelButton, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginStart = dp(6) })
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
         val fileActions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         fileActions.addView(Button(activity).apply {
             text = "開啟檔案"; isAllCaps = false; minHeight = dp(48)
@@ -173,54 +172,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(10) })
-        // 套件安裝與編輯器字體控制屬於編輯工作區，不放在 Terminal 區域。
-        val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val packageInput = EditText(activity).apply {
-            hint = "PyPI 套件名，如 requests"
-            setSingleLine(true)
-            textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
-        }
-        packageInput.contentDescription = "cpython.package.name"
-        packageRow.addView(packageInput, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(8) })
-        packageRow.addView(Button(activity).apply {
-            text = "安裝套件"
-            contentDescription = "cpython.package.install"
-            isAllCaps = false
-            minHeight = dp(48)
-            setOnClickListener {
-                val name = packageInput.text.toString().trim()
-                if (name.isNotEmpty()) onInstallPackage(name)
-            }
-        }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
-        editorSection.addView(packageRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
-
-        val editorSettingsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        editorSettingsRow.addView(Button(activity).apply {
-            text = "字體＋"; isAllCaps = false; minHeight = dp(40)
-            contentDescription = "cpython.editor.font.increase"
-            setOnClickListener {
-                sourceEditor.textSize =
-                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) + 1f
-            }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        editorSettingsRow.addView(Button(activity).apply {
-            text = "字體－"; isAllCaps = false; minHeight = dp(40)
-            contentDescription = "cpython.editor.font.decrease"
-            setOnClickListener {
-                sourceEditor.textSize = (
-                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) - 1f
-                ).coerceAtLeast(10f)
-            }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        editorSection.addView(editorSettingsRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) })
+        // PyPI、Wheel 與字體等低頻設定集中在 SettingsActivity，主編輯區不放置次要控制項。
 
         return EditorWorkspaceViews(
             panel = editorSection,
