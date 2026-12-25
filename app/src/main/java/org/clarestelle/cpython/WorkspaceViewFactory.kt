@@ -308,8 +308,119 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             ).apply { topMargin = dp(8) }
         )
 
+        // 套件安裝與編輯器字體控制屬於編輯工作區，不放在 Terminal 區域。
+        val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val packageInput = EditText(activity).apply {
+            hint = "PyPI 套件名，如 requests"
+            setSingleLine(true)
+            textSize = 14f
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+        }
+        packageInput.contentDescription = "cpython.package.name"
+        packageRow.addView(packageInput, LinearLayout.LayoutParams(
+            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+        ).apply { marginEnd = dp(8) })
+        packageRow.addView(Button(activity).apply {
+            text = "安裝套件"
+            contentDescription = "cpython.package.install"
+            isAllCaps = false
+            minHeight = dp(48)
+            setOnClickListener {
+                val name = packageInput.text.toString().trim()
+                if (name.isNotEmpty()) onInstallPackage(name)
+            }
+        }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
+        editorSection.addView(packageRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
+        val editorSettingsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        editorSettingsRow.addView(Button(activity).apply {
+            text = "字體＋"; isAllCaps = false; minHeight = dp(40)
+            contentDescription = "cpython.editor.font.increase"
+            setOnClickListener {
+                sourceEditor.textSize =
+                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) + 1f
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        editorSettingsRow.addView(Button(activity).apply {
+            text = "字體－"; isAllCaps = false; minHeight = dp(40)
+            contentDescription = "cpython.editor.font.decrease"
+            setOnClickListener {
+                sourceEditor.textSize = (
+                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) - 1f
+                ).coerceAtLeast(10f)
+            }
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        editorSection.addView(editorSettingsRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) })
+
+        val terminalHeadingRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(sectionHeading("終端機", "互動式 Android Shell · PTY"),
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(activity).apply {
+                text = "清空"
+                contentDescription = "cpython.terminal.clear"
+                isAllCaps = false
+                minHeight = dp(40)
+                setOnClickListener { outputView.clearTerminal() }
+            }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        outputSection.removeAllViews()
+        outputSection.addView(terminalHeadingRow, wrapContent())
+        outputSection.addView(outputScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ).apply { topMargin = dp(8) })
+        outputSection.addView(terminalCommandRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) })
+
+        // 手機使用獨立工作區切換，讓編輯器與終端機各自佔滿可用空間；
+        // 平板與橫向大螢幕仍保留並列操作。
+        val editorWorkspaceButton = Button(activity).apply {
+            text = "編輯器"
+            contentDescription = "cpython.workspace.editor"
+            isAllCaps = false
+            minHeight = dp(44)
+            backgroundTintList = ColorStateList.valueOf(ACCENT_COLOR)
+            setTextColor(Color.WHITE)
+        }
+        val terminalWorkspaceButton = Button(activity).apply {
+            text = "終端機"
+            contentDescription = "cpython.workspace.terminal"
+            isAllCaps = false
+            minHeight = dp(44)
+            backgroundTintList = ColorStateList.valueOf(ACCENT_SOFT_COLOR)
+            setTextColor(ACCENT_COLOR)
+        }
+        val workspaceNavigation = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(editorWorkspaceButton, LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+            addView(terminalWorkspaceButton, LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        }
+        fun showWorkspace(showEditor: Boolean) {
+            editorSection.visibility = if (showEditor) View.VISIBLE else View.GONE
+            outputSection.visibility = if (showEditor) View.GONE else View.VISIBLE
+            editorWorkspaceButton.backgroundTintList = ColorStateList.valueOf(
+                if (showEditor) ACCENT_COLOR else ACCENT_SOFT_COLOR
+            )
+            editorWorkspaceButton.setTextColor(if (showEditor) Color.WHITE else ACCENT_COLOR)
+            terminalWorkspaceButton.backgroundTintList = ColorStateList.valueOf(
+                if (showEditor) ACCENT_SOFT_COLOR else ACCENT_COLOR
+            )
+            terminalWorkspaceButton.setTextColor(if (showEditor) ACCENT_COLOR else Color.WHITE)
+        }
+        editorWorkspaceButton.setOnClickListener { showWorkspace(true) }
+        terminalWorkspaceButton.setOnClickListener { showWorkspace(false) }
+
         if (wideLayout) {
-            // 大螢幕讓編輯與輸出並列，兩個面板各自保有完整操作空間。
+            workspaceNavigation.visibility = View.GONE
             workspace.addView(editorSection, LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 1.15f
             ).apply { marginEnd = dp(8) })
@@ -317,51 +428,19 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
                 0, LinearLayout.LayoutParams.MATCH_PARENT, 0.85f
             ).apply { marginStart = dp(8) })
         } else {
-            // 手機維持上下工作流，透過卡片間距明確區分編輯與結果。
+            showWorkspace(true)
             workspace.addView(editorSection, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.15f
-            ).apply { bottomMargin = dp(8) })
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
             workspace.addView(outputSection, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 0.85f
-            ).apply { topMargin = dp(8) })
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            root.addView(workspaceNavigation, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) })
         }
-        val settingsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        settingsRow.addView(Button(activity).apply {
-            text = "字體＋"; isAllCaps = false; minHeight = dp(40)
-            setOnClickListener { sourceEditor.textSize = (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) + 1f }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        settingsRow.addView(Button(activity).apply {
-            text = "字體－"; isAllCaps = false; minHeight = dp(40)
-            setOnClickListener { sourceEditor.textSize = ((sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) - 1f).coerceAtLeast(10f) }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        settingsRow.addView(Button(activity).apply {
-            text = "清空輸出"; isAllCaps = false; minHeight = dp(40)
-            setOnClickListener { outputView.replaceTerminalText("") }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val packageInput = EditText(activity).apply {
-            hint = "PyPI 套件名，如 requests"; setSingleLine(true); textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
-        }
-        packageRow.addView(packageInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        packageRow.addView(Button(activity).apply {
-            text = "安裝套件"; isAllCaps = false; minHeight = dp(48)
-            setOnClickListener {
-                val name = packageInput.text.toString().trim()
-                if (name.isNotEmpty()) onInstallPackage(name)
-            }
-        }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
-        root.addView(packageRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
-        root.addView(settingsRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(8) })
         root.addView(workspace, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            0,
-            1f
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
 
         return WorkspaceViews(
