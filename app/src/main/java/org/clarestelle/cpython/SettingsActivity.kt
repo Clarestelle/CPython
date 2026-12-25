@@ -123,7 +123,12 @@ class SettingsActivity : Activity() {
             setBackgroundColor(android.graphics.Color.rgb(255, 253, 250))
         }
         root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        setContentView(root)
+        // 小螢幕設定頁可自然捲動，避免鍵盤或較長內容把操作項目擠出畫面。
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        setContentView(scroll)
     }
 
     private fun installFromPyPi(name: String) {
