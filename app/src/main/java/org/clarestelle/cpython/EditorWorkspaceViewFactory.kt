@@ -1,6 +1,7 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -14,6 +15,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 
 /** 編輯器工作區的 UI 契約；不持有 PTY 或終端機狀態。 */
@@ -86,35 +88,73 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             setOnClickListener { onInstallWheelClick() }
         }
 
-        val tabs = mutableMapOf<String, String>()
+        val projectStore = EditorProjectFileStore(activity.filesDir)
+        val tabs = linkedMapOf<String, String>()
+        val projectFilesByTab = mutableMapOf<String, java.io.File>()
+        val savedContents = mutableMapOf<String, String>()
         var activeTab = "main.py"
         tabs[activeTab] = sourceEditor.text.toString()
         val tabRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val documentStatus = TextView(activity).apply {
+            contentDescription = "cpython.editor.document-status"
+            textSize = 11f
+            setTextColor(MUTED_COLOR)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        fun updateDocumentStatus() {
+            val content = sourceEditor.text
+            val cursor = sourceEditor.selectionStart.coerceAtLeast(0).coerceAtMost(content.length)
+            val line = content.subSequence(0, cursor).count { it == '\\n' } + 1
+            val lineStart = content.toString().lastIndexOf('\\n', cursor - 1)
+            val column = cursor - lineStart
+            val file = projectFilesByTab[activeTab]
+            val dirty = savedContents[activeTab]?.let { it != content.toString() } ?: true
+            val name = file?.name ?: activeTab
+            documentStatus.text = "$name  ·  第 $line 行，第 $column 列  ·  ${if (dirty) "未儲存" else "已儲存"}"
+        }
         fun renderTabs() {
             tabRow.removeAllViews()
             tabs.keys.forEach { name ->
+                val displayName = projectFilesByTab[name]?.name ?: name
+                val dirty = savedContents[name]?.let { it != tabs[name] } ?: true
                 tabRow.addView(Button(activity).apply {
-                    text = if (name == activeTab) "● $name" else name
-                    isAllCaps = false; minHeight = dp(40)
+                    text = (if (name == activeTab) "● " else "") +
+                        (if (dirty) "• " else "") + displayName
+                    contentDescription = "cpython.editor.tab.$displayName"
+                    isAllCaps = false
+                    minHeight = dp(40)
                     setOnClickListener {
                         tabs[activeTab] = sourceEditor.text.toString()
                         activeTab = name
                         sourceEditor.setText(tabs[name] ?: "")
+                        sourceEditor.setSelection(sourceEditor.text.length)
                         renderTabs()
+                        updateDocumentStatus()
                     }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ))
             }
             tabRow.addView(Button(activity).apply {
-                text = "＋"; isAllCaps = false; minHeight = dp(40)
+                text = "＋"
+                contentDescription = "cpython.editor.new-tab"
+                isAllCaps = false
+                minHeight = dp(40)
                 setOnClickListener {
                     tabs[activeTab] = sourceEditor.text.toString()
                     var n = tabs.size + 1
                     while (tabs.containsKey("script$n.py")) n++
-                    activeTab = "script$n.py"; tabs[activeTab] = ""
+                    activeTab = "script$n.py"
+                    tabs[activeTab] = ""
                     sourceEditor.setText("")
                     renderTabs()
+                    updateDocumentStatus()
                 }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
         }
         renderTabs()
         val editorSection = createPanel()
@@ -123,6 +163,172 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             wrapContent()
         )
         editorSection.addView(tabRow, wrapContent())
+
+        // 專案檔案清單只管理 Editor 文件，不接觸 Shell 或 PTY。
+        val projectFileList = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val projectHeader = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(activity).apply {
+                text = "專案檔案"
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(INK_COLOR)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(Button(activity).apply {
+                text = "新增 .py"
+                contentDescription = "cpython.project.create"
+                isAllCaps = false
+                minHeight = dp(36)
+                setOnClickListener {
+                    val nameInput = EditText(activity).apply {
+                        setSingleLine(true)
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                        hint = "例如：utils.py"
+                        setText("script.py")
+                        setSelection(text.length)
+                    }
+                    AlertDialog.Builder(activity)
+                        .setTitle("建立 Python 檔案")
+                        .setView(nameInput)
+                        .setNegativeButton("取消", null)
+                        .setPositiveButton("建立") { _, _ ->
+                            runCatching { projectStore.createPythonFile(nameInput.text.toString()) }
+                                .onSuccess { file ->
+                                    val key = "project:${file.name}"
+                                    val content = projectStore.read(file)
+                                    tabs[key] = content
+                                    savedContents[key] = content
+                                    projectFilesByTab[key] = file
+                                    activeTab = key
+                                    sourceEditor.setText(content)
+                                    renderProjectFiles()
+                                    renderTabs()
+                                    updateDocumentStatus()
+                                }
+                                .onFailure { failure ->
+                                    AlertDialog.Builder(activity)
+                                        .setTitle("無法建立檔案")
+                                        .setMessage(failure.message ?: failure.javaClass.simpleName)
+                                        .setPositiveButton("確定", null)
+                                        .show()
+                                }
+                        }
+                        .show()
+                }
+            })
+            addView(Button(activity).apply {
+                text = "重新整理"
+                contentDescription = "cpython.project.refresh"
+                isAllCaps = false
+                minHeight = dp(36)
+                setOnClickListener { renderProjectFiles() }
+            })
+        }
+        val projectScroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = true
+            addView(projectFileList, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        editorSection.addView(projectHeader, wrapContent())
+        editorSection.addView(projectScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
+        ).apply { topMargin = dp(3) })
+        val projectSaveButton = Button(activity).apply {
+            text = "儲存目前專案檔"
+            contentDescription = "cpython.project.save"
+            isAllCaps = false
+            minHeight = dp(40)
+            setOnClickListener {
+                val file = projectFilesByTab[activeTab]
+                if (file == null) {
+                    AlertDialog.Builder(activity)
+                        .setTitle("尚未加入專案")
+                        .setMessage("目前分頁是暫存文件。請先使用「新增 .py」建立專案檔，再將內容貼入該檔案。")
+                        .setPositiveButton("確定", null)
+                        .show()
+                } else {
+                    runCatching { projectStore.write(file, sourceEditor.text.toString()) }
+                        .onSuccess {
+                            tabs[activeTab] = sourceEditor.text.toString()
+                            savedContents[activeTab] = sourceEditor.text.toString()
+                            renderTabs()
+                            renderProjectFiles()
+                            updateDocumentStatus()
+                        }
+                        .onFailure { failure ->
+                            AlertDialog.Builder(activity)
+                                .setTitle("儲存失敗")
+                                .setMessage(failure.message ?: failure.javaClass.simpleName)
+                                .setPositiveButton("確定", null)
+                                .show()
+                        }
+                }
+            }
+        }
+        editorSection.addView(projectSaveButton, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) })
+        fun renderProjectFiles() {
+            projectFileList.removeAllViews()
+            val files = runCatching { projectStore.listPythonFiles() }.getOrElse { failure ->
+                projectFileList.addView(TextView(activity).apply {
+                    text = "無法讀取專案：${failure.message ?: failure.javaClass.simpleName}"
+                    setTextColor(Color.RED)
+                })
+                return
+            }
+            if (files.isEmpty()) {
+                projectFileList.addView(TextView(activity).apply {
+                    text = "尚無專案檔案。按「新增 .py」建立第一個檔案。"
+                    textSize = 11f
+                    setTextColor(MUTED_COLOR)
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                })
+            } else {
+                files.forEach { file ->
+                    val key = "project:${file.name}"
+                    projectFileList.addView(Button(activity).apply {
+                        text = (if (key == activeTab) "● " else "  ") + file.name
+                        contentDescription = "cpython.project.file.${file.name}"
+                        isAllCaps = false
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                        minHeight = dp(36)
+                        setOnClickListener {
+                            runCatching { projectStore.read(file) }
+                                .onSuccess { content ->
+                                    tabs[activeTab] = sourceEditor.text.toString()
+                                    if (!tabs.containsKey(key)) {
+                                        tabs[key] = content
+                                        savedContents[key] = content
+                                        projectFilesByTab[key] = file
+                                    }
+                                    activeTab = key
+                                    sourceEditor.setText(tabs[key] ?: content)
+                                    sourceEditor.setSelection(sourceEditor.text.length)
+                                    renderProjectFiles()
+                                    renderTabs()
+                                    updateDocumentStatus()
+                                }
+                                .onFailure { failure ->
+                                    AlertDialog.Builder(activity)
+                                        .setTitle("無法開啟檔案")
+                                        .setMessage(failure.message ?: failure.javaClass.simpleName)
+                                        .setPositiveButton("確定", null)
+                                        .show()
+                                }
+                        }
+                    }, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ))
+                }
+            }
+        }
+        renderProjectFiles()
         val lineNumbers = TextView(activity).apply {
             typeface = Typeface.MONOSPACE; textSize = 14f
             setTextColor(MUTED_COLOR); gravity = Gravity.TOP or Gravity.END
@@ -134,11 +340,17 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             override fun afterTextChanged(e: Editable?) {
                 val lines = (e?.count { it == '\n' } ?: 0) + 1
                 lineNumbers.text = (1..lines).joinToString("\n")
+                tabs[activeTab] = e?.toString().orEmpty()
+                renderTabs()
+                updateDocumentStatus()
             }
         })
+        sourceEditor.setOnClickListener { updateDocumentStatus() }
         val editorRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         editorRow.addView(lineNumbers, LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT))
         editorRow.addView(sourceEditor, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        editorSection.addView(documentStatus, wrapContent())
+        updateDocumentStatus()
         editorSection.addView(
             editorRow,
             LinearLayout.LayoutParams(
@@ -160,7 +372,18 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val fileActions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         fileActions.addView(Button(activity).apply {
             text = "開啟檔案"; isAllCaps = false; minHeight = dp(48)
-            setOnClickListener { onOpenFileClick() }
+            setOnClickListener {
+                // 外部文件另開暫存分頁，避免「儲存專案檔」覆寫先前選取的專案文件。
+                var n = tabs.size + 1
+                while (tabs.containsKey("external$n.py")) n++
+                tabs[activeTab] = sourceEditor.text.toString()
+                activeTab = "external$n.py"
+                tabs[activeTab] = ""
+                sourceEditor.setText("")
+                renderTabs()
+                updateDocumentStatus()
+                onOpenFileClick()
+            }
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
         fileActions.addView(Button(activity).apply {
             text = "儲存檔案"; isAllCaps = false; minHeight = dp(48)
