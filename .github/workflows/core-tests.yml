@@ -580,7 +580,6 @@ jobs:
         if: ${{ vars.RUN_ANDROID_EMULATOR_TESTS == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
           OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
         with:
           api-level: 35
@@ -589,7 +588,7 @@ jobs:
           arch: x86_64
           emulator-boot-timeout: 600
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
           disable-animations: true
           script: bash .github/run-android-instrumentation.sh
       - name: Upload Android emulator UI experience evidence
