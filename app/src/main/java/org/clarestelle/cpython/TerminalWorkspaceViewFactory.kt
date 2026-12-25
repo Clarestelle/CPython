@@ -40,7 +40,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setTextColor(OUTPUT_TEXT_COLOR)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
-            setBackgroundColor(OUTPUT_BACKGROUND)
+            background = null
         }
         val outputScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -63,7 +63,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = roundedSurface(INPUT_BACKGROUND, dp(10))
+            background = null
         }
         val commandHistory = TerminalCommandHistory()
         fun setCommandInput(value: String) {
@@ -118,11 +118,9 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(PROMPT_COLOR)
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(28), dp(48)))
-            addView(historyUpButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
             addView(terminalCommandInput, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(2) })
-            addView(historyDownButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
+                0, dp(48), 1f
+            ).apply { marginEnd = dp(4) })
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
@@ -130,6 +128,18 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            addView(iconButton(
+                android.R.drawable.ic_media_previous,
+                "cpython.terminal.history-up"
+            ) {
+                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(iconButton(
+                android.R.drawable.ic_media_next,
+                "cpython.terminal.history-down"
+            ) {
+                commandHistory.next()?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(iconButton(
                 android.R.drawable.ic_menu_share,
                 "cpython.terminal.copy"
@@ -148,8 +158,9 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
 
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(4), dp(8), dp(8))
-            setBackgroundColor(PANEL_BACKGROUND)
+            setPadding(dp(4), dp(2), dp(4), dp(4))
+            // 終端機工作區透明，背景由 Activity 根視圖統一提供。
+            background = null
             addView(header, LinearLayout.LayoutParams(-1, -2))
             addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 topMargin = dp(2)
@@ -204,9 +215,9 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
-        val PANEL_BACKGROUND = Color.rgb(20, 27, 36)
-        val OUTPUT_BACKGROUND = PANEL_BACKGROUND
-        val INPUT_BACKGROUND = Color.rgb(29, 39, 51)
+        val PANEL_BACKGROUND = Color.TRANSPARENT
+        val OUTPUT_BACKGROUND = Color.TRANSPARENT
+        val INPUT_BACKGROUND = Color.TRANSPARENT
         val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
         val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
         val PROMPT_COLOR = Color.rgb(115, 210, 160)
