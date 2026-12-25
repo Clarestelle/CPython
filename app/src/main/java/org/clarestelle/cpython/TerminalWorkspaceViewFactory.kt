@@ -63,7 +63,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             textSize = 14f
             setTextColor(Color.WHITE)
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = roundedSurface(INPUT_BACKGROUND, INPUT_BORDER, dp(10))
+            background = roundedSurface(INPUT_BACKGROUND, dp(10))
         }
         val commandHistory = TerminalCommandHistory()
         fun setCommandInput(value: String) {
@@ -94,10 +94,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val sendTerminalCommandButton = iconButton(
             android.R.drawable.ic_menu_send,
             "cpython.terminal.send",
-            tint = Color.WHITE,
+            tint = PROMPT_COLOR,
             action = ::submitCurrentCommand
         ).apply {
-            background = roundedSurface(PROMPT_COLOR, PROMPT_COLOR, dp(10))
+            // Shell 送出是終端機主操作，圖示略大於其他附加操作。
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
@@ -125,16 +126,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
+        // 移除輸出區標題文字，保留複製與清除兩個附加操作。
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(activity).apply {
-                text = "SESSION OUTPUT"
-                typeface = Typeface.MONOSPACE
-                textSize = 11f
-                setTextColor(MUTED_TEXT_COLOR)
-                letterSpacing = 0.08f
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
             addView(iconButton(
                 android.R.drawable.ic_menu_share,
                 "cpython.terminal.copy"
@@ -198,12 +193,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         setOnClickListener { action() }
     }
 
-    private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
+    private fun roundedSurface(fillColor: Int, radius: Int) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             cornerRadius = radius.toFloat()
-            setStroke(dp(1), strokeColor)
         }
 
     private fun dp(value: Int): Int =
@@ -211,9 +205,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
 
     private companion object {
         val PANEL_BACKGROUND = Color.rgb(20, 27, 36)
-        val OUTPUT_BACKGROUND = Color.rgb(13, 19, 27)
+        val OUTPUT_BACKGROUND = PANEL_BACKGROUND
         val INPUT_BACKGROUND = Color.rgb(29, 39, 51)
-        val INPUT_BORDER = Color.rgb(55, 70, 88)
         val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
         val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
         val PROMPT_COLOR = Color.rgb(115, 210, 160)

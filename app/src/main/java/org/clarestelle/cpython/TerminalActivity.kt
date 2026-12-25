@@ -66,10 +66,6 @@ class TerminalActivity : Activity() {
         }
         // Terminal 使用獨立原生 Toolbar；返回動作結束本頁，不重建或關閉 PTY。
         val toolbar = android.widget.Toolbar(this).apply {
-            title = "終端機"
-            subtitle = "互動式 Android Shell · PTY"
-            setTitleTextColor(android.graphics.Color.rgb(55, 47, 58))
-            setSubtitleTextColor(android.graphics.Color.rgb(132, 121, 132))
             setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
             navigationContentDescription = "cpython.workspace.editor"

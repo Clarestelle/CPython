@@ -74,11 +74,12 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val runButton = iconButton(
             icon = android.R.drawable.ic_media_play,
             description = "cpython.run",
-            tint = Color.WHITE,
+            tint = ACCENT_COLOR,
             action = onRunClick
         ).apply {
             isEnabled = false
-            background = roundedSurface(ACCENT_COLOR, ACCENT_COLOR, dp(12))
+            // 主操作圖示略大；保留無邊框點擊回饋，不再套第二層色塊。
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 tooltipText = activity.getString(R.string.run_python)
             }
@@ -156,7 +157,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             gravity = Gravity.TOP or Gravity.END
             setPadding(dp(6), dp(8), dp(6), dp(8))
             text = "1"
-            background = roundedSurface(LINE_NUMBER_BACKGROUND, PANEL_BORDER_COLOR, dp(8))
         }
         sourceEditor.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
@@ -170,29 +170,12 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val editorSurface = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
-            background = roundedSurface(EDITOR_BACKGROUND, PANEL_BORDER_COLOR, dp(12))
+            background = null
             addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
             addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
         }
 
-        val header = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(activity).apply {
-                text = "SOURCE"
-                textSize = 11f
-                letterSpacing = 0.08f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(MUTED_COLOR)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(activity).apply {
-                text = "Python"
-                textSize = 11f
-                setTextColor(MUTED_COLOR)
-            })
-        }
-
-        // 檔案操作位於編輯器上方；執行操作留在編輯器下方，符合工作順序。
+        // 檔案操作與文件分頁留在編輯器內；執行操作統一置於頂部右側。
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
@@ -214,8 +197,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = roundedSurface(PANEL_BACKGROUND, PANEL_BORDER_COLOR, dp(14))
-            addView(header, LinearLayout.LayoutParams(-1, -2))
+            // 保留唯一一層工作區表面；編輯器與行號區不再各自套卡片。
+            background = roundedSurface(PANEL_BACKGROUND, dp(14))
             addView(tabScroll, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(4)
                 bottomMargin = dp(6)
@@ -225,10 +208,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 bottomMargin = dp(4)
             })
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(runButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                gravity = Gravity.END
-                topMargin = dp(4)
-            })
         }
 
         return EditorWorkspaceViews(
@@ -267,12 +246,11 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         setOnClickListener { action() }
     }
 
-    private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
+    private fun roundedSurface(fillColor: Int, radius: Int) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             cornerRadius = radius.toFloat()
-            setStroke(dp(1), strokeColor)
         }
 
     private fun dp(value: Int): Int =
@@ -283,11 +261,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         const val EDITOR_FONT_SIZE_SP = "font_size_sp"
         val KEYWORDS = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
         val PANEL_BACKGROUND = Color.rgb(255, 253, 250)
-        val EDITOR_BACKGROUND = Color.rgb(255, 255, 255)
-        val LINE_NUMBER_BACKGROUND = Color.rgb(248, 246, 242)
         val TAB_ACTIVE = Color.rgb(239, 232, 243)
         val TAB_BACKGROUND = Color.rgb(246, 243, 239)
-        val PANEL_BORDER_COLOR = Color.rgb(230, 224, 217)
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
         val KEYWORD_COLOR = Color.rgb(105, 82, 119)
         val MUTED_COLOR = Color.rgb(132, 121, 132)

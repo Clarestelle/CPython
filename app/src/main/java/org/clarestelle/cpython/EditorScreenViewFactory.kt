@@ -35,28 +35,24 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setPadding(dp(8), 0, dp(8), dp(4))
             setBackgroundColor(Color.rgb(247, 244, 239))
         }
+        val toolbarActions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val toolbar = android.widget.Toolbar(activity).apply {
-            title = activity.getString(R.string.app_name)
-            subtitle = "Python 3.15"
-            setTitleTextColor(Color.rgb(55, 47, 58))
-            setSubtitleTextColor(Color.rgb(132, 121, 132))
             setBackgroundColor(Color.rgb(247, 244, 239))
             contentInsetStartWithNavigation = 0
             // 設定固定放在左上角；右側只保留終端機入口。
             navigationContentDescription = "cpython.open-settings"
             setNavigationIcon(android.R.drawable.ic_menu_preferences)
             setNavigationOnClickListener { onOpenSettings() }
-            val actions = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(toolbarIcon(
-                    android.R.drawable.ic_menu_view,
-                    "cpython.open-terminal",
-                    "終端機",
-                    onOpenTerminal
-                ), LinearLayout.LayoutParams(dp(48), dp(48)))
-            }
-            addView(actions, android.widget.Toolbar.LayoutParams(
+            toolbarActions.addView(toolbarIcon(
+                android.R.drawable.ic_menu_view,
+                "cpython.open-terminal",
+                "終端機",
+                onOpenTerminal
+            ), LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(toolbarActions, android.widget.Toolbar.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, -2, Gravity.END
             ))
         }
@@ -84,6 +80,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onOpenFileClick = onOpenFileClick,
             onInstallPackage = onInstallPackage
         )
+        // 執行是主要操作，固定在頂部工具列最右側；其餘圖示維持 16dp。
+        toolbarActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // 保留舊 Activity 狀態介面相容性；輸出由 TerminalSessionCoordinator 統一持有。
