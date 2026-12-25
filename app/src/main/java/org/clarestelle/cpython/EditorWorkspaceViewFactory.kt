@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -22,7 +23,7 @@ import android.widget.TextView
 internal data class EditorWorkspaceViews(
     val panel: LinearLayout,
     val sourceEditor: EditText,
-    val runButton: Button,
+    val runButton: ImageButton,
     val installWheelButton: Button
 )
 
@@ -70,15 +71,15 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             })
         }
 
-        val runButton = Button(activity).apply {
-            text = activity.getString(R.string.run_python)
-            contentDescription = "cpython.run"
+        val runButton = iconButton(
+            icon = android.R.drawable.ic_media_play,
+            description = "cpython.run",
+            tint = Color.WHITE,
+            action = onRunClick
+        ).apply {
             isEnabled = false
-            minHeight = dp(48)
-            isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(ACCENT_COLOR)
-            setTextColor(Color.WHITE)
-            setOnClickListener { onRunClick() }
+            background = roundedSurface(ACCENT_COLOR, ACCENT_COLOR, dp(12))
+            tooltipText = activity.getString(R.string.run_python)
         }
         // Wheel 入口由 SettingsActivity 提供；保留舊 UI 契約供 Activity 狀態與測試相容。
         val installWheelButton = Button(activity).apply {
@@ -189,26 +190,23 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             })
         }
 
+        // 檔案操作位於編輯器上方；執行操作留在編輯器下方，符合工作順序。
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(Button(activity).apply {
-                text = "開啟"
-                contentDescription = "cpython.file.open"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener { onOpenFileClick() }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
-            addView(Button(activity).apply {
-                text = "儲存"
-                contentDescription = "cpython.file.save"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener {
-                    documents[activeDocument] = sourceEditor.text.toString()
-                    onSaveFileClick()
-                }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(4) })
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(iconButton(
+                android.R.drawable.ic_menu_upload,
+                "cpython.file.open",
+                MUTED_COLOR
+            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(iconButton(
+                android.R.drawable.ic_menu_save,
+                "cpython.file.save",
+                MUTED_COLOR
+            ) {
+                documents[activeDocument] = sourceEditor.text.toString()
+                onSaveFileClick()
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         }
 
         val panel = LinearLayout(activity).apply {
@@ -220,12 +218,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 topMargin = dp(4)
                 bottomMargin = dp(6)
             })
-            addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
             addView(fileActions, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(8)
+                topMargin = dp(2)
+                bottomMargin = dp(4)
             })
-            addView(runButton, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4)
+            addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(runButton, LinearLayout.LayoutParams(dp(56), dp(56)).apply {
+                gravity = Gravity.END
+                topMargin = dp(8)
             })
         }
 
@@ -235,6 +235,32 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             runButton = runButton,
             installWheelButton = installWheelButton
         )
+    }
+
+    private fun iconButton(
+        icon: Int,
+        description: String,
+        tint: Int,
+        action: () -> Unit
+    ) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(tint)
+        contentDescription = description
+        tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        scaleType = android.widget.ImageView.ScaleType.CENTER
+        setPadding(dp(12), dp(12), dp(12), dp(12))
+        minimumWidth = dp(48)
+        minimumHeight = dp(48)
+        val selectableBackground = android.util.TypedValue()
+        if (activity.theme.resolveAttribute(
+                android.R.attr.selectableItemBackgroundBorderless,
+                selectableBackground,
+                true
+            )
+        ) {
+            setBackgroundResource(selectableBackground.resourceId)
+        }
+        setOnClickListener { action() }
     }
 
     private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
