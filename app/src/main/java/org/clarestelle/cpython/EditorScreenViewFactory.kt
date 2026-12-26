@@ -51,6 +51,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 primary = true,
                 action = onOpenSettings
             ), LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(android.view.View(activity), LinearLayout.LayoutParams(0, 1, 1f))
         }
         // 附加操作另列，不再與設定／執行混排。
@@ -86,7 +87,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onInstallPackage = onInstallPackage
         )
         // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
-        toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
         ))
