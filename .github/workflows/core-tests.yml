@@ -658,7 +658,7 @@ jobs:
               throw new Error("Successful versionCode state file is not a single readable file.");
             }
             const currentText = Buffer.from(response.data.content, "base64").toString("utf8").trim();
-            if (!/^\\d+$/.test(currentText)) {
+            if (!/^\d+$/.test(currentText)) {
               throw new Error("Stored successful versionCode is not a non-negative integer.");
             }
             const current = Number(currentText);
@@ -671,7 +671,7 @@ jobs:
               repo,
               path,
               message: `Record successful Android versionCode ${next}`,
-              content: Buffer.from(`${next}\\n`, "utf8").toString("base64"),
+              content: Buffer.from(`${next}\n`, "utf8").toString("base64"),
               sha: response.data.sha,
               branch: "main"
             });
