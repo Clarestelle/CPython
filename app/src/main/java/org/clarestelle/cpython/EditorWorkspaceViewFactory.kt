@@ -25,7 +25,8 @@ internal data class EditorWorkspaceViews(
     val sourceEditor: EditText,
     val runButton: ImageButton,
     val installWheelButton: Button,
-    val fileActions: LinearLayout
+    val fileActions: LinearLayout,
+    val documentNameView: TextView
 )
 
 /** Rebuilt code workspace: document tabs, a spacious source editor, and a compact action bar. */
@@ -96,7 +97,18 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val documents = linkedMapOf("main.py" to sourceEditor.text.toString())
         var activeDocument = "main.py"
-        // 文件分頁只保留在 Editor 工作區內；不再於頂部工具列重複顯示檔名。
+        // 當前文件名稱與活動文件同步，顯示在頂部設定按鈕旁。
+        val documentNameView = TextView(activity).apply {
+            text = activeDocument
+            contentDescription = "cpython.editor.active-document"
+            textSize = 14f
+            setTextColor(ACCENT_COLOR)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         val tabRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -116,6 +128,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     setOnClickListener {
                         documents[activeDocument] = sourceEditor.text.toString()
                         activeDocument = name
+                        documentNameView.text = name
                         sourceEditor.setText(documents[name].orEmpty())
                         sourceEditor.setSelection(sourceEditor.text.length)
                         renderTabs()
@@ -171,14 +184,45 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             setTextColor(ACCENT_COLOR)
             background = null
             setOnClickListener {
-                documents[activeDocument] = sourceEditor.text.toString()
-                var index = documents.size + 1
-                while (documents.containsKey("script$index.py")) index++
-                activeDocument = "script$index.py"
-                documents[activeDocument] = ""
-                sourceEditor.setText("")
-                sourceEditor.setSelection(0)
-                renderTabs()
+                // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
+                val nameInput = EditText(activity).apply {
+                    contentDescription = "cpython.editor.new-document.name"
+                    singleLine = true
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    setText("untitled.py")
+                    setSelection(text.length)
+                    hint = "檔名.py"
+                }
+                val dialog = android.app.AlertDialog.Builder(activity)
+                    .setTitle("新建 Python 檔案")
+                    .setMessage("輸入檔案名稱")
+                    .setView(nameInput)
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("建立", null)
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val enteredName = nameInput.text.toString().trim()
+                        val fileName = if (enteredName.endsWith(".py", ignoreCase = true)) enteredName else "$enteredName.py"
+                        val validName = fileName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*\\.py"))
+                        when {
+                            enteredName.isBlank() -> nameInput.error = "檔名不可為空"
+                            !validName -> nameInput.error = "請使用英文字母、數字或底線，並以 .py 結尾"
+                            documents.keys.any { it.equals(fileName, ignoreCase = true) } -> nameInput.error = "此檔案名稱已存在"
+                            else -> {
+                                documents[activeDocument] = sourceEditor.text.toString()
+                                activeDocument = fileName
+                                documents[activeDocument] = ""
+                                documentNameView.text = activeDocument
+                                sourceEditor.setText("")
+                                sourceEditor.setSelection(0)
+                                renderTabs()
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                }
+                dialog.show()
             }
         }
         // 檔案操作與新建入口集中放在附加功能區；文件分頁本身仍保留。
@@ -218,7 +262,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             sourceEditor = sourceEditor,
             runButton = runButton,
             installWheelButton = installWheelButton,
-            fileActions = fileActions
+            fileActions = fileActions,
+            documentNameView = documentNameView
         )
     }
 
