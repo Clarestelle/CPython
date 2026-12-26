@@ -244,8 +244,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             textSize = 13f
             // 診斷訊息必須保持完全不透明，避免繼承主題或父容器的淡化效果。
             alpha = 1f
-            setTextColor(Color.rgb(248, 250, 253))
-            setBackgroundColor(LOG_BACKGROUND)
+            setTextColor(Color.rgb(32, 33, 36))
             setHintTextColor(MUTED_TEXT_COLOR)
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -256,7 +255,6 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val logScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            setBackgroundColor(LOG_BACKGROUND)
             addView(logContent, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -364,10 +362,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val levelStart = formatted.length
                 formatted.append("[").append(level).append("]")
                 val levelColor = when (level) {
-                    "ERROR" -> Color.rgb(255, 105, 105)
-                    "WARN" -> Color.rgb(255, 211, 92)
-                    "DEBUG" -> Color.rgb(198, 210, 224)
-                    else -> Color.rgb(105, 235, 160)
+                    "ERROR" -> Color.rgb(179, 38, 30)
+                    "WARN" -> Color.rgb(138, 90, 0)
+                    "DEBUG" -> Color.rgb(82, 100, 119)
+                    else -> Color.rgb(24, 121, 78)
                 }
                 formatted.setSpan(
                     ForegroundColorSpan(levelColor),
@@ -379,7 +377,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val eventStart = formatted.length
                 formatted.append(match.groupValues[3])
                 formatted.setSpan(
-                    ForegroundColorSpan(Color.rgb(248, 250, 253)),
+                    ForegroundColorSpan(Color.rgb(24, 28, 35)),
                     eventStart,
                     formatted.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -394,7 +392,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val messageStart = formatted.length
                 formatted.append(match.groupValues[4])
                 formatted.setSpan(
-                    ForegroundColorSpan(Color.rgb(248, 250, 253)),
+                    ForegroundColorSpan(Color.rgb(24, 28, 35)),
                     messageStart,
                     formatted.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -405,7 +403,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val continuationStart = formatted.length
                 formatted.append("    ").append(line).append('\n')
                 formatted.setSpan(
-                    ForegroundColorSpan(Color.rgb(235, 241, 249)),
+                    ForegroundColorSpan(Color.rgb(60, 64, 67)),
                     continuationStart,
                     formatted.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
@@ -465,7 +463,6 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val OUTPUT_BACKGROUND = Color.TRANSPARENT
         val INPUT_BACKGROUND = Color.TRANSPARENT
         val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
-        val LOG_BACKGROUND = Color.rgb(22, 27, 34)
         val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
         val PROMPT_COLOR = Color.rgb(115, 210, 160)
     }
