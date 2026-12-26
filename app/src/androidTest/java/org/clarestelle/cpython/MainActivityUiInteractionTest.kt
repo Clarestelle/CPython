@@ -65,8 +65,14 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor.tab.main.py")), 2_000L)
         )
         assertTrue(
-            "New document must be placed in the secondary action row.",
-            newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+            "The secondary tools must move into the primary toolbar row.",
+            newDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
+                secondaryRow.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
+        )
+        assertTrue(
+            "Secondary tools must remain to the right of Settings and before Run.",
+            settings.visibleBounds.right <= secondaryRow.visibleBounds.left &&
+                secondaryRow.visibleBounds.right <= run.visibleBounds.left
         )
         val terminalAction = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
@@ -141,8 +147,9 @@ class MainActivityUiInteractionTest {
             settings.visibleBounds.centerY() == run.visibleBounds.centerY()
         )
         assertTrue(
-            "File and Terminal actions must be on a separate lower row.",
-            secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom
+            "Editor tools must share the Settings row without overlapping the Settings button.",
+            settings.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
+                settings.visibleBounds.right <= secondaryRow.visibleBounds.left
         )
 
         val readyDeadline = SystemClock.uptimeMillis() + 45_000L

@@ -42,9 +42,11 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onOpenFileClick = onOpenFileClick,
             onInstallPackage = onInstallPackage
         )
+        // 附加工具與主操作收進同一列，回收第二列高度給程式碼編輯區。
         val toolbarActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "cpython.editor.secondary-actions"
         }
         // 主要操作獨立一列：設定與執行使用相同 48dp 觸控尺寸。
         val primaryActions = LinearLayout(activity).apply {
@@ -59,16 +61,18 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 action = onOpenSettings
             ), LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(48), 1f))
+            // 設定固定在最左；檔案工具與終端機排在檔名右側，執行維持最右。
+            addView(toolbarActions, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
+            ))
         }
-        // 附加操作另列，不再與設定／執行混排。
-        toolbarActions.contentDescription = "cpython.editor.secondary-actions"
         val toolbar = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(48)))
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(96)))
+        // 原本兩列共 96dp；合併後只保留 48dp，空間交還給編輯器。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -81,8 +85,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = null
         }
         // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
-        toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        // 附加工具保持 48dp 觸控尺寸，緊接檔名排列，不侵入設定按鈕區域。
+        toolbarActions.gravity = Gravity.CENTER_VERTICAL
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
         ))
