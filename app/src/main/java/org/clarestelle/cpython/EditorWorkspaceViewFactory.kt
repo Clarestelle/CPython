@@ -241,7 +241,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 "cpython.file.open",
                 MUTED_COLOR
             ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                marginEnd = dp(16)
+                marginEnd = dp(8)
             })
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
