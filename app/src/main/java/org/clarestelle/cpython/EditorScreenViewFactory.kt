@@ -97,7 +97,10 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             "cpython.open-terminal",
             "終端機",
             action = onOpenTerminal
-        ), LinearLayout.LayoutParams(dp(24), dp(24)))
+        ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            // 與 Save 圖示保持相同的 8dp 水平間距。
+            marginStart = dp(8)
+        })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // 保留舊 Activity 狀態介面相容性；輸出由 TerminalSessionCoordinator 統一持有。

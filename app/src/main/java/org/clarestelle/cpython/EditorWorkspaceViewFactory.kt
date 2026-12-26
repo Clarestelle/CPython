@@ -225,12 +225,17 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)))
+            // 每個相鄰檔案圖示保留 8dp 空隙，避免 24dp 觸控框緊貼。
+            addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(8)
+            })
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
                 MUTED_COLOR
-            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)))
+            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(8)
+            })
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
                 "cpython.file.save",

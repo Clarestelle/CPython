@@ -98,6 +98,7 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
         ) { "Save-file action was not found." }
         val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedGapPx = (8f * context.resources.displayMetrics.density).toInt()
         val expectedRowHeightPx = (22f * context.resources.displayMetrics.density).toInt()
         assertTrue(
             "The lower toolbar row must be compacted to 22dp.",
@@ -121,6 +122,12 @@ class MainActivityUiInteractionTest {
             newDocument.visibleBounds.right <= openAction.visibleBounds.left &&
                 openAction.visibleBounds.right <= saveAction.visibleBounds.left &&
                 saveAction.visibleBounds.right <= terminalAction.visibleBounds.left
+        )
+        assertTrue(
+            "Adjacent lower-row icons must have a visible 8dp horizontal gap.",
+            openAction.visibleBounds.left - newDocument.visibleBounds.right >= expectedGapPx - 2 &&
+                saveAction.visibleBounds.left - openAction.visibleBounds.right >= expectedGapPx - 2 &&
+                terminalAction.visibleBounds.left - saveAction.visibleBounds.right >= expectedGapPx - 2
         )
         newDocument.click()
         val nameInput = requireNotNull(
