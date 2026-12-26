@@ -1,6 +1,7 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -13,6 +14,7 @@ import android.widget.FrameLayout
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.EditText
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -178,19 +180,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ) {
                 commandHistory.next()?.let(::setCommandInput)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            // 分享入口改為日誌；清空與複製集中在日誌對話框底部。
             addView(iconButton(
-                android.R.drawable.ic_menu_share,
-                "cpython.terminal.copy"
+                android.R.drawable.ic_menu_recent_history,
+                "cpython.terminal.log"
             ) {
-                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(iconButton(
-                android.R.drawable.ic_menu_delete,
-                "cpython.terminal.clear"
-            ) {
-                if (onClearOutput != null) onClearOutput.invoke()
-                else outputView.clearTerminal()
+                showLogDialog(outputView, onClearOutput)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         val header = LinearLayout(activity).apply {
@@ -220,6 +215,80 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             sendTerminalCommandButton = sendTerminalCommandButton,
             runPythonButton = runPythonButton
         )
+    }
+
+    /** 顯示目前 Terminal 輸出；清空會同步清除共用歷史，複製則複製完整日誌。 */
+    private fun showLogDialog(
+        outputView: TerminalTextView,
+        onClearOutput: (() -> Unit)?
+    ) {
+        val logContent = TextView(activity).apply {
+            contentDescription = "cpython.terminal.log.content"
+            typeface = Typeface.MONOSPACE
+            textSize = 12f
+            setTextColor(OUTPUT_TEXT_COLOR)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setTextIsSelectable(true)
+            hint = "目前沒有日誌"
+            text = outputView.text.toString()
+        }
+        val logScroll = ScrollView(activity).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(logContent, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        val clearButton = Button(activity).apply {
+            text = "清空"
+            contentDescription = "cpython.terminal.log.clear"
+            isAllCaps = false
+        }
+        val copyButton = Button(activity).apply {
+            text = "複製"
+            contentDescription = "cpython.terminal.log.copy"
+            isAllCaps = false
+        }
+        val actions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(clearButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)
+            ))
+            addView(android.widget.Space(activity), LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(copyButton, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)
+            ))
+        }
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(8))
+            addView(logScroll, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320)
+            ))
+            addView(actions, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ))
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle("日誌")
+            .setView(content)
+            .create()
+
+        clearButton.setOnClickListener {
+            if (onClearOutput != null) onClearOutput.invoke()
+            else outputView.clearTerminal()
+            logContent.text = ""
+        }
+        copyButton.setOnClickListener {
+            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(
+                ClipData.newPlainText("Terminal log", outputView.text.toString())
+            )
+            dialog.dismiss()
+        }
+        dialog.show()
     }
 
     private fun iconButton(

@@ -274,13 +274,13 @@ class MainActivityUiInteractionTest {
                 !terminalStatus.text.contains("Official CPython") &&
                 !terminalStatus.text.contains("3.15.3")
         )
-        val terminalCopy = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.copy")), 10_000L)
-        ) { "Terminal toolbar copy action was not found." }
+        val terminalLog = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log")), 10_000L)
+        ) { "Terminal log action was not found." }
         assertTrue(
             "Python Runtime status and Terminal tools must move below the new Run row.",
-            terminalStatus.visibleBounds.centerY() == terminalCopy.visibleBounds.centerY() &&
-                terminalStatus.visibleBounds.right < terminalCopy.visibleBounds.left &&
+            terminalStatus.visibleBounds.centerY() == terminalLog.visibleBounds.centerY() &&
+                terminalStatus.visibleBounds.right < terminalLog.visibleBounds.left &&
                 terminalStatus.visibleBounds.top >= terminalRun.visibleBounds.bottom
         )
         val outputDeadline = SystemClock.uptimeMillis() + 15_000L
@@ -316,6 +316,49 @@ class MainActivityUiInteractionTest {
             "Editor controls must not be attached to the independent Terminal screen.",
             device.wait(Until.gone(By.desc("cpython.editor")), 2_000L)
         )
+
+        // 日誌對話框應顯示完整輸出，複製與清空都必須作用於同一份 Terminal 歷史。
+        terminalLog.click()
+        val logContent = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
+        ) { "Terminal log dialog did not show its output content." }
+        assertTrue(
+            "Terminal log dialog must contain the Python execution output.",
+            logContent.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+        val logCopy = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.copy")), 5_000L)
+        ) { "Terminal log copy action was not found." }
+        logCopy.click()
+        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        assertTrue(
+            "Copy must place the complete Terminal output on the clipboard.",
+            clipboard.primaryClip?.getItemAt(0)?.coerceToText(context).toString()
+                .contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+
+        terminalLog.click()
+        val clearDialogContent = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
+        ) { "Terminal log content was not shown when reopening the dialog." }
+        val clearLog = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.clear")), 5_000L)
+        ) { "Terminal log clear action was not found." }
+        clearLog.click()
+        assertTrue(
+            "Clear must empty the log dialog without dismissing it.",
+            clearDialogContent.text.isEmpty()
+        )
+        val clearDeadline = SystemClock.uptimeMillis() + 5_000L
+        while (!terminalOutput.text.isEmpty() && SystemClock.uptimeMillis() < clearDeadline) {
+            SystemClock.sleep(50L)
+        }
+        assertTrue(
+            "Clear must also empty the shared Terminal output history.",
+            terminalOutput.text.isEmpty()
+        )
+        device.pressBack()
 
         val shellInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
