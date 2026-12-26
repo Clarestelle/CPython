@@ -44,6 +44,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         )
         // 第二列專放編輯工具，靠右排列，避免擠壓設定與檔名。
         val toolbarActions = LinearLayout(activity).apply {
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             contentDescription = "cpython.editor.secondary-actions"
@@ -66,12 +68,14 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         }
         val toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(22)))
         }
-        // 主列 48dp、工具列 24dp；縮短的 24dp 全數交還下方編輯區。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(72)))
+        // 主列 48dp、工具列 22dp；四個 24dp 觸控框上下各溢出 1dp，節省的 2dp 交還編輯區。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(70)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -125,9 +129,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        // 次列圖示取消內距，讓圖示在 24dp 觸控框內置中。
+        // 次列圖示恢復 2dp 內距，避免圖示視覺尺寸過大。
         val buttonSize = if (primary) 48 else 24
-        val contentPadding = if (primary) 14 else 0
+        val contentPadding = if (primary) 14 else 2
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
         minimumWidth = dp(buttonSize)
         minimumHeight = dp(buttonSize)

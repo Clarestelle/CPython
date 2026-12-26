@@ -98,19 +98,20 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
         ) { "Save-file action was not found." }
         val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedRowHeightPx = (22f * context.resources.displayMetrics.density).toInt()
         assertTrue(
-            "The lower toolbar row must be 24dp high.",
-            kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedToolSizePx) <= 2
+            "The lower toolbar row must be compacted to 22dp.",
+            kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedRowHeightPx) <= 2
         )
         listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
             assertTrue(
                 "Every lower-row touch target must be vertically centered on the toolbar row.",
-                action.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+                kotlin.math.abs(action.visibleBounds.centerY() - secondaryRow.visibleBounds.centerY()) <= 1
             )
             assertTrue(
                 "Every lower-row tool, including Terminal, must remain visible with a 24dp touch target.",
-                action.visibleBounds.top >= secondaryRow.visibleBounds.top &&
-                    action.visibleBounds.bottom <= secondaryRow.visibleBounds.bottom &&
+                action.visibleBounds.top <= secondaryRow.visibleBounds.top &&
+                    action.visibleBounds.bottom >= secondaryRow.visibleBounds.bottom &&
                     kotlin.math.abs(action.visibleBounds.height() - expectedToolSizePx) <= 2 &&
                     kotlin.math.abs(action.visibleBounds.width() - expectedToolSizePx) <= 2
             )
