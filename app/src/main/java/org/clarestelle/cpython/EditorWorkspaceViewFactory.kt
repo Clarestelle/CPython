@@ -79,8 +79,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             action = onRunClick
         ).apply {
             isEnabled = false
-            // 主操作圖示略大；保留無邊框點擊回饋，不再套第二層色塊。
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+            // Run 由外層 48dp 位置槽置中；實際按鈕與觸控範圍為 24dp。
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 tooltipText = activity.getString(R.string.run_python)
             }
