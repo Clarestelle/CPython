@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private var activityStateRestored = false
     private var sourceRestoredFromDisk = false
     private var workspaceReady = false
+    private var sharedWorkspaceLoaded = false
     private var permissionDialogVisible = false
     private var initialPermissionPromptShown = false
     private var workspaceRoot: File? = null
@@ -109,6 +110,7 @@ class MainActivity : Activity() {
             onInstallWheelClick = ::openWheelPicker,
             onSaveFileClick = ::saveFilePicker,
             onOpenFileClick = ::openFilePicker,
+            onCreateDocument = ::createSharedDocument,
             onDocumentExists = { name ->
                 projectFileStore?.listPythonFiles()?.any { it.name.equals(name, true) } == true
             },
@@ -269,6 +271,21 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun createSharedDocument(fileName: String): Boolean {
+        if (!ensureWorkspaceReady()) return false
+        return runCatching {
+            val created = projectFileStore?.createPythonFile(fileName)
+                ?: error("共用 Python 檔案庫尚未就緒。")
+            check(created.isFile && created.length() == 0L) {
+                "新建檔案驗證失敗：${created.absolutePath}"
+            }
+            Log.i(TAG, "Created shared Python file: ${created.absolutePath}")
+        }.onFailure { failure ->
+            Log.e(TAG, "Unable to create shared Python file: $fileName", failure)
+            statusView.text = "新建失敗：${failure.message ?: failure.javaClass.simpleName}"
+        }.isSuccess
+    }
+
     private fun saveFilePicker(fileName: String, source: String) {
         if (!ensureWorkspaceReady()) return
         runCatching {
@@ -307,12 +324,15 @@ class MainActivity : Activity() {
             val mainFile = store.listPythonFiles().firstOrNull { it.name.equals("main.py", true) }
             if (mainFile == null) {
                 store.writeNamed("main.py", sourceEditor.text.toString())
-            } else if (!sourceRestoredFromDisk && documentNameView.text.toString() == "main.py") {
+            } else if (!sharedWorkspaceLoaded && !sourceRestoredFromDisk &&
+                documentNameView.text.toString() == "main.py"
+            ) {
                 sourceEditor.setText(store.read(mainFile))
             }
             workspaceRoot = root
             projectFileStore = store
             workspaceReady = true
+            sharedWorkspaceLoaded = true
             Log.i(TAG, "Shared Python workspace ready: ${root.absolutePath}")
         }.onFailure { failure ->
             workspaceReady = false

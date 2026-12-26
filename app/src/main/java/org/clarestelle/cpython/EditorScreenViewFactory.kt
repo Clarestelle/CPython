@@ -27,6 +27,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         onInstallWheelClick: () -> Unit,
         onSaveFileClick: (String, String) -> Unit,
         onOpenFileClick: ((String, String) -> Unit) -> Unit,
+        onCreateDocument: (String) -> Boolean,
         onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit,
         onOpenTerminal: () -> Unit,
@@ -43,6 +44,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onInstallWheelClick = onInstallWheelClick,
             onSaveFileClick = onSaveFileClick,
             onOpenFileClick = onOpenFileClick,
+            onCreateDocument = onCreateDocument,
             onDocumentExists = onDocumentExists,
             onInstallPackage = onInstallPackage
         )

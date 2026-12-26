@@ -35,6 +35,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         onInstallWheelClick: () -> Unit,
         onSaveFileClick: (String, String) -> Unit,
         onOpenFileClick: ((String, String) -> Unit) -> Unit,
+        onCreateDocument: (String) -> Boolean,
         onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit
     ): EditorWorkspaceViews {
@@ -210,6 +211,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                             !validName -> nameInput.error = "請使用英文字母、數字或底線，並以 .py 結尾"
                             documents.keys.any { it.equals(fileName, ignoreCase = true) } ||
                                 onDocumentExists(fileName) -> nameInput.error = "此檔案名稱已存在"
+                            !onCreateDocument(fileName) -> Unit
                             else -> {
                                 documents[activeDocument] = sourceEditor.text.toString()
                                 activeDocument = fileName

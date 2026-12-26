@@ -33,6 +33,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         onTerminalCommand: (String) -> Boolean,
         onSaveFileClick: (String, String) -> Unit = { _, _ -> },
         onOpenFileClick: ((String, String) -> Unit) -> Unit = {},
+        onCreateDocument: (String) -> Boolean = { false },
         onDocumentExists: (String) -> Boolean = { false },
         onInstallPackage: (String) -> Unit = {}
     ): WorkspaceViews {
@@ -85,6 +86,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             onInstallWheelClick = onInstallWheelClick,
             onSaveFileClick = onSaveFileClick,
             onOpenFileClick = onOpenFileClick,
+            onCreateDocument = onCreateDocument,
             onDocumentExists = onDocumentExists,
             onInstallPackage = onInstallPackage
         )
