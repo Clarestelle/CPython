@@ -39,6 +39,10 @@ class MainActivityUiInteractionTest {
         val newDocument = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.new-document")), 10_000L)
         ) { "New document action was not found in the secondary actions." }
+        val activeDocument = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
+        ) { "Active document name was not shown beside Settings." }
+        assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
         assertTrue(
             "New document must be placed in the secondary action row.",
             newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
@@ -53,6 +57,18 @@ class MainActivityUiInteractionTest {
         assertTrue(
             "New document must remain grouped before the Terminal action.",
             newDocument.visibleBounds.right <= terminalAction.visibleBounds.left
+        )
+        newDocument.click()
+        val nameInput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)
+        ) { "New document dialog did not request a filename." }
+        nameInput.setText("dialog_sample.py")
+        requireNotNull(device.wait(Until.findObject(By.text("建立")), 5_000L)) {
+            "Create action was not shown in the new document dialog."
+        }.click()
+        assertTrue(
+            "The active filename must update after creating a document.",
+            device.wait(Until.hasObject(By.text("dialog_sample.py")), 5_000L)
         )
         assertTrue(
             "Settings and Run must have the same touch target size.",
