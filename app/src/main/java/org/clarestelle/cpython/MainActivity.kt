@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             onOpenFileClick = ::openFilePicker,
             onInstallPackage = ::installPackageFromPyPi,
             onOpenTerminal = {
-                startActivity(Intent(this, TerminalActivity::class.java))
+                openTerminalWithSource(sourceEditor.text.toString())
             },
             onOpenSettings = {
                 startActivity(Intent(this, SettingsActivity::class.java))
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
                         start()
                         appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
                     }
-                    startActivity(Intent(this, TerminalActivity::class.java))
+                    openTerminalWithSource(source)
                 }
             }
         }
@@ -367,34 +367,19 @@ class MainActivity : Activity() {
         // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
         updateRuntimeStatus(getString(R.string.runtime_ready))
 
-        // Python stdout/stderr 與例外進入同一個 Terminal Session，不再建立 Editor Output 面板。
+        // Editor 與 Terminal 的再次執行共用同一個結果格式與 PTY 歷史。
         val terminal = (application as CpythonApplication).terminalSessionCoordinator
         terminal.start()
-        terminal.appendPythonOutput(buildString {
-            append("\n[Python 執行結果]\n")
-            // 將完成／取消／失敗與實際耗時寫入 Terminal 輸出歷史。
-            when {
-                result.wasCancelled -> append("執行取消\n")
-                result.exitCode == 0 -> append("執行完成\n")
-                else -> append("執行失敗 · Exit code ${result.exitCode}\n")
-            }
-            if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
-            if (result.standardError.isNotEmpty()) {
-                if (result.standardOutput.isNotEmpty()) append("\n")
-                append(getString(R.string.stderr_label))
-                append("\n")
-                append(result.standardError)
-            }
-            if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
-                append(getString(R.string.output_empty))
-            }
-            append("\n")
-            append(getString(R.string.exit_code_label, result.exitCode))
-            append("\n")
-            // 耗時固定放在整段輸出的最後一行；顯示真實執行時間。
-            append("耗時：${result.durationMillis} ms\n")
-        })
-        startActivity(Intent(this, TerminalActivity::class.java))
+        terminal.appendPythonExecutionResult(result, this)
+        openTerminalWithSource(sourceEditor.text.toString())
+    }
+
+    /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
+    private fun openTerminalWithSource(source: String) {
+        startActivity(
+            Intent(this, TerminalActivity::class.java)
+                .putExtra(TerminalActivity.EXTRA_SOURCE, source)
+        )
     }
 
     override fun onDestroy() {
