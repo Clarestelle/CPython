@@ -25,8 +25,7 @@ internal data class EditorWorkspaceViews(
     val sourceEditor: EditText,
     val runButton: ImageButton,
     val installWheelButton: Button,
-    val fileActions: LinearLayout,
-    val documentNameView: TextView
+    val fileActions: LinearLayout
 )
 
 /** Rebuilt code workspace: document tabs, a spacious source editor, and a compact action bar. */
@@ -97,18 +96,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val documents = linkedMapOf("main.py" to sourceEditor.text.toString())
         var activeDocument = "main.py"
-        // 活動文件名稱顯示在左上工具列；多文件分頁仍保留在編輯器內切換。
-        val documentNameView = TextView(activity).apply {
-            text = activeDocument
-            contentDescription = "cpython.editor.active-document"
-            textSize = 14f
-            setTextColor(ACCENT_COLOR)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(8), 0)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-        }
+        // 文件分頁只保留在 Editor 工作區內；不再於頂部工具列重複顯示檔名。
         val tabRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -128,7 +116,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     setOnClickListener {
                         documents[activeDocument] = sourceEditor.text.toString()
                         activeDocument = name
-                        documentNameView.text = name
                         sourceEditor.setText(documents[name].orEmpty())
                         sourceEditor.setSelection(sourceEditor.text.length)
                         renderTabs()
@@ -189,7 +176,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 while (documents.containsKey("script$index.py")) index++
                 activeDocument = "script$index.py"
                 documents[activeDocument] = ""
-                documentNameView.text = activeDocument
                 sourceEditor.setText("")
                 sourceEditor.setSelection(0)
                 renderTabs()
@@ -232,8 +218,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             sourceEditor = sourceEditor,
             runButton = runButton,
             installWheelButton = installWheelButton,
-            fileActions = fileActions,
-            documentNameView = documentNameView
+            fileActions = fileActions
         )
     }
 
