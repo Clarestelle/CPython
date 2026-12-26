@@ -3,6 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+val internalVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull() ?: 1
+require(internalVersionCode in 1..2100000000) {
+    "Android versionCode must be between 1 and 2100000000."
+}
+
 val releaseStoreFile = providers.environmentVariable("CPYTHON_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
@@ -22,7 +27,7 @@ android {
         applicationId = "org.clarestelle.cpython"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
+        versionCode = internalVersionCode
         versionName = "0.1.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只限制最終 App APK 的打包 ABI；Runtime library 仍保留 ARM64 與 x86-64 支援。
