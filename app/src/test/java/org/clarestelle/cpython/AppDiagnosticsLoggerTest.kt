@@ -26,7 +26,7 @@ class AppDiagnosticsLoggerTest {
                 IllegalStateException("request failed")
             )
 
-            val restored = logger.restoreExisting()
+            val restored = AppDiagnosticsLogger(directory).restoreExisting()
             assertNotNull(restored)
             assertEquals(restored, mirrored)
             assertTrue(restored!!.contains("[ERROR] package-installer.download.failed"))
