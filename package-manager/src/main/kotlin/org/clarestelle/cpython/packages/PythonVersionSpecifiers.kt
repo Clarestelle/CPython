@@ -85,7 +85,7 @@ class PythonVersion private constructor(
 
     companion object {
         private val VERSION_PATTERN = Regex(
-            """^[vV]?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(alpha|a|beta|b|preview|pre|rc|c)[-_.]?(\d+))?(?:-(\d+)|[-_.]?(post|rev|r)[-_.]?(\d+))?(?:[-_.]?dev[-_.]?(\d+))?(?:\+([a-zA-Z0-9]+(?:[-_.][a-zA-Z0-9]+)*))?$""",
+            """^[vV]?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(alpha|a|beta|b|preview|pre|rc|c)[-_.]?(\d+))?(?:-(\d+)|[-_.]?(post|rev|r)[-_.]?(\d+))?(?:[-_.]?(dev)[-_.]?(\d*))?(?:\+([a-zA-Z0-9]+(?:[-_.][a-zA-Z0-9]+)*))?$""",
             RegexOption.IGNORE_CASE
         )
 
@@ -110,9 +110,14 @@ class PythonVersion private constructor(
             val postText = match.groupValues[5].ifEmpty { match.groupValues[7] }
             val post = postText.takeIf { it.isNotEmpty() }?.toLongOrNull()
                 ?: if (postText.isEmpty()) null else throw IllegalArgumentException("PEP 440 post-release is out of range: $value")
-            val dev = match.groupValues[8].takeIf { it.isNotEmpty() }?.toLongOrNull()
-                ?: if (match.groupValues[8].isEmpty()) null else throw IllegalArgumentException("PEP 440 dev-release is out of range: $value")
-            val local = match.groupValues[9].takeIf { it.isNotEmpty() }?.lowercase()?.split(Regex("[-_.]"))?.map {
+            // PEP 440 permits an omitted dev-release number; normalize it to zero.
+            val dev = if (match.groupValues[8].isNotEmpty()) {
+                match.groupValues[9].ifEmpty { "0" }.toLongOrNull()
+                    ?: throw IllegalArgumentException("PEP 440 dev-release is out of range: $value")
+            } else {
+                null
+            }
+            val local = match.groupValues[10].takeIf { it.isNotEmpty() }?.lowercase()?.split(Regex("[-_.]"))?.map {
                 LocalSegment(it, it.toLongOrNull())
             }
             return PythonVersion(input, epoch, release, pre, post, dev, local)

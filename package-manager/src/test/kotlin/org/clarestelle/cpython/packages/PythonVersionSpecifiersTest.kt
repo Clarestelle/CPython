@@ -34,6 +34,18 @@ class PythonVersionSpecifiersTest {
     }
 
     @Test
+    fun normalizesOmittedDevelopmentReleaseNumberToZero() {
+        val explicit = PythonVersion.parse("2026.12.22.232701.dev0")
+        assertEquals(explicit, PythonVersion.parse("2026.12.22.232701.dev"))
+        assertEquals(explicit, PythonVersion.parse("2026.12.22.232701dev"))
+        assertEquals(explicit, PythonVersion.parse("2026.12.22.232701-dev"))
+        assertTrue(PythonVersion.parse("2026.12.22.232701.dev1") > explicit)
+        assertFailsWith<IllegalArgumentException> {
+            PythonVersion.parse("2026.12.22.232701.devx")
+        }
+    }
+
+    @Test
     fun evaluatesCombinedComparisonAndCompatibleReleaseClauses() {
         val specifier = PythonVersionSpecifiers.parse(">=1.4.2,<2.0,!=1.5.0")
         assertTrue(specifier.contains("1.4.2"))
