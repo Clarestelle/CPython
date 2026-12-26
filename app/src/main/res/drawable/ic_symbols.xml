@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 小型大括號圖示：置中繪製，避免視覺上偏高或過大。 -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M10,4 C8.5,4 8,5 8,7 L8,9 C8,10.5 7.5,11.5 6,12 C7.5,12.5 8,13.5 8,15 L8,17 C8,19 8.5,20 10,20 M14,4 C15.5,4 16,5 16,7 L16,9 C16,10.5 16.5,11.5 18,12 C16.5,12.5 16,13.5 16,15 L16,17 C16,19 15.5,20 14,20"
+        android:strokeColor="#695277"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.8" />
+</vector>
