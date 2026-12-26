@@ -184,13 +184,20 @@ jobs:
         run: |
           set -euo pipefail
           version_file="version-code.txt"
-          if [[ ! -s "$version_file" ]]; then
-            echo "::error::Successful versionCode state file is missing or empty: $version_file"
+          # 使用最新 main 狀態，而不是觸發工作流的舊 commit 快照。
+          # 前一個排隊中的 CI 可能已成功遞增 versionCode。
+          git fetch --no-tags origin main
+          if ! git show "origin/main:$version_file" > "$RUNNER_TEMP/latest-version-code.txt"; then
+            echo "::error::Unable to read $version_file from the latest origin/main commit."
             exit 1
           fi
-          last_version_code="$(tr -d '[:space:]' < "$version_file")"
+          if [[ ! -s "$RUNNER_TEMP/latest-version-code.txt" ]]; then
+            echo "::error::Latest main versionCode state is missing or empty."
+            exit 1
+          fi
+          last_version_code="$(tr -d '[:space:]' < "$RUNNER_TEMP/latest-version-code.txt")"
           if [[ ! "$last_version_code" =~ ^[0-9]+$ ]]; then
-            echo "::error::Invalid last successful versionCode in $version_file: $last_version_code"
+            echo "::error::Invalid latest main versionCode in $version_file: $last_version_code"
             exit 1
           fi
           if (( last_version_code >= 2100000000 )); then
