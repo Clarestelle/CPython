@@ -87,7 +87,6 @@ rm -rf "$SOURCE_DIR" "$INSTALL_DIR"
 mkdir -p "$SOURCE_DIR" "$INSTALL_DIR"
 tar --extract --xz --file "$ARCHIVE" --directory "$SOURCE_DIR" --strip-components=1 --no-same-owner --no-same-permissions
 [[ -s "$SOURCE_DIR/configure" && -s "$SOURCE_DIR/LICENSE.md" ]] || fail "Extracted FFmpeg source is incomplete."
-grep -Fq "$FFMPEG_VERSION" "$SOURCE_DIR/RELEASE" 2>/dev/null || grep -Fq "$FFMPEG_VERSION" "$SOURCE_DIR/ Changelog" 2>/dev/null || true
 
 pushd "$SOURCE_DIR" >/dev/null
 CONFIGURE_ARGS=(
@@ -127,12 +126,31 @@ for library in avcodec avformat avutil avfilter swscale swresample; do
   mapfile -t matches < <(find "$INSTALL_DIR/lib" -maxdepth 1 -type f -name "lib${library}.so.*" -print | sort)
   [[ "${#matches[@]}" -eq 1 ]] || fail "Expected exactly one versioned shared library for lib${library}; found ${#matches[@]}."
   source_library="${matches[0]}"
-  destination="$OUTPUT_LIB_DIR/$(basename "$source_library")"
+  destination="$OUTPUT_LIB_DIR/lib${library}.so"
   install -m 0644 "$source_library" "$destination"
   require_nonempty_file "$destination"
   machine="$(readelf -h "$destination" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p')"
   [[ "$machine" == "AArch64" ]] || fail "Wrong ELF machine in $destination: $machine"
-  readelf -d "$destination" | grep -Fq '(SONAME)' || fail "Missing SONAME in $destination"
+  patchelf --set-soname "lib${library}.so" "$destination"
+done
+
+# 將 FFmpeg 內部 DT_NEEDED 改用穩定名稱，升級時不把主版本號洩漏到 CMake/JNI。
+for library in "$OUTPUT_LIB_DIR"/*.so; do
+  while IFS= read -r needed; do
+    case "$needed" in
+      libavcodec.so.*|libavformat.so.*|libavutil.so.*|libavfilter.so.*|libswscale.so.*|libswresample.so.*)
+        stable_name="${needed%%.so.*}.so"
+        patchelf --replace-needed "$needed" "$stable_name" "$library"
+        ;;
+    esac
+  done < <(patchelf --print-needed "$library")
+done
+
+for library in "$OUTPUT_LIB_DIR"/*.so; do
+  require_nonempty_file "$library"
+  soname="$(patchelf --print-soname "$library")"
+  [[ "$soname" == "$(basename "$library")" ]] || fail "Unstable FFmpeg SONAME in $library: $soname"
+  readelf -h "$library" | grep -Fq 'AArch64' || fail "Non-ARM64 FFmpeg library: $library"
 done
 
 for header in libavcodec/avcodec.h libavformat/avformat.h libavutil/avutil.h libavfilter/avfilter.h libswscale/swscale.h libswresample/swresample.h; do
@@ -151,8 +169,8 @@ printf 'version=%s\nsource_sha256=%s\nlicense_profile=%s\nabi=%s\nandroid_api=%s
   "$FFMPEG_VERSION" "$SOURCE_SHA256" "$LICENSE_PROFILE" "$TARGET_ABI" "$ANDROID_API" > "$BUILD_ROOT/provenance.properties"
 require_nonempty_file "$BUILD_ROOT/provenance.properties"
 
-library_count="$(find "$OUTPUT_LIB_DIR" -maxdepth 1 -type f -name '*.so.*' | wc -l)"
+library_count="$(find "$OUTPUT_LIB_DIR" -maxdepth 1 -type f -name '*.so' | wc -l)"
 [[ "$library_count" -eq 6 ]] || fail "Expected 6 FFmpeg shared libraries, found $library_count."
 echo "FFmpeg $FFMPEG_VERSION ARM64 shared-library build completed."
 echo "Output: $OUTPUT_LIB_DIR ($library_count libraries)"
-sha256sum "$OUTPUT_LIB_DIR"/*.so.*
+sha256sum "$OUTPUT_LIB_DIR"/*.so

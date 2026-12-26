@@ -14,30 +14,27 @@ if (!ffmpegLibraries.isDirectory) {
     )
 }
 val requiredLibraryPrefixes = setOf(
-    "libavcodec.so.",
-    "libavformat.so.",
-    "libavutil.so.",
-    "libavfilter.so.",
-    "libswscale.so.",
-    "libswresample.so."
+    "libavcodec.so",
+    "libavformat.so",
+    "libavutil.so",
+    "libavfilter.so",
+    "libswscale.so",
+    "libswresample.so"
 )
 val actualLibraries = ffmpegLibraries.listFiles()
-    ?.filter { it.isFile && it.length() > 0L && it.name.endsWith(".so.") .not() }
+    ?.filter { it.isFile && it.length() > 0L && it.name in requiredLibraryPrefixes }
     .orEmpty()
-val versionedLibraries = ffmpegLibraries.listFiles()
-    ?.filter { it.isFile && it.length() > 0L && requiredLibraryPrefixes.any(it.name::startsWith) }
-    .orEmpty()
-if (versionedLibraries.size != requiredLibraryPrefixes.size) {
+if (actualLibraries.size != requiredLibraryPrefixes.size) {
     throw GradleException(
-        "Expected exactly ${requiredLibraryPrefixes.size} non-empty versioned FFmpeg libraries, " +
-            "found ${versionedLibraries.size} in $ffmpegLibraries."
+        "Expected exactly ${requiredLibraryPrefixes.size} non-empty FFmpeg shared libraries, " +
+            "found ${actualLibraries.size} in $ffmpegLibraries."
     )
 }
 
 val packageFfmpegLibraries = tasks.register<Sync>("packageFfmpegLibraries") {
     into(generatedJniLibs)
     from(ffmpegLibraries) {
-        include("libavcodec.so.*", "libavformat.so.*", "libavutil.so.*", "libavfilter.so.*", "libswscale.so.*", "libswresample.so.*")
+        include("libavcodec.so", "libavformat.so", "libavutil.so", "libavfilter.so", "libswscale.so", "libswresample.so")
         into("arm64-v8a")
     }
 }

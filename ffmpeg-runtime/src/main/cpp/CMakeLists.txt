@@ -12,7 +12,7 @@ if(NOT IS_DIRECTORY "${FFMPEG_INCLUDE_DIR}" OR NOT IS_DIRECTORY "${FFMPEG_LIBRAR
 endif()
 
 function(import_ffmpeg_library target_name library_name)
-    file(GLOB matches "${FFMPEG_LIBRARY_DIR}/lib${library_name}.so.*")
+    file(GLOB matches "${FFMPEG_LIBRARY_DIR}/lib${library_name}.so")
     list(LENGTH matches match_count)
     if(NOT match_count EQUAL 1)
         message(FATAL_ERROR "Expected exactly one versioned FFmpeg library for ${library_name}; found ${match_count}.")

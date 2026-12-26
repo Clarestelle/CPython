@@ -58,13 +58,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes patchelf
+          command -v patchelf >/dev/null || { echo "::error::patchelf installation failed."; exit 1; }
           scripts/build-ffmpeg-android.sh
           output_dir="build/ffmpeg/android/arm64-v8a/lib"
           if [[ ! -d "$output_dir" ]]; then
             echo "::error::FFmpeg ARM64 output directory is missing: $output_dir"
             exit 1
           fi
-          library_count="$(find "$output_dir" -maxdepth 1 -type f -name '*.so.*' | wc -l)"
+          library_count="$(find "$output_dir" -maxdepth 1 -type f -name '*.so' | wc -l)"
           if [[ "$library_count" -ne 6 ]]; then
             echo "::error::Expected six FFmpeg shared libraries, found $library_count."
             exit 1
@@ -73,7 +76,9 @@ jobs:
             test -s "$library" || { echo "::error::FFmpeg library is empty: $library"; exit 1; }
             readelf -h "$library" | grep -Fq 'AArch64' || { echo "::error::FFmpeg library is not ARM64: $library"; exit 1; }
           done
-          test -s build/ffmpeg/ffmpeg-source-9.1.tar.xz
+          source_version="$(sed -n 's/^version=//p' ffmpeg-runtime/ffmpeg.properties)"
+          test -n "$source_version" || { echo "::error::FFmpeg version is missing from its manifest."; exit 1; }
+          test -s "build/ffmpeg/ffmpeg-source-$source_version.tar.xz"
           test -s build/ffmpeg/provenance.properties
           echo "Verified FFmpeg ARM64 libraries and corresponding source archive."
       - name: Set up Gradle
@@ -585,6 +590,18 @@ jobs:
           path: ${{ runner.temp }}/cpython-runtime-diagnostics/
           if-no-files-found: warn
           retention-days: 7
+      - name: Upload FFmpeg corresponding source and build provenance
+        if: always() && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-corresponding-source-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/ffmpeg/ffmpeg-source-*.tar.xz
+            build/ffmpeg/notices/
+            build/ffmpeg/provenance.properties
+            build/ffmpeg/configure-args.txt
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload signed Official CPython release APK artifact
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
