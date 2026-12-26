@@ -234,14 +234,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             gravity = Gravity.CENTER_VERTICAL
             // 24dp 按鈕之間統一保留 8dp 空隙，觸控範圍不額外放大。
             addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(16)
             })
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
                 MUTED_COLOR
             ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                marginEnd = dp(8)
+                marginEnd = dp(16)
             })
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
