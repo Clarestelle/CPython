@@ -79,7 +79,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             action = onRunClick
         ).apply {
             isEnabled = false
-            // Run 由外層 48dp 位置槽置中；實際按鈕與觸控範圍為 24dp。
+            // Run 由外層 40dp 主列置中；實際按鈕與觸控範圍為 24dp。
             setPadding(dp(2), dp(2), dp(2), dp(2))
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 tooltipText = activity.getString(R.string.run_python)
@@ -180,13 +180,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             includeFontPadding = false
             setPadding(0, 0, 0, 0)
             setTextColor(ACCENT_COLOR)
-            val selectable = android.util.TypedValue()
-            if (activity.theme.resolveAttribute(
-                    android.R.attr.selectableItemBackground,
-                    selectable,
-                    true
-                )
-            ) setBackgroundResource(selectable.resourceId)
+            // 工具按鈕不顯示按壓回饋；點擊監聽保持不變。
+            background = null
             setOnClickListener {
                 // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
                 val nameInput = EditText(activity).apply {
@@ -286,13 +281,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 setPadding(dp(3), 0, dp(3), 0)
                 isClickable = true
                 isFocusable = true
-                val selectable = android.util.TypedValue()
-                if (activity.theme.resolveAttribute(
-                        android.R.attr.selectableItemBackground,
-                        selectable,
-                        true
-                    )
-                ) setBackgroundResource(selectable.resourceId)
+                // 符號鍵不顯示按壓回饋，保留插入行為。
+                background = null
                 setOnClickListener {
                     // 依照選取範圍的起訖位置替換；沒有選取時就在游標處插入。
                     val editable = sourceEditor.text
@@ -360,38 +350,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        // 恢復檔案圖示原有 2dp 內距；Run 呼叫端仍覆寫 padding 並維持 48dp。
+        // 檔案與執行圖示統一保留 2dp 內距及 24dp 尺寸。
         setPadding(dp(2), dp(2), dp(2), dp(2))
         minimumWidth = dp(24)
         minimumHeight = dp(24)
-        // Run 的 Ripple 遮罩限制在 24dp 按鈕本體，不使用較大的預設回饋區。
-        background = bounded24dpRipple()
+        // 所有工具圖示取消按壓回饋，點擊事件保持不變。
+        background = null
         setOnClickListener { action() }
-    }
-
-    private fun bounded24dpRipple(): android.graphics.drawable.Drawable {
-        val highlight = android.util.TypedValue()
-        val highlightColor = if (activity.theme.resolveAttribute(
-                android.R.attr.colorControlHighlight,
-                highlight,
-                true
-            )
-        ) {
-            if (highlight.resourceId != 0) {
-                activity.getColorStateList(highlight.resourceId)
-            } else {
-                ColorStateList.valueOf(highlight.data)
-            }
-        } else {
-            ColorStateList.valueOf(Color.argb(48, 75, 67, 79))
-        }
-        // 24dp 遮罩確保按壓動畫不會覆蓋外層 48dp 位置槽。
-        val mask = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(Color.WHITE)
-            cornerRadius = dp(4).toFloat()
-        }
-        return android.graphics.drawable.RippleDrawable(highlightColor, null, mask)
     }
 
     private fun roundedSurface(fillColor: Int, radius: Int) =
