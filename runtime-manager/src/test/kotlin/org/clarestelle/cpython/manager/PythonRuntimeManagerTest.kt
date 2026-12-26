@@ -23,6 +23,25 @@ class PythonRuntimeManagerTest {
         assertEquals(1, runtime.shutdownCount)
     }
 
+
+    @Test fun managerRecordsRuntimeLifecycleAndExecutionDiagnostics() {
+        val runtime = FakeRuntime(RuntimeTarget.OFFICIAL_CPYTHON)
+        val diagnostics = RecordingDiagnostics()
+        val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)), diagnostics)
+
+        manager.start(RuntimeTarget.OFFICIAL_CPYTHON, config)
+        manager.execute(PythonExecutionRequest("print('private source')"))
+        manager.stop()
+
+        assertTrue(diagnostics.events.contains("runtime-manager.start.requested"))
+        assertTrue(diagnostics.events.contains("runtime-manager.factory.created"))
+        assertTrue(diagnostics.events.contains("runtime-manager.start.completed"))
+        assertTrue(diagnostics.events.contains("runtime-manager.execution.started"))
+        assertTrue(diagnostics.events.contains("runtime-manager.execution.completed"))
+        assertTrue(diagnostics.events.contains("runtime-manager.stop.completed"))
+        assertFalse(diagnostics.messages.any { it.contains("private source") })
+    }
+
     @Test fun managerCanRequestCancellationWhileExecutionIsRunning() {
         val runtime = CancellableRuntime()
         val manager = PythonRuntimeManager(listOf(FakeFactory(runtime)))
@@ -95,6 +114,22 @@ class PythonRuntimeManagerTest {
         }
         assertEquals(RuntimeManagerState.FAILED, manager.snapshot().state)
         assertEquals(1, runtime.shutdownCount)
+    }
+
+    private class RecordingDiagnostics : RuntimeDiagnostics {
+        val events = mutableListOf<String>()
+        val messages = mutableListOf<String>()
+
+        override fun record(
+            level: RuntimeDiagnosticLevel,
+            component: String,
+            event: String,
+            message: String,
+            failure: Throwable?
+        ) {
+            events += "$component.$event"
+            messages += message
+        }
     }
 
     private class CancellableRuntime : PythonRuntime {
