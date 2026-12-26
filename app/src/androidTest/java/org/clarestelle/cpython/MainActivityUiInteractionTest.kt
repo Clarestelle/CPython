@@ -36,6 +36,21 @@ class MainActivityUiInteractionTest {
         val secondaryRow = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.secondary-actions")), 10_000L)
         ) { "Secondary action row was not found." }
+        val activeDocument = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
+        ) { "Active document name was not found beside Settings." }
+        val newDocument = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document")), 10_000L)
+        ) { "New document action was not found in the secondary actions." }
+        assertTrue("The active document label must initially show main.py.", activeDocument.text == "main.py")
+        assertTrue(
+            "New document must be placed in the secondary action row.",
+            newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+        )
+        assertTrue(
+            "New document must be positioned in the right-side feature group.",
+            newDocument.visibleBounds.centerX() > device.displayWidth / 2
+        )
         assertTrue(
             "Settings and Run must have the same touch target size.",
             settings.visibleBounds.width() == run.visibleBounds.width() &&
@@ -114,10 +129,15 @@ class MainActivityUiInteractionTest {
             terminalOutput.text.contains("CPYTHON_SHELL_OUTPUT_OK")
         )
 
-        val backToEditor = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-        ) { "Terminal native back action was not found." }
-        backToEditor.click()
+        assertTrue(
+            "Terminal must not display a redundant in-page back button.",
+            device.wait(Until.gone(By.desc("cpython.workspace.editor")), 2_000L)
+        )
+        device.pressBack()
+        assertTrue(
+            "Android system Back must return to the Editor.",
+            device.wait(Until.hasObject(By.desc("cpython.editor")), 10_000L)
+        )
         settings.click()
 
         assertTrue(
