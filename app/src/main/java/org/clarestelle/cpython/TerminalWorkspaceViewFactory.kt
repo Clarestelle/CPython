@@ -242,7 +242,9 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentDescription = "cpython.terminal.log.content"
             typeface = Typeface.MONOSPACE
             textSize = 13f
-            setTextColor(OUTPUT_TEXT_COLOR)
+            // 診斷訊息必須保持完全不透明，避免繼承主題或父容器的淡化效果。
+            alpha = 1f
+            setTextColor(Color.rgb(248, 250, 253))
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
@@ -359,10 +361,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val levelStart = formatted.length
                 formatted.append("[").append(level).append("]")
                 val levelColor = when (level) {
-                    "ERROR" -> Color.rgb(242, 120, 120)
-                    "WARN" -> Color.rgb(231, 196, 106)
-                    "DEBUG" -> MUTED_TEXT_COLOR
-                    else -> Color.rgb(115, 210, 160)
+                    "ERROR" -> Color.rgb(255, 105, 105)
+                    "WARN" -> Color.rgb(255, 211, 92)
+                    "DEBUG" -> Color.rgb(198, 210, 224)
+                    else -> Color.rgb(105, 235, 160)
                 }
                 formatted.setSpan(
                     ForegroundColorSpan(levelColor),
@@ -374,15 +376,37 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 val eventStart = formatted.length
                 formatted.append(match.groupValues[3])
                 formatted.setSpan(
+                    ForegroundColorSpan(Color.rgb(248, 250, 253)),
+                    eventStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                formatted.setSpan(
                     StyleSpan(Typeface.BOLD),
                     eventStart,
                     formatted.length,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
-                formatted.append("  ").append(match.groupValues[4]).append('\n')
+                formatted.append("  ")
+                val messageStart = formatted.length
+                formatted.append(match.groupValues[4])
+                formatted.setSpan(
+                    ForegroundColorSpan(Color.rgb(248, 250, 253)),
+                    messageStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                formatted.append('\n')
             } else if (line.isNotBlank()) {
-                // Stacktrace 與續行保留完整內容，視覺上縮排於所屬事件之下。
+                // Stacktrace 與續行保留完整內容，使用不透明高對比文字。
+                val continuationStart = formatted.length
                 formatted.append("    ").append(line).append('\n')
+                formatted.setSpan(
+                    ForegroundColorSpan(Color.rgb(235, 241, 249)),
+                    continuationStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
             }
         }
         return formatted
