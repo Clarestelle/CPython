@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
+import org.clarestelle.cpython.api.RuntimeDiagnostics
 import org.clarestelle.cpython.terminal.TerminalSessionController
 import org.clarestelle.cpython.terminal.Utf8StreamDecoder
 import java.util.concurrent.CopyOnWriteArrayList
@@ -17,7 +19,9 @@ internal data class TerminalSessionSnapshot(
 )
 
 /** Application-scoped PTY owner; UI observers may attach/detach without closing Shell. */
-internal class TerminalSessionCoordinator {
+internal class TerminalSessionCoordinator(
+    private val diagnostics: RuntimeDiagnostics
+) {
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<(TerminalSessionSnapshot) -> Unit>()
@@ -31,6 +35,12 @@ internal class TerminalSessionCoordinator {
 
     private val controller = TerminalSessionController(object : TerminalSessionController.Listener {
         override fun onStarted(processId: Int) {
+            diagnostics.record(
+                RuntimeDiagnosticLevel.INFO,
+                "terminal-pty",
+                "session.started",
+                "processId=$processId"
+            )
             synchronized(lock) {
                 ready = true
                 // Shell 可用性只供命令控制；狀態列專門顯示 Python Runtime。
@@ -43,6 +53,12 @@ internal class TerminalSessionCoordinator {
         }
 
         override fun onClosed(exitCode: Int?) {
+            diagnostics.record(
+                RuntimeDiagnosticLevel.INFO,
+                "terminal-pty",
+                "session.closed",
+                "exitCode=${exitCode ?: "unknown"}"
+            )
             appendOutput(decoder.finish())
             synchronized(lock) {
                 ready = false
@@ -52,6 +68,13 @@ internal class TerminalSessionCoordinator {
         }
 
         override fun onFailure(failure: Throwable) {
+            diagnostics.record(
+                RuntimeDiagnosticLevel.ERROR,
+                "terminal-pty",
+                "session.failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
             Log.e(TAG, "Terminal PTY operation failed.", failure)
             synchronized(lock) {
                 ready = false
@@ -78,9 +101,17 @@ internal class TerminalSessionCoordinator {
             publish()
             return
         }
+        diagnostics.record(RuntimeDiagnosticLevel.INFO, "terminal-pty", "session.start_requested", "Starting interactive shell.")
         try {
             controller.start()
         } catch (failure: Exception) {
+            diagnostics.record(
+                RuntimeDiagnosticLevel.ERROR,
+                "terminal-pty",
+                "session.start_failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
             synchronized(lock) {
                 ready = false
                 appendLocked("\n[Terminal 啟動失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
@@ -92,11 +123,27 @@ internal class TerminalSessionCoordinator {
 
     fun sendCommand(command: String): Boolean {
         if (command.isBlank()) return false
-        if (!synchronized(lock) { ready }) return false
+        if (!synchronized(lock) { ready }) {
+            diagnostics.record(RuntimeDiagnosticLevel.WARN, "terminal-pty", "command.rejected", "Shell session is not ready.")
+            return false
+        }
         return runCatching {
             controller.sendText(command + "\n")
+            diagnostics.record(
+                RuntimeDiagnosticLevel.DEBUG,
+                "terminal-pty",
+                "command.sent",
+                "commandChars=${command.length}"
+            )
             true
         }.onFailure { failure ->
+            diagnostics.record(
+                RuntimeDiagnosticLevel.ERROR,
+                "terminal-pty",
+                "command.send_failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
             synchronized(lock) {
                 appendLocked("\n[Terminal 命令送出失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
@@ -152,12 +199,35 @@ internal class TerminalSessionCoordinator {
 
     fun currentLog(): String = synchronized(lock) { log.toString() }
 
+    /** 將診斷事件追加到日誌，不污染 Terminal 畫面輸出。 */
+    fun appendDiagnosticLog(value: String) {
+        if (value.isEmpty()) return
+        synchronized(lock) {
+            log.append(value)
+            if (log.length > MAX_LOG_CHARS) {
+                log.delete(0, log.length - MAX_LOG_CHARS)
+            }
+        }
+        publish()
+    }
+
     /** Process recreation restores Terminal output only when this live Application has no output yet. */
     fun restoreOutput(restoredOutput: String, restoredStatus: String) {
         synchronized(lock) {
             if (output.isEmpty() && !started) {
                 output.append(restoredOutput)
                 if (restoredStatus.isNotBlank()) status = restoredStatus
+            }
+        }
+        publish()
+    }
+
+    /** Process restart rehydrates persisted diagnostic events without restoring Terminal output. */
+    fun restoreDiagnosticLog(restoredLog: String) {
+        synchronized(lock) {
+            if (log.isEmpty() && !started) {
+                log.append(restoredLog)
+                if (log.length > MAX_LOG_CHARS) log.delete(0, log.length - MAX_LOG_CHARS)
             }
         }
         publish()
