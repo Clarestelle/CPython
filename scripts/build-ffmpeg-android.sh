@@ -122,9 +122,10 @@ popd >/dev/null
 mkdir -p "$OUTPUT_LIB_DIR"
 rm -f "$OUTPUT_LIB_DIR"/*.so*
 for library in avcodec avformat avutil avfilter swscale swresample; do
-  mapfile -t matches < <(find "$INSTALL_DIR/lib" -maxdepth 1 -type f -name "lib${library}.so.*" -print | sort)
-  [[ "${#matches[@]}" -eq 1 ]] || fail "Expected exactly one versioned shared library for lib${library}; found ${#matches[@]}."
-  source_library="${matches[0]}"
+  # FFmpeg 9.1 的 Android install target 產生未帶版本尾碼的實體 .so。
+  # 明確要求唯一、非空的 ELF 檔案，不把缺檔誤判成成功。
+  source_library="$INSTALL_DIR/lib/lib${library}.so"
+  require_nonempty_file "$source_library"
   destination="$OUTPUT_LIB_DIR/lib${library}.so"
   install -m 0644 "$source_library" "$destination"
   require_nonempty_file "$destination"
