@@ -309,7 +309,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         lateinit var symbolToggleButton: ImageButton
         symbolToggleButton = iconButton(
-            android.R.drawable.ic_menu_edit,
+            R.drawable.ic_symbols,
             "cpython.editor.symbols.toggle",
             MUTED_COLOR
         ) {
