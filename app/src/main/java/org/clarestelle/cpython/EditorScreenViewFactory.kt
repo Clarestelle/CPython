@@ -66,7 +66,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             )), LinearLayout.LayoutParams(dp(40), dp(40)))
             addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(40), 1f))
             // 執行按鈕與設定同列，固定在上列最右側。
-            addView(primaryActionSlot(editor.runButton), LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(primaryActionSlot(editor.runButton), LinearLayout.LayoutParams(dp(40), dp(40)))
         }
         val toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
