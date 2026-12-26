@@ -16,7 +16,8 @@ internal data class EditorScreenViews(
     val sourceEditor: EditText,
     val runButton: ImageButton,
     val installWheelButton: Button,
-    val executionOutputView: TextView
+    val executionOutputView: TextView,
+    val documentNameView: TextView
 )
 
 /** 精簡的獨立編輯器畫面；終端機與進階工具不佔用編輯空間。 */
@@ -24,8 +25,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
-        onSaveFileClick: () -> Unit,
-        onOpenFileClick: () -> Unit,
+        onSaveFileClick: (String, String) -> Unit,
+        onOpenFileClick: ((String, String) -> Unit) -> Unit,
+        onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit,
         onOpenTerminal: () -> Unit,
         onOpenSettings: () -> Unit
@@ -41,6 +43,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onInstallWheelClick = onInstallWheelClick,
             onSaveFileClick = onSaveFileClick,
             onOpenFileClick = onOpenFileClick,
+            onDocumentExists = onDocumentExists,
             onInstallPackage = onInstallPackage
         )
         // 第二列專放編輯工具，靠右排列，避免擠壓設定與檔名。
@@ -121,7 +124,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             sourceEditor = editor.sourceEditor,
             runButton = editor.runButton,
             installWheelButton = editor.installWheelButton,
-            executionOutputView = legacyOutput
+            executionOutputView = legacyOutput,
+            documentNameView = editor.documentNameView
         )
     }
 

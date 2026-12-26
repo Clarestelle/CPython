@@ -11,6 +11,11 @@ import android.widget.ImageButton
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
+import android.app.AlertDialog
+import android.os.Build
+import android.os.Environment
+import android.provider.Settings
+import java.io.File
 import org.clarestelle.cpython.api.PythonExecutionResult
 
 /** Native Android host for editing, executing source, and installing local wheels. */
@@ -22,6 +27,14 @@ class MainActivity : Activity() {
     private var executionRunning = false
     private var wheelInstallSubscription: AutoCloseable? = null
     private var activityStateRestored = false
+    private var sourceRestoredFromDisk = false
+    private var workspaceReady = false
+    private var permissionDialogVisible = false
+    private var initialPermissionPromptShown = false
+    private var workspaceRoot: File? = null
+    private var projectFileStore: EditorProjectFileStore? = null
+    private val sharedWorkspace by lazy { SharedPythonWorkspace(this) }
+    private lateinit var documentNameView: TextView
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
     private lateinit var runButton: ImageButton
@@ -36,6 +49,7 @@ class MainActivity : Activity() {
                 val snapshot = activityStateStore.restore()
                 if (snapshot != null) {
                     activityStateRestored = true
+                    sourceRestoredFromDisk = true
                     sourceEditor.setText(snapshot.source)
                     executionOutputView.text = snapshot.output
                     statusView.text = snapshot.status
@@ -59,6 +73,7 @@ class MainActivity : Activity() {
             // SettingsActivity 修改字體後返回此頁，立即套用保存的偏好。
             sourceEditor.textSize = getSharedPreferences("editor_preferences", MODE_PRIVATE)
                 .getFloat("font_size_sp", 14f)
+            refreshSharedWorkspace()
         }
     }
 
@@ -94,6 +109,9 @@ class MainActivity : Activity() {
             onInstallWheelClick = ::openWheelPicker,
             onSaveFileClick = ::saveFilePicker,
             onOpenFileClick = ::openFilePicker,
+            onDocumentExists = { name ->
+                projectFileStore?.listPythonFiles()?.any { it.name.equals(name, true) } == true
+            },
             onInstallPackage = ::installPackageFromPyPi,
             onOpenTerminal = {
                 openTerminalWithSource(sourceEditor.text.toString())
@@ -107,6 +125,7 @@ class MainActivity : Activity() {
         runButton = views.runButton
         installWheelButton = views.installWheelButton
         executionOutputView = views.executionOutputView
+        documentNameView = views.documentNameView
         setContentView(views.root)
     }
 
@@ -148,18 +167,30 @@ class MainActivity : Activity() {
     }
 
     private fun executeSource() {
+        if (!ensureWorkspaceReady()) return
         val source = sourceEditor.text.toString()
         if (source.isBlank()) {
             statusView.text = getString(R.string.code_editor_hint)
             return
         }
 
+        val workingDirectory = workspaceRoot
+            ?: throw IllegalStateException("Shared CPython workspace is not initialized.")
+        val saveResult = runCatching {
+            projectFileStore?.writeNamed(documentNameView.text.toString(), source)
+                ?: throw IllegalStateException("Shared CPython project file store is unavailable.")
+        }
+        saveResult.onFailure { failure ->
+            Log.e(TAG, "Unable to save the active Python source before execution.", failure)
+            statusView.text = "執行前儲存失敗：${failure.message ?: failure.javaClass.simpleName}"
+        }
+        if (saveResult.isFailure) return
         executionRunning = true
         updateActionButtons()
         updateRuntimeStatus(getString(R.string.runtime_executing))
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
-            val result = runCatching { app.executePython(source) }
+            val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
             mainHandler.post {
                 if (activityDestroyed) return@post
                 executionRunning = false
@@ -212,19 +243,122 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openFilePicker() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "text/*"
+    private fun openFilePicker(onOpened: (String, String) -> Unit) {
+        if (!ensureWorkspaceReady()) return
+        val files = projectFileStore?.listPythonFiles().orEmpty()
+        if (files.isEmpty()) {
+            statusView.text = "CPython 資料夾目前沒有 .py 檔案。"
+            return
         }
-        runCatching { startActivityForResult(intent, REQUEST_OPEN_FILE) }
+        val names = files.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("開啟 Python 檔案")
+            .setItems(names) { _, index ->
+                val selected = files[index]
+                runCatching { projectFileStore?.read(selected) ?: error("檔案庫尚未就緒。") }
+                    .onSuccess { content ->
+                        onOpened(selected.name, content)
+                        statusView.text = "已開啟：${selected.name}"
+                    }
+                    .onFailure { failure ->
+                        Log.e(TAG, "Unable to open shared Python file: ${selected.absolutePath}", failure)
+                        statusView.text = "開啟失敗：${failure.message ?: failure.javaClass.simpleName}"
+                    }
+            }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
-    private fun saveFilePicker() {
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE); type = "text/x-python"
-            putExtra(Intent.EXTRA_TITLE, "main.py")
+    private fun saveFilePicker(fileName: String, source: String) {
+        if (!ensureWorkspaceReady()) return
+        runCatching {
+            projectFileStore?.writeNamed(fileName, source)
+                ?: error("共用 Python 檔案庫尚未就緒。")
+        }.onSuccess { saved ->
+            statusView.text = "已儲存：${saved.name}（${saved.length()} bytes）"
+        }.onFailure { failure ->
+            Log.e(TAG, "Unable to save shared Python file: $fileName", failure)
+            statusView.text = "儲存失敗：${failure.message ?: failure.javaClass.simpleName}"
         }
-        runCatching { startActivityForResult(intent, REQUEST_SAVE_FILE) }
+    }
+
+    /** 授權後建立共用目錄，並執行真實檔案存取驗證。 */
+    private fun refreshSharedWorkspace() {
+        if (!::sourceEditor.isInitialized) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            workspaceReady = false
+            statusView.text = "共用 CPython 資料夾需要 Android 11 或更新版本。"
+            updateActionButtons()
+            return
+        }
+        if (!sharedWorkspace.hasAccess()) {
+            workspaceReady = false
+            statusView.text = "需要授權「管理所有檔案」才能使用 /storage/emulated/0/CPython。"
+            updateActionButtons()
+            if (!initialPermissionPromptShown) {
+                initialPermissionPromptShown = true
+                showWorkspacePermissionDialog()
+            }
+            return
+        }
+        runCatching {
+            val root = sharedWorkspace.ensureDirectory()
+            val store = EditorProjectFileStore(filesDir, root)
+            val mainFile = store.listPythonFiles().firstOrNull { it.name.equals("main.py", true) }
+            if (mainFile == null) {
+                store.writeNamed("main.py", sourceEditor.text.toString())
+            } else if (!sourceRestoredFromDisk && documentNameView.text.toString() == "main.py") {
+                sourceEditor.setText(store.read(mainFile))
+            }
+            workspaceRoot = root
+            projectFileStore = store
+            workspaceReady = true
+            Log.i(TAG, "Shared Python workspace ready: ${root.absolutePath}")
+        }.onFailure { failure ->
+            workspaceReady = false
+            Log.e(TAG, "Unable to initialize shared CPython workspace.", failure)
+            statusView.text = "共用資料夾初始化失敗：${failure.message ?: failure.javaClass.simpleName}"
+        }
+        updateActionButtons()
+    }
+
+    private fun ensureWorkspaceReady(): Boolean {
+        if (workspaceReady && workspaceRoot?.isDirectory == true) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && sharedWorkspace.hasAccess()) {
+            refreshSharedWorkspace()
+            if (workspaceReady) return true
+        }
+        showWorkspacePermissionDialog()
+        return false
+    }
+
+    private fun showWorkspacePermissionDialog() {
+        if (permissionDialogVisible || isFinishing) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            statusView.text = "共用資料夾功能需要 Android 11 或更新版本。"
+            return
+        }
+        permissionDialogVisible = true
+        AlertDialog.Builder(this)
+            .setTitle("需要共用資料夾權限")
+            .setMessage("CPython 會在手機共用儲存空間建立 CPython 資料夾，供 Editor、Python 腳本與 Terminal 共用。請在系統頁面啟用「允許管理所有檔案」。")
+            .setPositiveButton("前往系統設定") { _, _ ->
+                try {
+                    startActivity(sharedWorkspace.permissionIntent())
+                } catch (failure: Exception) {
+                    Log.e(TAG, "Unable to open app-specific all-files access settings.", failure)
+                    try {
+                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                    } catch (fallbackFailure: Exception) {
+                        Log.e(TAG, "Unable to open all-files access settings.", fallbackFailure)
+                        statusView.text = "無法開啟權限設定：${fallbackFailure.message ?: fallbackFailure.javaClass.simpleName}"
+                    }
+                }
+                permissionDialogVisible = false
+            }
+            .setNegativeButton("稍後") { _, _ -> permissionDialogVisible = false }
+            .setOnCancelListener { permissionDialogVisible = false }
+            .show()
     }
 
     /** 使用系統文件選擇器，不要求廣泛儲存空間權限。 */
@@ -247,24 +381,6 @@ class MainActivity : Activity() {
     @Deprecated("Uses the platform Activity result callback to avoid adding another UI dependency.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_OPEN_FILE && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                runCatching {
-                    contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                }.onSuccess { text -> if (text != null) sourceEditor.setText(text) }
-            }
-            return
-        }
-        if (requestCode == REQUEST_SAVE_FILE && resultCode == RESULT_OK) {
-            data?.data?.let { uri ->
-                runCatching {
-                    contentResolver.openOutputStream(uri, "wt")?.use {
-                        it.write(sourceEditor.text.toString().toByteArray(Charsets.UTF_8))
-                    }
-                }
-            }
-            return
-        }
         if (requestCode != REQUEST_PICK_WHEEL) return
         if (resultCode == RESULT_CANCELED) {
             statusView.text = getString(R.string.wheel_selection_cancelled)
@@ -335,7 +451,7 @@ class MainActivity : Activity() {
     private fun updateActionButtons() {
         val app = application as CpythonApplication
         val installing = app.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING
-        runButton.isEnabled = runtimeReady && !installing
+        runButton.isEnabled = runtimeReady && workspaceReady && !installing
         runButton.setImageResource(
             if (executionRunning) android.R.drawable.ic_media_pause
             else android.R.drawable.ic_media_play
@@ -378,9 +494,15 @@ class MainActivity : Activity() {
 
     /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
     private fun openTerminalWithSource(source: String) {
+        if (!ensureWorkspaceReady()) return
+        val root = workspaceRoot ?: run {
+            statusView.text = "共用 Python 工作目錄尚未就緒。"
+            return
+        }
         startActivity(
             Intent(this, TerminalActivity::class.java)
                 .putExtra(TerminalActivity.EXTRA_SOURCE, source)
+                .putExtra(TerminalActivity.EXTRA_WORKING_DIRECTORY, root.absolutePath)
         )
     }
 
@@ -392,8 +514,6 @@ class MainActivity : Activity() {
     companion object {
         private const val TAG = "CPythonWheelUI"
         private const val REQUEST_PICK_WHEEL = 4101
-        private const val REQUEST_OPEN_FILE = 4102
-        private const val REQUEST_SAVE_FILE = 4103
         private const val STATE_FILE_SAVED = "activity_state_file_saved"
     }
 }

@@ -44,6 +44,18 @@ class EditorProjectFileStoreTest {
     }
 
     @Test
+    fun acceptsAnExplicitSharedDirectoryWithoutChangingThePrivateDefault() {
+        val shared = File(temporaryFolder.root, "shared/CPython")
+        val store = EditorProjectFileStore(temporaryFolder.root, shared)
+        val file = store.writeNamed("main.py", "print('shared')\n")
+        assertEquals(shared.canonicalFile, file.canonicalFile.parentFile)
+        assertTrue(file.isFile)
+        assertTrue(file.length() > 0L)
+        assertEquals("print('shared')\n", store.read(file))
+        assertTrue(File(temporaryFolder.root, "projects/default").isDirectory)
+    }
+
+    @Test
     fun rejectsFilesOutsideTheOwnedProjectDirectory() {
         val store = EditorProjectFileStore(temporaryFolder.root)
         val outside = File(temporaryFolder.root, "outside.py").apply { writeText("print('outside')") }

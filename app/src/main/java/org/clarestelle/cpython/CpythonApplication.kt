@@ -73,12 +73,20 @@ class CpythonApplication : Application() {
         }
     }
 
-    fun executePython(source: String): PythonExecutionResult {
+    fun executePython(source: String, workingDirectory: String? = null): PythonExecutionResult {
         require(source.isNotBlank()) { "Python source code must not be blank." }
+        val verifiedWorkingDirectory = workingDirectory?.let { path ->
+            val directory = File(path).canonicalFile
+            check(directory.isDirectory && directory.canRead() && directory.canWrite()) {
+                "Python working directory is missing or not readable/writable: ${directory.absolutePath}"
+            }
+            directory.absolutePath
+        }
         val result = runtimeManager.execute(
             PythonExecutionRequest(
                 code = source,
-                sourceName = "<android-editor>"
+                sourceName = "<android-editor>",
+                workingDirectory = verifiedWorkingDirectory
             )
         )
         Log.i(

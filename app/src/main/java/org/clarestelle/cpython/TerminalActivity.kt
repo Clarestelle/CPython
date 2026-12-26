@@ -21,6 +21,7 @@ class TerminalActivity : Activity() {
     private var terminalSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
     private var latestEditorSource = ""
+    private var latestWorkingDirectory = ""
     private var executionRunning = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
@@ -32,6 +33,7 @@ class TerminalActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         latestEditorSource = intent.getStringExtra(EXTRA_SOURCE).orEmpty()
+        latestWorkingDirectory = intent.getStringExtra(EXTRA_WORKING_DIRECTORY).orEmpty()
         buildContent()
         if (savedInstanceState?.getBoolean(STATE_FILE_SAVED, false) == true) {
             runCatching { terminalStateStore.restore() }
@@ -114,6 +116,11 @@ class TerminalActivity : Activity() {
     private fun executeEditorSource() {
         val source = latestEditorSource
         if (source.isBlank() || executionRunning) return
+        val workingDirectory = File(latestWorkingDirectory)
+        if (!workingDirectory.isDirectory || !workingDirectory.canRead() || !workingDirectory.canWrite()) {
+            terminalCoordinator.appendPythonOutput("\n[Python] 共用工作目錄不存在或無法讀寫，請返回 Editor 重新授權。\n")
+            return
+        }
         executionRunning = true
         updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
         terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_executing))
@@ -121,7 +128,7 @@ class TerminalActivity : Activity() {
         app.runtimeExecutor.execute {
             val result = runCatching {
                 app.ensureRuntime()
-                app.executePython(source)
+                app.executePython(source, workingDirectory.absolutePath)
             }
             mainHandler.post {
                 if (destroyed) return@post
@@ -202,6 +209,7 @@ class TerminalActivity : Activity() {
 
     companion object {
         const val EXTRA_SOURCE = "org.clarestelle.cpython.extra.EDITOR_SOURCE"
+        const val EXTRA_WORKING_DIRECTORY = "org.clarestelle.cpython.extra.WORKING_DIRECTORY"
         private const val TAG = "CPythonTerminalUI"
         const val TERMINAL_STATE_FILE = "terminal-state-v1.bin"
         const val STATE_FILE_SAVED = "terminal_state_file_saved"

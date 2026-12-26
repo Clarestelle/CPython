@@ -33,8 +33,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
-        onSaveFileClick: () -> Unit,
-        onOpenFileClick: () -> Unit,
+        onSaveFileClick: (String, String) -> Unit,
+        onOpenFileClick: ((String, String) -> Unit) -> Unit,
+        onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit
     ): EditorWorkspaceViews {
         val sourceEditor = EditText(activity).apply {
@@ -207,7 +208,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                         when {
                             enteredName.isBlank() -> nameInput.error = "檔名不可為空"
                             !validName -> nameInput.error = "請使用英文字母、數字或底線，並以 .py 結尾"
-                            documents.keys.any { it.equals(fileName, ignoreCase = true) } -> nameInput.error = "此檔案名稱已存在"
+                            documents.keys.any { it.equals(fileName, ignoreCase = true) } ||
+                                onDocumentExists(fileName) -> nameInput.error = "此檔案名稱已存在"
                             else -> {
                                 documents[activeDocument] = sourceEditor.text.toString()
                                 activeDocument = fileName
@@ -235,7 +237,17 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
                 MUTED_COLOR
-            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            ) {
+                // Activity 從共用資料夾讀取後，將文件同步回 Editor 分頁狀態。
+                onOpenFileClick { name, content ->
+                    documents[activeDocument] = sourceEditor.text.toString()
+                    activeDocument = name
+                    documents[name] = content
+                    documentNameView.text = name
+                    sourceEditor.setText(content)
+                    sourceEditor.setSelection(sourceEditor.text.length)
+                }
+            }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
                 marginEnd = dp(16)
             })
             addView(iconButton(
@@ -244,7 +256,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 MUTED_COLOR
             ) {
                 documents[activeDocument] = sourceEditor.text.toString()
-                onSaveFileClick()
+                onSaveFileClick(activeDocument, sourceEditor.text.toString())
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
         }
 

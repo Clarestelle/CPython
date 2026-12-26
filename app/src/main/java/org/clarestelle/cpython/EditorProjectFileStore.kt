@@ -6,8 +6,11 @@ import java.io.File
  * App 私有 Python 專案檔案庫。
  * 專案檔案固定存放於 filesDir/projects/default，不要求廣泛儲存權限。
  */
-internal class EditorProjectFileStore(filesDirectory: File) {
-    private val root = File(filesDirectory, "projects/default").canonicalFile
+internal class EditorProjectFileStore(
+    filesDirectory: File,
+    projectDirectory: File = File(filesDirectory, "projects/default")
+) {
+    private val root = projectDirectory.canonicalFile
 
     init {
         if (!root.isDirectory && !root.mkdirs()) {
@@ -52,6 +55,23 @@ internal class EditorProjectFileStore(filesDirectory: File) {
         check(owned.isFile && owned.readText(Charsets.UTF_8) == content) {
             "Project file verification failed after saving: ${owned.absolutePath}"
         }
+    }
+
+    /** 以檔名儲存至專案根目錄；不存在時建立，寫入後逐位元組讀回驗證。 */
+    fun writeNamed(fileName: String, content: String): File {
+        val normalizedName = fileName.trim()
+        require(PYTHON_FILE_NAME.matches(normalizedName)) {
+            "File name must use letters, numbers, dots, underscores, or hyphens and end with .py."
+        }
+        val target = resolveOwnedFile(File(root, normalizedName))
+        if (!target.exists()) {
+            check(target.createNewFile()) { "Unable to create project file: ${target.absolutePath}" }
+        }
+        write(target, content)
+        check(target.isFile && target.readText(Charsets.UTF_8) == content) {
+            "Project file final verification failed: ${target.absolutePath}"
+        }
+        return target
     }
 
     private fun resolveOwnedFile(file: File): File {
