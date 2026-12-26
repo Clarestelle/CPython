@@ -163,9 +163,18 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.terminal.status")), 10_000L)
         ) { "Python Runtime status was not shown in the Terminal status position." }
         assertTrue(
-            "Terminal status must show the connected Python Runtime, not Shell readiness.",
-            terminalStatus.text.contains("Python 已連接") &&
-                !terminalStatus.text.contains("Shell 已就緒")
+            "Terminal status must show the connected Python Runtime without a version suffix.",
+            terminalStatus.text == "Python 已連接" &&
+                !terminalStatus.text.contains("Official CPython") &&
+                !terminalStatus.text.contains("3.15.3")
+        )
+        val terminalCopy = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.copy")), 10_000L)
+        ) { "Terminal toolbar copy action was not found." }
+        assertTrue(
+            "Python Runtime status must share the toolbar row and sit left of its tool buttons.",
+            terminalStatus.visibleBounds.centerY() == terminalCopy.visibleBounds.centerY() &&
+                terminalStatus.visibleBounds.right < terminalCopy.visibleBounds.left
         )
         val outputDeadline = SystemClock.uptimeMillis() + 15_000L
         while (
@@ -180,7 +189,8 @@ class MainActivityUiInteractionTest {
         )
         assertTrue(
             "Execution completion and elapsed time must be shown in Terminal, not the Editor.",
-            terminalOutput.text.contains("執行完成") && terminalOutput.text.contains("耗時")
+            terminalOutput.text.contains("執行完成") &&
+                terminalOutput.text.lastIndexOf("耗時：") > terminalOutput.text.lastIndexOf("Exit code:")
         )
         assertTrue(
             "Editor controls must not be attached to the independent Terminal screen.",
@@ -209,8 +219,7 @@ class MainActivityUiInteractionTest {
         assertTrue("Terminal Shell did not become ready.", send.isEnabled)
         assertTrue(
             "Shell startup must not replace the Python Runtime status.",
-            terminalStatus.text.contains("Python 已連接") &&
-                !terminalStatus.text.contains("Shell 已就緒")
+            terminalStatus.text == "Python 已連接"
         )
         send.click()
 

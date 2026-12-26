@@ -3,7 +3,6 @@ package org.clarestelle.cpython
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
-import android.view.Gravity
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -49,7 +48,8 @@ class TerminalActivity : Activity() {
                 outputView.replaceTerminalText(snapshot.output)
             }
             lastRenderedOutput = snapshot.output
-            statusView.text = snapshot.status
+            renderRuntimeStatus(snapshot.status)
+            outputView.highlightLastElapsedDuration()
             sendTerminalCommandButton.isEnabled = snapshot.ready
             val parent = outputView.parent as? android.widget.ScrollView
             parent?.post { parent.fullScroll(android.view.View.FOCUS_DOWN) }
@@ -67,20 +67,6 @@ class TerminalActivity : Activity() {
         }
         // 不建立頁內返回列；使用 Android 系統返回導覽，48dp 高度完整還給終端機。
 
-        statusView = TextView(this).apply {
-            text = "正在啟動互動式 Shell…"
-            contentDescription = "cpython.terminal.status"
-            textSize = 13f
-            setTextColor(android.graphics.Color.rgb(145, 161, 179))
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            background = null
-        }
-        root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(1)
-            bottomMargin = dp(1)
-        })
-
         val views = TerminalWorkspaceViewFactory(this).create(
             onTerminalCommand = { command ->
                 val sent = terminalCoordinator.sendCommand(command)
@@ -89,11 +75,25 @@ class TerminalActivity : Activity() {
             },
             onClearOutput = terminalCoordinator::clearOutput
         )
+        statusView = views.statusView
         outputView = views.outputView
         terminalCommandInput = views.terminalCommandInput
         sendTerminalCommandButton = views.sendTerminalCommandButton
         root.addView(views.panel, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    /** 讓 Runtime 狀態以顏色區分；不影響 Shell ready 與命令控制狀態。 */
+    private fun renderRuntimeStatus(value: String) {
+        statusView.text = value
+        val color = when {
+            value.contains("已連接") -> android.graphics.Color.rgb(115, 210, 160)
+            value.contains("失敗") -> android.graphics.Color.rgb(242, 120, 120)
+            value.contains("初始化") || value.contains("正在執行") ||
+                value.contains("停止請求") -> android.graphics.Color.rgb(231, 196, 106)
+            else -> android.graphics.Color.rgb(145, 161, 179)
+        }
+        statusView.setTextColor(color)
     }
 
     override fun onStop() {

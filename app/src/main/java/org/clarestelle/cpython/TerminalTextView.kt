@@ -48,6 +48,24 @@ internal class TerminalTextView(context: Context) : TextView(context) {
         renderSnapshot()
     }
 
+    /** 將最後一筆 Python 執行耗時標成綠色，其他輸出樣式維持原狀。 */
+    fun highlightLastElapsedDuration() {
+        val current = text ?: return
+        val value = current.toString()
+        val start = value.lastIndexOf("耗時：")
+        if (start < 0) return
+        val end = value.indexOf('\n', start).let { if (it < 0) value.length else it }
+        if (end <= start) return
+        val styled = SpannableStringBuilder(current)
+        styled.setSpan(
+            ForegroundColorSpan(Color.rgb(115, 210, 160)),
+            start,
+            end,
+            SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE
+        )
+        text = styled
+    }
+
     private fun renderSnapshot() {
         val snapshot = screen.snapshot()
         val output = SpannableStringBuilder()

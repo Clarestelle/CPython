@@ -22,7 +22,7 @@ internal class TerminalSessionCoordinator {
     private val decoder = Utf8StreamDecoder()
     private var started = false
     private var ready = false
-    private var status = "正在初始化官方 CPython 3.15.3…"
+    private var status = "正在初始化 Python…"
 
     private val controller = TerminalSessionController(object : TerminalSessionController.Listener {
         override fun onStarted(processId: Int) {

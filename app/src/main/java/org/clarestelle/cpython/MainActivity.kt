@@ -20,7 +20,6 @@ class MainActivity : Activity() {
     private var activityDestroyed = false
     private var runtimeReady = false
     private var executionRunning = false
-    private var runtimeId = "Official CPython"
     private var wheelInstallSubscription: AutoCloseable? = null
     private var activityStateRestored = false
     private lateinit var statusView: TextView
@@ -123,9 +122,8 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (activityDestroyed) return@post
                 result.onSuccess { snapshot ->
-                    runtimeId = snapshot.runtimeId ?: "Official CPython"
                     runtimeReady = true
-                    updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
+                    updateRuntimeStatus(getString(R.string.runtime_ready))
                     updateActionButtons()
                 }.onFailure { failure ->
                     Log.e(TAG, "Official CPython Runtime initialization failed.", failure)
@@ -168,7 +166,7 @@ class MainActivity : Activity() {
                 updateActionButtons()
                 result.onSuccess(::renderExecutionResult).onFailure { failure ->
                     Log.e(TAG, "Python source execution failed.", failure)
-                    updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
+                    updateRuntimeStatus(getString(R.string.runtime_ready))
                     (application as CpythonApplication).terminalSessionCoordinator.apply {
                         start()
                         appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
@@ -367,7 +365,7 @@ class MainActivity : Activity() {
 
     private fun renderExecutionResult(result: PythonExecutionResult) {
         // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
-        updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
+        updateRuntimeStatus(getString(R.string.runtime_ready))
 
         // Python stdout/stderr 與例外進入同一個 Terminal Session，不再建立 Editor Output 面板。
         val terminal = (application as CpythonApplication).terminalSessionCoordinator
@@ -376,12 +374,9 @@ class MainActivity : Activity() {
             append("\n[Python 執行結果]\n")
             // 將完成／取消／失敗與實際耗時寫入 Terminal 輸出歷史。
             when {
-                result.wasCancelled ->
-                    append("執行取消 · 耗時 ${result.durationMillis} ms\n")
-                result.exitCode == 0 ->
-                    append("執行完成 · 耗時 ${result.durationMillis} ms\n")
-                else ->
-                    append("執行失敗 · Exit code ${result.exitCode} · 耗時 ${result.durationMillis} ms\n")
+                result.wasCancelled -> append("執行取消\n")
+                result.exitCode == 0 -> append("執行完成\n")
+                else -> append("執行失敗 · Exit code ${result.exitCode}\n")
             }
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
@@ -396,6 +391,8 @@ class MainActivity : Activity() {
             append("\n")
             append(getString(R.string.exit_code_label, result.exitCode))
             append("\n")
+            // 耗時固定放在整段輸出的最後一行；顯示真實執行時間。
+            append("耗時：${result.durationMillis} ms\n")
         })
         startActivity(Intent(this, TerminalActivity::class.java))
     }

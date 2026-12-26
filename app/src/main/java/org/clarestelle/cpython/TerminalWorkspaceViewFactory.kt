@@ -19,6 +19,7 @@ import android.widget.TextView
 /** Terminal UI contract; it exposes neither editor state nor code-editing controls. */
 internal data class TerminalWorkspaceViews(
     val panel: LinearLayout,
+    val statusView: TextView,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
     val sendTerminalCommandButton: ImageButton
@@ -124,10 +125,22 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
-        // 移除輸出區標題文字，保留複製與清除兩個附加操作。
+        // Runtime 狀態與終端機工具共用同一列；狀態靠左、工具靠右。
+        val statusView = TextView(activity).apply {
+            text = "正在初始化 Python…"
+            contentDescription = "cpython.terminal.status"
+            textSize = 13f
+            setTextColor(MUTED_TEXT_COLOR)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            background = null
+        }
+        // 保留歷史、複製與清除操作；不再建立獨立狀態列。
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "cpython.terminal.toolbar"
+            addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f)
             addView(iconButton(
                 android.R.drawable.ic_media_previous,
                 "cpython.terminal.history-up"
@@ -170,6 +183,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
 
         return TerminalWorkspaceViews(
             panel = panel,
+            statusView = statusView,
             outputView = outputView,
             terminalCommandInput = terminalCommandInput,
             sendTerminalCommandButton = sendTerminalCommandButton
