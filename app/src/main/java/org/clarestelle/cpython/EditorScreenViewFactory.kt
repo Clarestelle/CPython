@@ -106,8 +106,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             "終端機",
             action = onOpenTerminal
         ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            // 與其他次列按鈕保持一致的 8dp 水平間距。
-            marginStart = dp(8)
+            // 恢復終端機按鈕與前一工具的 16dp 水平間距。
+            marginStart = dp(16)
         })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
