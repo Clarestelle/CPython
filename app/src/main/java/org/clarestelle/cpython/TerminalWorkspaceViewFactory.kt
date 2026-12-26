@@ -245,6 +245,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             // 診斷訊息必須保持完全不透明，避免繼承主題或父容器的淡化效果。
             alpha = 1f
             setTextColor(Color.rgb(248, 250, 253))
+            setBackgroundColor(LOG_BACKGROUND)
+            setHintTextColor(MUTED_TEXT_COLOR)
             setLineSpacing(dp(4).toFloat(), 1f)
             setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
@@ -254,6 +256,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val logScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
+            setBackgroundColor(LOG_BACKGROUND)
             addView(logContent, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -462,6 +465,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val OUTPUT_BACKGROUND = Color.TRANSPARENT
         val INPUT_BACKGROUND = Color.TRANSPARENT
         val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
+        val LOG_BACKGROUND = Color.rgb(22, 27, 34)
         val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
         val PROMPT_COLOR = Color.rgb(115, 210, 160)
     }
