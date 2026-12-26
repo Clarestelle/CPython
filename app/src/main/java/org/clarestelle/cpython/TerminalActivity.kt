@@ -47,6 +47,13 @@ class TerminalActivity : Activity() {
                     }
                 }
                 .onFailure { failure ->
+                    (application as CpythonApplication).diagnosticsLogger.record(
+                        org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                        "terminal-state",
+                        "output.restore_failed",
+                        failure.message ?: failure.javaClass.name,
+                        failure
+                    )
                     Log.e(TAG, "Unable to restore Terminal output.", failure)
                     runCatching { terminalStateStore.clear() }
                 }
@@ -55,6 +62,13 @@ class TerminalActivity : Activity() {
                     if (snapshot != null) terminalCoordinator.restoreLog(snapshot.output)
                 }
                 .onFailure { failure ->
+                    (application as CpythonApplication).diagnosticsLogger.record(
+                        org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                        "terminal-state",
+                        "log.restore_failed",
+                        failure.message ?: failure.javaClass.name,
+                        failure
+                    )
                     Log.e(TAG, "Unable to restore Terminal log history.", failure)
                     runCatching { terminalLogStateStore.clear() }
                 }
@@ -198,11 +212,18 @@ class TerminalActivity : Activity() {
 
     /** 日誌清空立即保存獨立狀態，不影響 Terminal 畫面結果。 */
     private fun clearTerminalLog() {
-        terminalCoordinator.clearLog()
         try {
+            (application as CpythonApplication).clearDiagnosticsLog()
             terminalLogStateStore.save(source = "", output = "", status = "")
         } catch (failure: Exception) {
-            Log.e(TAG, "Unable to persist cleared Terminal log history.", failure)
+            (application as CpythonApplication).diagnosticsLogger.record(
+                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                "terminal-state",
+                "log.clear_failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
+            Log.e(TAG, "Unable to clear or persist Terminal log history.", failure)
         }
     }
 
@@ -216,6 +237,13 @@ class TerminalActivity : Activity() {
                 status = snapshot.status
             )
         } catch (failure: Exception) {
+            (application as CpythonApplication).diagnosticsLogger.record(
+                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                "terminal-state",
+                "output.persist_failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
             Log.e(TAG, "Unable to persist Terminal output.", failure)
         }
         try {
@@ -225,6 +253,13 @@ class TerminalActivity : Activity() {
                 status = ""
             )
         } catch (failure: Exception) {
+            (application as CpythonApplication).diagnosticsLogger.record(
+                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                "terminal-state",
+                "log.persist_failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
             Log.e(TAG, "Unable to persist Terminal log history.", failure)
         }
     }
