@@ -180,7 +180,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             includeFontPadding = false
             setPadding(0, 0, 0, 0)
             setTextColor(ACCENT_COLOR)
-            background = null
+            val selectable = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(
+                    android.R.attr.selectableItemBackground,
+                    selectable,
+                    true
+                )
+            ) setBackgroundResource(selectable.resourceId)
             setOnClickListener {
                 // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
                 val nameInput = EditText(activity).apply {
@@ -226,9 +232,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 每個相鄰檔案圖示保留 16dp 空隙，避免 24dp 觸控框緊貼。
+            // 24dp 按鈕之間統一保留 8dp 空隙，觸控範圍不額外放大。
             addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-                marginEnd = dp(16)
+                marginEnd = dp(8)
             })
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
@@ -360,7 +366,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         minimumHeight = dp(24)
         val selectableBackground = android.util.TypedValue()
         if (activity.theme.resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless,
+                android.R.attr.selectableItemBackground,
                 selectableBackground,
                 true
             )
