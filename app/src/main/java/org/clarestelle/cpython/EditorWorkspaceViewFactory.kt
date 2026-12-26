@@ -303,7 +303,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)
             ).apply { marginEnd = dp(4) })
         }
-        symbolPanel.addView(symbolRow, android.widget.HorizontalScrollView.LayoutParams(
+        symbolPanel.addView(symbolRow, android.widget.FrameLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, -1
         ))
 
