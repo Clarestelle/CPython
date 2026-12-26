@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.EditText
@@ -22,14 +23,16 @@ internal data class TerminalWorkspaceViews(
     val statusView: TextView,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
-    val sendTerminalCommandButton: ImageButton
+    val sendTerminalCommandButton: ImageButton,
+    val runPythonButton: ImageButton
 )
 
 /** Full-screen terminal workspace with a persistent output viewport and a dedicated command row. */
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onTerminalCommand: (String) -> Boolean,
-        onClearOutput: (() -> Unit)? = null
+        onClearOutput: (() -> Unit)? = null,
+        onRunPython: () -> Unit
     ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
             contentDescription = "cpython.terminal.output"
@@ -135,11 +138,33 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(4), dp(2), dp(4), dp(2))
             background = null
         }
-        // 保留歷史、複製與清除操作；不再建立獨立狀態列。
-        val header = LinearLayout(activity).apply {
+        // Terminal 執行入口與 Editor 共用右上角位置：外槽 40dp、按鈕本體 24dp。
+        val runPythonButton = iconButton(
+            android.R.drawable.ic_media_play,
+            "cpython.terminal.run",
+            tint = PROMPT_COLOR,
+            action = onRunPython,
+            buttonSize = 24,
+            contentPadding = 2,
+            showFeedback = false
+        ).apply {
+            isEnabled = false
+        }
+        val runActionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(FrameLayout(activity).apply {
+                addView(runPythonButton, FrameLayout.LayoutParams(
+                    dp(24), dp(24), Gravity.CENTER
+                ))
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        }
+
+        // Python 狀態與 Terminal 工具整列下移，為右上角執行入口保留獨立列。
+        val statusToolsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            contentDescription = "cpython.terminal.toolbar"
+            contentDescription = "cpython.terminal.toolbar.status-tools"
             addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(iconButton(
                 android.R.drawable.ic_media_previous,
@@ -168,7 +193,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 else outputView.clearTerminal()
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            contentDescription = "cpython.terminal.toolbar"
+            addView(runActionRow, LinearLayout.LayoutParams(-1, dp(40)))
+            addView(statusToolsRow, LinearLayout.LayoutParams(-1, dp(48)))
+        }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(2), dp(4), dp(4))
@@ -186,7 +216,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             statusView = statusView,
             outputView = outputView,
             terminalCommandInput = terminalCommandInput,
-            sendTerminalCommandButton = sendTerminalCommandButton
+            sendTerminalCommandButton = sendTerminalCommandButton,
+            runPythonButton = runPythonButton
         )
     }
 
@@ -194,7 +225,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tint: Int = MUTED_TEXT_COLOR,
-        action: () -> Unit
+        action: () -> Unit,
+        buttonSize: Int = 48,
+        contentPadding: Int = 16,
+        showFeedback: Boolean = true
     ) = ImageButton(activity).apply {
         setImageResource(icon)
         imageTintList = android.content.res.ColorStateList.valueOf(tint)
@@ -203,17 +237,21 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(16), dp(16), dp(16), dp(16))
-        minimumWidth = dp(48)
-        minimumHeight = dp(48)
-        val selectableBackground = android.util.TypedValue()
-        if (activity.theme.resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless,
-                selectableBackground,
-                true
-            )
-        ) {
-            setBackgroundResource(selectableBackground.resourceId)
+        setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
+        minimumWidth = dp(buttonSize)
+        minimumHeight = dp(buttonSize)
+        if (showFeedback) {
+            val selectableBackground = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless,
+                    selectableBackground,
+                    true
+                )
+            ) {
+                setBackgroundResource(selectableBackground.resourceId)
+            }
+        } else {
+            background = null
         }
         setOnClickListener { action() }
     }
