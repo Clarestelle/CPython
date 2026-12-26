@@ -72,10 +72,10 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             clipToPadding = false
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(20)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
         }
-        // 主列 48dp、工具列 20dp；四個 24dp 觸控框上下各溢出 2dp，節省的 4dp 交還編輯區。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(68)))
+        // 主列 48dp、工具列 24dp；次列按鈕與父容器等高，避免上下錯位。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(72)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
