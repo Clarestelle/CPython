@@ -7,6 +7,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.text.TextWatcher
@@ -237,12 +241,13 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val logContent = TextView(activity).apply {
             contentDescription = "cpython.terminal.log.content"
             typeface = Typeface.MONOSPACE
-            textSize = 12f
+            textSize = 13f
             setTextColor(OUTPUT_TEXT_COLOR)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
             setTextIsSelectable(true)
-            hint = "目前沒有日誌"
-            text = onReadLog()
+            hint = "目前沒有診斷日誌"
+            text = formatDiagnosticLog(onReadLog())
         }
         val logScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -302,7 +307,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val followOutput = logScroll.height == 0 ||
                     logScroll.scrollY + logScroll.height >= logContent.height - dp(24)
-                logContent.text = onReadLog()
+                logContent.text = formatDiagnosticLog(onReadLog())
                 if (followOutput) {
                     logScroll.post { logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
                 }
@@ -314,7 +319,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         clearButton.setOnClickListener {
             // 只清除獨立日誌；Terminal 輸出視圖與歷史完全不動。
             onClearLog()
-            logContent.text = onReadLog()
+            logContent.text = formatDiagnosticLog(onReadLog())
         }
         copyButton.setOnClickListener {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -329,6 +334,58 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         outputView.addTextChangedListener(outputWatcher)
         dialog.show()
         logScroll.post { logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+    }
+
+    /** Format only the view; the clipboard continues to receive the complete raw diagnostic log. */
+    private fun formatDiagnosticLog(raw: String): CharSequence {
+        val formatted = SpannableStringBuilder()
+        val eventPattern = Regex(
+            """^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z) \[(DEBUG|INFO|WARN|ERROR)] ([^ ]+) - (.*)$"""
+        )
+        raw.lineSequence().forEach { line ->
+            val match = eventPattern.matchEntire(line)
+            if (match != null) {
+                if (formatted.isNotEmpty()) formatted.append('\n')
+                val timestampStart = formatted.length
+                formatted.append(match.groupValues[1])
+                formatted.setSpan(
+                    ForegroundColorSpan(MUTED_TEXT_COLOR),
+                    timestampStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                formatted.append("  ")
+                val level = match.groupValues[2]
+                val levelStart = formatted.length
+                formatted.append("[").append(level).append("]")
+                val levelColor = when (level) {
+                    "ERROR" -> Color.rgb(242, 120, 120)
+                    "WARN" -> Color.rgb(231, 196, 106)
+                    "DEBUG" -> MUTED_TEXT_COLOR
+                    else -> Color.rgb(115, 210, 160)
+                }
+                formatted.setSpan(
+                    ForegroundColorSpan(levelColor),
+                    levelStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                formatted.append("  ")
+                val eventStart = formatted.length
+                formatted.append(match.groupValues[3])
+                formatted.setSpan(
+                    StyleSpan(Typeface.BOLD),
+                    eventStart,
+                    formatted.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                formatted.append("  ").append(match.groupValues[4]).append('\n')
+            } else if (line.isNotBlank()) {
+                // Stacktrace 與續行保留完整內容，視覺上縮排於所屬事件之下。
+                formatted.append("    ").append(line).append('\n')
+            }
+        }
+        return formatted
     }
 
     private fun iconButton(

@@ -262,10 +262,7 @@ internal class TerminalSessionCoordinator(
         if (output.length > MAX_OUTPUT_CHARS) {
             output.delete(0, output.length - MAX_OUTPUT_CHARS)
         }
-        log.append(value)
-        if (log.length > MAX_LOG_CHARS) {
-            log.delete(0, log.length - MAX_LOG_CHARS)
-        }
+        // PTY/Shell/Python output is intentionally excluded from the diagnostics log.
     }
 
     /** Python Runtime 狀態列的唯一資料來源；Shell ready 不覆蓋此狀態。 */

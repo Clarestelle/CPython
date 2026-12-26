@@ -18,9 +18,6 @@ class TerminalActivity : Activity() {
     private val terminalStateStore by lazy {
         ActivityStateStore(filesDir, TERMINAL_STATE_FILE)
     }
-    private val terminalLogStateStore by lazy {
-        ActivityStateStore(filesDir, TERMINAL_LOG_STATE_FILE)
-    }
     private var destroyed = false
     private var terminalSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
@@ -57,33 +54,10 @@ class TerminalActivity : Activity() {
                     Log.e(TAG, "Unable to restore Terminal output.", failure)
                     runCatching { terminalStateStore.clear() }
                 }
-            var restoredLogState = false
-            runCatching { terminalLogStateStore.restore() }
-                .onSuccess { snapshot ->
-                    if (snapshot != null) {
-                        terminalCoordinator.restoreLog(snapshot.output)
-                        restoredLogState = true
-                    }
-                }
-                .onFailure { failure ->
-                    (application as CpythonApplication).diagnosticsLogger.record(
-                        org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
-                        "terminal-state",
-                        "log.restore_failed",
-                        failure.message ?: failure.javaClass.name,
-                        failure
-                    )
-                    Log.e(TAG, "Unable to restore Terminal log history.", failure)
-                    runCatching { terminalLogStateStore.clear() }
-                }
-            if (!restoredLogState) {
-                (application as CpythonApplication).diagnosticsLogger.restoreExisting()
-                    ?.let(terminalCoordinator::restoreDiagnosticLog)
-            }
-        } else {
-            (application as CpythonApplication).diagnosticsLogger.restoreExisting()
-                ?.let(terminalCoordinator::restoreDiagnosticLog)
         }
+        // Only structured AppDiagnosticsLogger records are restored; legacy snapshots mixed PTY prompts/output.
+        (application as CpythonApplication).diagnosticsLogger.restoreExisting()
+            ?.let(terminalCoordinator::restoreDiagnosticLog)
         terminalSubscription = terminalCoordinator.observe { snapshot ->
             if (destroyed) return@observe
             // 增量追加保留 TerminalTextView 的 ANSI/UTF-8 畫面狀態；清空或截斷才完整重建。
@@ -225,7 +199,6 @@ class TerminalActivity : Activity() {
     private fun clearTerminalLog() {
         try {
             (application as CpythonApplication).clearDiagnosticsLog()
-            terminalLogStateStore.save(source = "", output = "", status = "")
         } catch (failure: Exception) {
             (application as CpythonApplication).diagnosticsLogger.record(
                 org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
@@ -256,22 +229,6 @@ class TerminalActivity : Activity() {
                 failure
             )
             Log.e(TAG, "Unable to persist Terminal output.", failure)
-        }
-        try {
-            terminalLogStateStore.save(
-                source = "",
-                output = snapshot.log,
-                status = ""
-            )
-        } catch (failure: Exception) {
-            (application as CpythonApplication).diagnosticsLogger.record(
-                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
-                "terminal-state",
-                "log.persist_failed",
-                failure.message ?: failure.javaClass.name,
-                failure
-            )
-            Log.e(TAG, "Unable to persist Terminal log history.", failure)
         }
     }
 

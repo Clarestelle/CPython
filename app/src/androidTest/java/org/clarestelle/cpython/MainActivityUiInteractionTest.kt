@@ -322,14 +322,22 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor")), 2_000L)
         )
 
-        // 日誌對話框應顯示完整輸出，複製與清空都必須作用於同一份 Terminal 歷史。
+        // 診斷日誌只顯示結構化事件，不混入 Python stdout/stderr。
         terminalLog.click()
         val logContent = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
-        ) { "Terminal log dialog did not show its output content." }
+        ) { "Terminal diagnostic log dialog did not show its content." }
         assertTrue(
-            "Terminal log dialog must contain the Python execution output.",
-            logContent.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+            "Diagnostic log must contain runtime events.",
+            logContent.text.contains("[INFO]") && logContent.text.contains("runtime-manager")
+        )
+        assertTrue(
+            "Diagnostic log must not contain Python execution output.",
+            !logContent.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+        assertTrue(
+            "Diagnostic log must not contain a shell prompt.",
+            !logContent.text.contains(":/ $")
         )
         val logCopy = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.log.copy")), 5_000L)
@@ -337,10 +345,11 @@ class MainActivityUiInteractionTest {
         logCopy.click()
         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as android.content.ClipboardManager
+        val copiedLog = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context).toString()
         assertTrue(
-            "Copy must place the complete Terminal output on the clipboard.",
-            clipboard.primaryClip?.getItemAt(0)?.coerceToText(context).toString()
-                .contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+            "Copy must place the complete raw diagnostic log on the clipboard.",
+            copiedLog.contains("[INFO]") && copiedLog.contains("runtime-manager") &&
+                !copiedLog.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
         )
 
         terminalLog.click()
@@ -409,14 +418,22 @@ class MainActivityUiInteractionTest {
             "The restored toolbar clear action must empty the Terminal output history.",
             terminalOutput.text.isEmpty()
         )
-        // 清除 Terminal 結果後，獨立日誌仍須保留剛才的 Shell 記錄。
+        // 清除 Terminal 結果後，診斷日誌仍保留 Shell 命令事件，但不顯示 PTY prompt／輸出。
         terminalLog.click()
         val retainedLogContent = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
         ) { "Terminal log content was not available after clearing Terminal output." }
         assertTrue(
-            "Clearing Terminal output must not clear independent log history.",
-            retainedLogContent.text.contains("CPYTHON_SHELL_OUTPUT_OK")
+            "Clearing Terminal output must not clear independent diagnostic events.",
+            retainedLogContent.text.contains("terminal-pty.command.sent")
+        )
+        assertTrue(
+            "Terminal command output must remain exclusive to the Terminal viewport.",
+            !retainedLogContent.text.contains("CPYTHON_SHELL_OUTPUT_OK")
+        )
+        assertTrue(
+            "The PTY prompt must never appear in the diagnostic log.",
+            !retainedLogContent.text.contains(":/ $")
         )
         device.pressBack()
 
