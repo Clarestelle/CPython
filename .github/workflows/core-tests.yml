@@ -254,7 +254,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          gradle --no-daemon -PversionCode="$VERSION_CODE" :app:assembleRelease
+          # 清除各模組的舊編譯輸出；保留根目錄 build/official-cpython 與 build/ffmpeg 的已驗證輸入。
+          gradle --no-daemon --no-build-cache \
+            :app:clean :runtime-api:clean :runtime-manager:clean \
+            :official-cpython-runtime:clean :ffmpeg-runtime:clean \
+            :package-manager:clean :terminal-core:clean
+
+          # 停用 Build Cache，確保 Release APK 由目前 checkout 的原始碼重新編譯。
+          gradle --no-daemon --no-build-cache -PversionCode="$VERSION_CODE" :app:assembleRelease
 
           source_apk="app/build/outputs/apk/release/app-release.apk"
           mapping="app/build/outputs/mapping/release/mapping.txt"
@@ -262,6 +269,39 @@ jobs:
             echo "::error::Signed R8 APK or mapping is missing or empty."
             exit 1
           fi
+
+          # 防止已知的舊版安裝流程 bytecode 混入目前 source revision。
+          python - "$source_apk" <<'PY'
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          apk = Path(sys.argv[1])
+          if not apk.is_file() or apk.stat().st_size <= 0:
+              raise SystemExit(f"Release APK is missing or empty: {apk}")
+          with zipfile.ZipFile(apk) as archive:
+              dex_files = sorted(
+                  name for name in archive.namelist()
+                  if name == "classes.dex" or (
+                      name.startswith("classes") and name.endswith(".dex")
+                  )
+              )
+              if not dex_files:
+                  raise SystemExit("Release APK contains no DEX bytecode.")
+              stale_markers = (
+                  b"Resolved version mismatch for ",
+                  b"dependency.resolve",
+                  b"wheel.verify",
+              )
+              for dex_name in dex_files:
+                  dex = archive.read(dex_name)
+                  for marker in stale_markers:
+                      if marker in dex:
+                          raise SystemExit(
+                              f"Stale installer bytecode marker {marker!r} found in {dex_name}."
+                          )
+          print(f"Verified {len(dex_files)} DEX file(s): no stale installer markers.")
+          PY
           grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping" || {
             echo "::error::Official R8 mapping does not preserve the JNI bridge class name."
             exit 1
