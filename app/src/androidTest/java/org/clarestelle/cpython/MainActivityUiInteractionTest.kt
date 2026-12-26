@@ -171,7 +171,7 @@ class MainActivityUiInteractionTest {
                 saveAction.visibleBounds.right <= terminalAction.visibleBounds.left
         )
         assertTrue(
-            "Adjacent lower-row icons must have a visible 8dp horizontal gap.",
+            "Adjacent lower-row icons must have a visible 16dp horizontal gap.",
             openAction.visibleBounds.left - newDocument.visibleBounds.right >= expectedGapPx - 2 &&
                 saveAction.visibleBounds.left - openAction.visibleBounds.right >= expectedGapPx - 2 &&
                 terminalAction.visibleBounds.left - saveAction.visibleBounds.right >= expectedGapPx - 2
