@@ -253,27 +253,17 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ))
         }
 
-        // 使用透明的無邊框 Ripple；不再繪製實色底、圓角卡片或描邊框。
+        // 操作文字直接顯示在日誌對話框底色上，不繪製獨立按鈕底框。
         fun createActionButton(label: String, description: String) = Button(activity).apply {
             text = label
             contentDescription = description
             isAllCaps = false
             gravity = Gravity.CENTER
-            setTextColor(OUTPUT_TEXT_COLOR)
+            setTextColor(Color.BLACK)
             setPadding(dp(18), 0, dp(18), 0)
             minWidth = dp(88)
             minHeight = dp(48)
-            val selectableBackground = android.util.TypedValue()
-            if (activity.theme.resolveAttribute(
-                    android.R.attr.selectableItemBackgroundBorderless,
-                    selectableBackground,
-                    true
-                )
-            ) {
-                setBackgroundResource(selectableBackground.resourceId)
-            } else {
-                background = null
-            }
+            background = null
             backgroundTintList = null
         }
 
