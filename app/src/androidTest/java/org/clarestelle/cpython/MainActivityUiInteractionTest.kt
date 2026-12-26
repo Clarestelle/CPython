@@ -253,6 +253,18 @@ class MainActivityUiInteractionTest {
         val terminalOutput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.output")), 45_000L)
         ) { "Run did not navigate to the independent Terminal screen." }
+        val terminalRun = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.run")), 10_000L)
+        ) { "Terminal did not expose its own Python execution button." }
+        val expectedRunSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedRunRightInsetPx = (16f * context.resources.displayMetrics.density).toInt()
+        assertTrue(
+            "Terminal Run must use the same 24dp button size and right alignment as Editor Run.",
+            kotlin.math.abs(terminalRun.visibleBounds.width() - expectedRunSizePx) <= 2 &&
+                kotlin.math.abs(terminalRun.visibleBounds.height() - expectedRunSizePx) <= 2 &&
+                device.displayWidth - terminalRun.visibleBounds.right >= expectedRunRightInsetPx - 2 &&
+                device.displayWidth - terminalRun.visibleBounds.right <= expectedRunRightInsetPx + 2
+        )
         val terminalStatus = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.status")), 10_000L)
         ) { "Python Runtime status was not shown in the Terminal status position." }
@@ -266,9 +278,10 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.terminal.copy")), 10_000L)
         ) { "Terminal toolbar copy action was not found." }
         assertTrue(
-            "Python Runtime status must share the toolbar row and sit left of its tool buttons.",
+            "Python Runtime status and Terminal tools must move below the new Run row.",
             terminalStatus.visibleBounds.centerY() == terminalCopy.visibleBounds.centerY() &&
-                terminalStatus.visibleBounds.right < terminalCopy.visibleBounds.left
+                terminalStatus.visibleBounds.right < terminalCopy.visibleBounds.left &&
+                terminalStatus.visibleBounds.top >= terminalRun.visibleBounds.bottom
         )
         val outputDeadline = SystemClock.uptimeMillis() + 15_000L
         while (
@@ -280,6 +293,19 @@ class MainActivityUiInteractionTest {
         assertTrue(
             "Python stdout did not arrive in the Terminal output history.",
             terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+        assertTrue("Terminal Run should be enabled after Python connects.", terminalRun.isEnabled)
+        terminalRun.click()
+        val rerunDeadline = SystemClock.uptimeMillis() + 15_000L
+        while (
+            terminalOutput.text.split("CPYTHON_UI_OUTPUT_IN_TERMINAL").size - 1 < 2 &&
+            SystemClock.uptimeMillis() < rerunDeadline
+        ) {
+            SystemClock.sleep(100L)
+        }
+        assertTrue(
+            "Terminal Run must execute the same current Editor source and append its output.",
+            terminalOutput.text.split("CPYTHON_UI_OUTPUT_IN_TERMINAL").size - 1 >= 2
         )
         assertTrue(
             "Execution completion and elapsed time must be shown in Terminal, not the Editor.",
