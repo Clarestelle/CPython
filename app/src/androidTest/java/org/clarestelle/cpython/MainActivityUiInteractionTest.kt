@@ -91,6 +91,20 @@ class MainActivityUiInteractionTest {
             "New document must remain grouped before the Terminal action.",
             newDocument.visibleBounds.right <= terminalAction.visibleBounds.left
         )
+        val openAction = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.file.open")), 10_000L)
+        ) { "Open-file action was not found." }
+        val saveAction = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
+        ) { "Save-file action was not found." }
+        listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
+            assertTrue(
+                "Every lower-row tool must retain its full 48dp touch target inside the lower row.",
+                action.visibleBounds.top >= secondaryRow.visibleBounds.top &&
+                    action.visibleBounds.bottom <= secondaryRow.visibleBounds.bottom &&
+                    action.visibleBounds.height() >= secondaryRow.visibleBounds.height() - 2
+            )
+        }
         newDocument.click()
         val nameInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)

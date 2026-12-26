@@ -125,8 +125,14 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(if (primary) 14 else 16), dp(if (primary) 14 else 16),
-            dp(if (primary) 14 else 16), dp(if (primary) 14 else 16))
+        // 只上移工具圖示本身 10dp；按鈕 48dp 觸控區仍留在下列，不侵入執行列。
+        val contentLift = if (primary) 0 else 10
+        setPadding(
+            dp(if (primary) 14 else 16),
+            dp(if (primary) 16 - contentLift else 14),
+            dp(if (primary) 14 else 16),
+            dp(if (primary) 16 + contentLift else 14)
+        )
         minimumWidth = dp(48)
         minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()

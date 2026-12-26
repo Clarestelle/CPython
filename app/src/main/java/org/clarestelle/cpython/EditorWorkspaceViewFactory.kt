@@ -174,6 +174,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             isAllCaps = false
             minWidth = dp(48)
             minHeight = dp(48)
+            // 新建符號上移 10dp；按鈕本身仍維持完整 48dp 觸控高度。
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(20))
             setTextColor(ACCENT_COLOR)
             background = null
             setOnClickListener {
@@ -225,12 +228,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
-                MUTED_COLOR
+                MUTED_COLOR,
+                raiseContentByDp = 10
             ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
                 "cpython.file.save",
-                MUTED_COLOR
+                MUTED_COLOR,
+                raiseContentByDp = 10
             ) {
                 documents[activeDocument] = sourceEditor.text.toString()
                 onSaveFileClick()
@@ -259,6 +264,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tint: Int,
+        raiseContentByDp: Int = 0,
         action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
@@ -268,7 +274,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+        // 非零時只調整圖示繪製區的上下留白，不移動 48dp 點擊範圍。
+        setPadding(
+            dp(16),
+            dp(16 - raiseContentByDp),
+            dp(16),
+            dp(16 + raiseContentByDp)
+        )
         minimumWidth = dp(48)
         minimumHeight = dp(48)
         val selectableBackground = android.util.TypedValue()
