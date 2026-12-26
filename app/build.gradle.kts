@@ -23,6 +23,11 @@ android {
     namespace = "org.clarestelle.cpython"
     compileSdk = 36
 
+    // AGP 8+ 預設不產生 BuildConfig；App 啟動日誌需要讀取實際 versionCode。
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "org.clarestelle.cpython"
         minSdk = 24
