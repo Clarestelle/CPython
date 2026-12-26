@@ -140,7 +140,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.terminal.toolbar"
-            addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f)
+            addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f))
             addView(iconButton(
                 android.R.drawable.ic_media_previous,
                 "cpython.terminal.history-up"
