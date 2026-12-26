@@ -384,7 +384,7 @@ jobs:
             exit 1
           fi
           badging="$("$aapt" dump badging "$source_apk")"
-          printf '%s\\n' "$badging" | grep -Eq "versionCode='$VERSION_CODE'([[:space:]]|$)" || {
+          printf '%s\n' "$badging" | grep -Eq "versionCode='$VERSION_CODE'([[:space:]]|$)" || {
             echo "::error::R8 APK versionCode does not match successful-build versionCode $VERSION_CODE."
             exit 1
           }
