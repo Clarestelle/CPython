@@ -253,7 +253,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ))
         }
 
-        // 使用明確的底色、描邊與 Ripple，避免系統主題把按鈕渲染成無框文字。
+        // 使用透明的無邊框 Ripple；不再繪製實色底、圓角卡片或描邊框。
         fun createActionButton(label: String, description: String) = Button(activity).apply {
             text = label
             contentDescription = description
@@ -263,17 +263,18 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(18), 0, dp(18), 0)
             minWidth = dp(88)
             minHeight = dp(48)
-            val surface = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(Color.rgb(43, 57, 73))
-                cornerRadius = dp(8).toFloat()
-                setStroke(dp(1), Color.rgb(91, 112, 135))
+            val selectableBackground = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless,
+                    selectableBackground,
+                    true
+                )
+            ) {
+                setBackgroundResource(selectableBackground.resourceId)
+            } else {
+                background = null
             }
-            background = android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(Color.argb(42, 255, 255, 255)),
-                surface,
-                null
-            )
+            backgroundTintList = null
         }
 
         val clearButton = createActionButton("清空", "cpython.terminal.log.clear")
