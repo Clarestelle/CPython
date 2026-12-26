@@ -49,15 +49,34 @@ class CpythonPackageService(
 
         // 確保 Runtime 已建立相同的 site-packages，避免安裝到另一個環境。
         application.ensureRuntime()
+        application.diagnosticsLogger.record(
+            org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
+            "package-installer",
+            "wheel.install_started",
+            "filename=${wheel.name}, sizeBytes=${wheel.length()}"
+        )
         Log.i(TAG, "Starting wheel installation: ${wheel.name}, size=${wheel.length()} bytes.")
         return try {
             installer.install(wheel).also { result ->
+                application.diagnosticsLogger.record(
+                    org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
+                    "package-installer",
+                    "wheel.install_completed",
+                    "distribution=${result.distribution}, version=${result.version}, installedFiles=${result.installedFiles}, alreadyPresentFiles=${result.alreadyPresentFiles}"
+                )
                 Log.i(
                     TAG,
                     "Wheel installation completed: distribution=${result.distribution}, version=${result.version}, installedFiles=${result.installedFiles}, alreadyPresentFiles=${result.alreadyPresentFiles}."
                 )
             }
         } catch (failure: Exception) {
+            application.diagnosticsLogger.record(
+                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.ERROR,
+                "package-installer",
+                "wheel.install_failed",
+                "filename=${wheel.name}: ${failure.message ?: failure.javaClass.name}",
+                failure
+            )
             Log.e(TAG, "Wheel installation failed: ${wheel.name}.", failure)
             throw failure
         }
