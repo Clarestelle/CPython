@@ -98,6 +98,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     implementation(project(":runtime-manager"))
     implementation(project(":official-cpython-runtime"))
+    implementation(project(":ffmpeg-runtime"))
     implementation(project(":package-manager"))
     implementation(project(":terminal-core"))
     androidTestImplementation("androidx.test:core:1.6.1")

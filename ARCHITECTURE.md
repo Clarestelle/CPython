@@ -127,3 +127,17 @@ Still requiring runtime validation: emulator/device loading of both ABIs, interp
 The `package-manager` module provides a project-owned wheel installation foundation for the embedded Official CPython environment. It recognizes universal Python 3 wheels and PEP 738 Android wheels for the selected CPython version, Android ABI, and app minimum API level. Before installation it checks wheel metadata, filename tags, every listed file's SHA-256 and size in `RECORD`, ZIP path traversal, duplicate paths, and archive size limits. Installation stages files under the app-private runtime home and rolls back files created by a failed transaction.
 
 The initial installer accepts already-downloaded wheel files only. It does not yet resolve PyPI dependencies, download packages, upgrade or uninstall existing distributions, or build source distributions. These are separate stages; source builds must be supplied as compatible Android wheels rather than relying on unsupported Android subprocess workflows.
+
+
+## Independently versioned FFmpeg native component
+
+The app includes a dedicated `:ffmpeg-runtime` Android library module. FFmpeg is built from its official signed source archive for `arm64-v8a` and packaged as versioned ELF shared libraries; no FFmpeg CLI executable is included in this library-only integration.
+
+- Component version, source URL, SHA-256, release signing-key fingerprint, license profile, ABI, and Android API baseline are declared in `ffmpeg-runtime/ffmpeg.properties`.
+- `scripts/build-ffmpeg-android.sh` reads that manifest, verifies both SHA-256 and the upstream PGP release signature, builds shared libraries with the pinned Android NDK, and validates output files and ELF architecture.
+- The build keeps FFmpeg's versioned SONAME filenames rather than renaming them. CMake discovers the versioned libraries from the build output, so a supported FFmpeg update does not require editing JNI or CMake version constants.
+- `:ffmpeg-runtime` owns the native bridge and library packaging. The application depends on this module; the CPython JNI bridge does not depend on FFmpeg implementation details.
+- The current bridge exposes runtime/library version information only. Python-facing media operations and their tests are a separate integration stage; packaging the libraries alone is not represented as a completed Python media API.
+- The configured build profile is LGPL-only: GPL and nonfree components are not enabled, and optional external libraries are not auto-detected. The exact source archive and build provenance are retained under the CI build directory for corresponding-source distribution review.
+
+A successful FFmpeg compilation is not sufficient for release acceptance. Verify all six shared libraries, ELF architecture, SONAME/DT_NEEDED closure, 16 KB page alignment, APK inclusion, runtime loading, and media-operation integration independently. Any FFmpeg version update must update the manifest's source URL and checksum and pass the same checks without changing the public Kotlin API.

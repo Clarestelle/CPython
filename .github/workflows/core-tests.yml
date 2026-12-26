@@ -54,6 +54,28 @@ jobs:
             exit 1
           fi
           echo "Verified Android NDK 27.3.13750724 and CMake 3.22.1."
+      - name: Build and verify versioned FFmpeg ARM64 shared libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-ffmpeg-android.sh
+          output_dir="build/ffmpeg/android/arm64-v8a/lib"
+          if [[ ! -d "$output_dir" ]]; then
+            echo "::error::FFmpeg ARM64 output directory is missing: $output_dir"
+            exit 1
+          fi
+          library_count="$(find "$output_dir" -maxdepth 1 -type f -name '*.so.*' | wc -l)"
+          if [[ "$library_count" -ne 6 ]]; then
+            echo "::error::Expected six FFmpeg shared libraries, found $library_count."
+            exit 1
+          fi
+          find "$output_dir" -maxdepth 1 -type f -name '*.so.*' -print0 | while IFS= read -r -d '' library; do
+            test -s "$library" || { echo "::error::FFmpeg library is empty: $library"; exit 1; }
+            readelf -h "$library" | grep -Fq 'AArch64' || { echo "::error::FFmpeg library is not ARM64: $library"; exit 1; }
+          done
+          test -s build/ffmpeg/ffmpeg-source-9.1.tar.xz
+          test -s build/ffmpeg/provenance.properties
+          echo "Verified FFmpeg ARM64 libraries and corresponding source archive."
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
