@@ -1,8 +1,10 @@
 package org.clarestelle.cpython
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.clarestelle.cpython.api.PythonExecutionResult
 import org.clarestelle.cpython.terminal.TerminalSessionController
 import org.clarestelle.cpython.terminal.Utf8StreamDecoder
 import java.util.concurrent.CopyOnWriteArrayList
@@ -98,6 +100,33 @@ internal class TerminalSessionCoordinator {
             Log.e(TAG, "Unable to send command to Terminal.", failure)
             publish()
         }.getOrDefault(false)
+    }
+
+    /** 編輯器與 Terminal 的執行入口共用同一份結果格式與輸出歷史。 */
+    fun appendPythonExecutionResult(result: PythonExecutionResult, context: Context) {
+        appendPythonOutput(buildString {
+            append("\n[Python 執行結果]\n")
+            when {
+                result.wasCancelled -> append("執行取消\n")
+                result.exitCode == 0 -> append("執行完成\n")
+                else -> append("執行失敗 · Exit code ${result.exitCode}\n")
+            }
+            if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
+            if (result.standardError.isNotEmpty()) {
+                if (result.standardOutput.isNotEmpty()) append("\n")
+                append(context.getString(R.string.stderr_label))
+                append("\n")
+                append(result.standardError)
+            }
+            if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
+                append(context.getString(R.string.output_empty))
+            }
+            append("\n")
+            append(context.getString(R.string.exit_code_label, result.exitCode))
+            append("\n")
+            // 耗時固定位於整段輸出的最後一行。
+            append("耗時：${result.durationMillis} ms\n")
+        })
     }
 
     /** Python 執行結果直接進入 Terminal 的同一份輸出歷史，不另建 Editor Output 面板。 */
