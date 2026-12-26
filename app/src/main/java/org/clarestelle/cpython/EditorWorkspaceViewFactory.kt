@@ -115,7 +115,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         }
         fun renderTabs() {
             tabRow.removeAllViews()
-            documents.keys.filter { it != activeDocument }.forEach { name ->
+            documents.keys.forEach { name ->
                 tabRow.addView(Button(activity).apply {
                     text = if (name == activeDocument) "● $name" else name
                     contentDescription = "cpython.editor.tab.$name"
@@ -146,6 +146,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         })
 
         val tabScroll = HorizontalScrollView(activity).apply {
+            contentDescription = "cpython.editor.document-tabs"
             isHorizontalScrollBarEnabled = false
             addView(tabRow, ViewGroup.LayoutParams(-2, -2))
         }
@@ -166,12 +167,21 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             }
         })
 
-        val editorSurface = LinearLayout(activity).apply {
+        // 文件分頁直接嵌入編輯器表面，不再佔用獨立的歷史檔案清單區域。
+        val codeEditorSurface = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
             background = null
             addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
             addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        val editorSurface = LinearLayout(activity).apply {
+            contentDescription = "cpython.editor.surface"
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), 0, dp(2), dp(2))
+            background = null
+            addView(tabScroll, LinearLayout.LayoutParams(-1, dp(38)))
+            addView(codeEditorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
         // 新建檔案與開啟／儲存同屬附加操作，集中交由右側工具列呈現。
@@ -250,10 +260,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(2), 0, dp(2), 0)
             // 工作區透明並沿用 Activity 根背景；整頁只保留一張背景表面。
             background = null
-            addView(tabScroll, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(6)
-            })
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
         }
 
