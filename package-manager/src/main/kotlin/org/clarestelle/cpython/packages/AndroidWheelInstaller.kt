@@ -224,7 +224,11 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
             require(normalizeName(name) == normalizeName(parsed.distribution)) {
                 "Wheel filename distribution does not match METADATA Name."
             }
-            require(version == parsed.version) { "Wheel filename version does not match METADATA Version." }
+            val filenameVersion = PythonVersion.parse(parsed.version)
+            val metadataVersion = PythonVersion.parse(version)
+            require(filenameVersion == metadataVersion) {
+                "Wheel filename version '${parsed.version}' does not match METADATA Version '${version}'."
+            }
 
             val wheelMetadata = readText(archive, wheelMetadataPath)
             require((headerValue(wheelMetadata, "Wheel-Version") ?: "").startsWith("1.")) {

@@ -56,6 +56,41 @@ class AndroidWheelInstallerTest {
     }
 
     @Test
+    fun acceptsPep440EquivalentWheelFilenameAndMetadataVersions() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            metadataVersion = "1.0.0"
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+
+        val inspection = installer.inspect(wheel.toFile())
+
+        assertEquals("1.0.0", inspection.version)
+    }
+
+    @Test
+    fun rejectsDifferentWheelFilenameAndMetadataVersions() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            metadataVersion = "1.1"
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+
+        val failure = assertFailsWith<IllegalArgumentException> {
+            installer.inspect(wheel.toFile())
+        }
+
+        assertTrue(failure.message.orEmpty().contains("filename version '1.0'"))
+        assertTrue(failure.message.orEmpty().contains("METADATA Version '1.1'"))
+    }
+
+    @Test
     fun rollsBackPublishedFilesWhenAnExistingFileConflicts() = withTempDirectory { root ->
         val home = root.resolve("runtime")
         val sitePackages = home.resolve("site-packages")
@@ -194,14 +229,15 @@ class AndroidWheelInstallerTest {
         tag: String,
         distribution: String = "demo-pkg",
         extraFiles: Map<String, ByteArray> = emptyMap(),
-        corruptRecord: Boolean = false
+        corruptRecord: Boolean = false,
+        metadataVersion: String = "1.0"
     ): Path {
         val version = "1.0"
         val distInfo = distribution.lowercase().replace("-", "_") + "-1.0.dist-info"
         val files = linkedMapOf(
             "demo_pkg/__init__.py" to "VALUE = 42\n".toByteArray(),
             "${distInfo}/METADATA" to (
-                "Metadata-Version: 2.4\nName: ${distribution}\nVersion: ${version}\n\n"
+                "Metadata-Version: 2.4\nName: ${distribution}\nVersion: ${metadataVersion}\n\n"
             ).toByteArray(),
             "${distInfo}/WHEEL" to (
                 "Wheel-Version: 1.0\nGenerator: package-manager-test\nRoot-Is-Purelib: true\nTag: ${tag}\n"
