@@ -43,6 +43,7 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
         ) { "Active document name was not shown beside Settings." }
         assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
+        val initialEditorContent = editor.text
         val editorSurface = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.surface")), 10_000L)
         ) { "Editor surface was not found." }
@@ -97,7 +98,7 @@ class MainActivityUiInteractionTest {
         )
         assertTrue(
             "Switching documents must restore the selected document's saved content.",
-            editor.text.contains("print(")
+            editor.text == initialEditorContent
         )
         activeDocument.click()
         requireNotNull(device.wait(Until.findObject(By.text("dialog_sample.py")), 5_000L)) {
