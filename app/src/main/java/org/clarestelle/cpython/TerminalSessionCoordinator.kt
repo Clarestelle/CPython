@@ -225,8 +225,12 @@ internal class TerminalSessionCoordinator(
     /** Process restart rehydrates persisted diagnostic events without restoring Terminal output. */
     fun restoreDiagnosticLog(restoredLog: String) {
         synchronized(lock) {
-            if (log.isEmpty() && !started) {
+            if (restoredLog.isNotEmpty() && !started) {
+                // 舊程序的持久化事件放前面；本次啟動期間的新事件保留在後面。
+                val currentEvents = log.toString()
+                log.setLength(0)
                 log.append(restoredLog)
+                log.append(currentEvents)
                 if (log.length > MAX_LOG_CHARS) log.delete(0, log.length - MAX_LOG_CHARS)
             }
         }
@@ -236,7 +240,13 @@ internal class TerminalSessionCoordinator(
     /** 日誌獨立還原；不受 Terminal 結果是否已清空影響。 */
     fun restoreLog(restoredLog: String) {
         synchronized(lock) {
-            if (log.isEmpty() && !started) log.append(restoredLog)
+            if (restoredLog.isNotEmpty() && !started) {
+                val currentEvents = log.toString()
+                log.setLength(0)
+                log.append(restoredLog)
+                log.append(currentEvents)
+                if (log.length > MAX_LOG_CHARS) log.delete(0, log.length - MAX_LOG_CHARS)
+            }
         }
         publish()
     }
