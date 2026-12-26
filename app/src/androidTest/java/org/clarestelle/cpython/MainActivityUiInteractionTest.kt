@@ -70,10 +70,10 @@ class MainActivityUiInteractionTest {
                 activeDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
         )
         assertTrue(
-            "Editor tools must be placed on the lower row.",
+            "File and Terminal tools must be placed on the lower row, while Run stays above.",
             secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom &&
                 newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
-                run.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+                run.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
         )
         assertTrue(
             "The lower tool group must remain right-aligned without overlapping the upper row.",
@@ -149,9 +149,9 @@ class MainActivityUiInteractionTest {
                 settings.visibleBounds.height() == run.visibleBounds.height()
         )
         assertTrue(
-            "Run must share the lower tool row, not the Settings row.",
-            run.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
-                run.visibleBounds.centerY() > settings.visibleBounds.centerY()
+            "Run must share the upper row with Settings and remain at the far right.",
+            run.visibleBounds.centerY() == settings.visibleBounds.centerY() &&
+                run.visibleBounds.left >= activeDocument.visibleBounds.right
         )
 
         val readyDeadline = SystemClock.uptimeMillis() + 45_000L
