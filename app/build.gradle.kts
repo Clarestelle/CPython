@@ -46,6 +46,10 @@ android {
         versionCode = buildNumberProvider.get()
         versionName = "0.1.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 只限制最終 App APK 的打包 ABI；Runtime library 仍保留 ARM64 與 x86-64 支援。
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     signingConfigs {
@@ -62,11 +66,11 @@ android {
     buildTypes {
         getByName("release") {
             // Release 使用 R8 縮減程式碼與 Android resources。
-            // 正式 main 建置使用既有長期 Keystore；無 Secrets 的 PR 使用 Debug key。
+            // Release 不允許回退到 Debug key；正式簽章缺失時由驗證任務阻止建置。
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null
             }
             isMinifyEnabled = true
             isShrinkResources = true
@@ -90,6 +94,8 @@ kotlin {
 }
 
 dependencies {
+    // App 模組的 JVM 單元測試使用 JUnit 4；Instrumentation 測試仍獨立使用 AndroidX Test。
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":runtime-manager"))
     implementation(project(":official-cpython-runtime"))
     implementation(project(":package-manager"))
@@ -110,6 +116,19 @@ val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
     }
     doLast {
         localBuildCounterFile.writeText("${buildNumberProvider.get()}\n")
+    }
+}
+
+// Release 必須使用既有正式 Keystore；不允許無 Secrets 時產生 Debug-signed Release APK。
+tasks.matching { it.name == "assembleRelease" || it.name == "validateSigningRelease" }.configureEach {
+    doFirst {
+        check(hasReleaseSigning) {
+            "Official CPython Release requires CPYTHON_RELEASE_STORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD."
+        }
+        val keystore = releaseStoreFile?.let(::File)
+        check(keystore?.isFile == true && keystore.length() > 0L) {
+            "Official CPython release Keystore is missing or empty: " + (releaseStoreFile ?: "<unset>")
+        }
     }
 }
 

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.widget.ImageButton
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -23,7 +24,7 @@ class MainActivity : Activity() {
     private var activityStateRestored = false
     private lateinit var statusView: TextView
     private lateinit var sourceEditor: EditText
-    private lateinit var runButton: Button
+    private lateinit var runButton: ImageButton
     private lateinit var installWheelButton: Button
     private lateinit var executionOutputView: TextView
 
@@ -50,6 +51,15 @@ class MainActivity : Activity() {
             }
         }
         initializeRuntime()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::sourceEditor.isInitialized) {
+            // SettingsActivity 修改字體後返回此頁，立即套用保存的偏好。
+            sourceEditor.textSize = getSharedPreferences("editor_preferences", MODE_PRIVATE)
+                .getFloat("font_size_sp", 14f)
+        }
     }
 
     override fun onStart() {
@@ -86,7 +96,10 @@ class MainActivity : Activity() {
             onOpenFileClick = ::openFilePicker,
             onInstallPackage = ::installPackageFromPyPi,
             onOpenTerminal = {
-                startActivity(Intent(this, TerminalActivity::class.java))
+                openTerminalWithSource(sourceEditor.text.toString())
+            },
+            onOpenSettings = {
+                startActivity(Intent(this, SettingsActivity::class.java))
             }
         )
         statusView = views.statusView
@@ -97,6 +110,11 @@ class MainActivity : Activity() {
         setContentView(views.root)
     }
 
+    private fun updateRuntimeStatus(message: String) {
+        statusView.text = message
+        (application as CpythonApplication).terminalSessionCoordinator.setRuntimeStatus(message)
+    }
+
     private fun initializeRuntime() {
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
@@ -104,16 +122,15 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (activityDestroyed) return@post
                 result.onSuccess { snapshot ->
-                    val runtimeId = snapshot.runtimeId ?: "Official CPython"
                     runtimeReady = true
-                    statusView.text = getString(R.string.runtime_ready, runtimeId)
+                    updateRuntimeStatus(getString(R.string.runtime_ready))
                     updateActionButtons()
                 }.onFailure { failure ->
                     Log.e(TAG, "Official CPython Runtime initialization failed.", failure)
-                    statusView.text = getString(
+                    updateRuntimeStatus(getString(
                         R.string.runtime_initialization_failed,
                         failure.message ?: failure.javaClass.simpleName
-                    )
+                    ))
                     runtimeReady = false
                     updateActionButtons()
                 }
@@ -124,9 +141,9 @@ class MainActivity : Activity() {
     private fun cancelSource() {
         val app = application as CpythonApplication
         if (app.cancelPythonExecution()) {
-            statusView.text = getString(R.string.runtime_cancel_requested)
+            updateRuntimeStatus(getString(R.string.runtime_cancel_requested))
         } else {
-            statusView.text = getString(R.string.runtime_cancel_unavailable)
+            updateRuntimeStatus(getString(R.string.runtime_cancel_unavailable))
         }
     }
 
@@ -139,7 +156,7 @@ class MainActivity : Activity() {
 
         executionRunning = true
         updateActionButtons()
-        statusView.text = getString(R.string.runtime_executing)
+        updateRuntimeStatus(getString(R.string.runtime_executing))
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
             val result = runCatching { app.executePython(source) }
@@ -147,13 +164,16 @@ class MainActivity : Activity() {
                 if (activityDestroyed) return@post
                 executionRunning = false
                 updateActionButtons()
-                result.onSuccess(::renderExecutionResult).onFailure { failure ->
+                result.onSuccess { execution ->
+                    renderExecutionResult(execution, source)
+                }.onFailure { failure ->
                     Log.e(TAG, "Python source execution failed.", failure)
-                    statusView.text = getString(
-                        R.string.runtime_execution_failed,
-                        failure.message ?: failure.javaClass.simpleName
-                    )
-                    executionOutputView.append("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                    updateRuntimeStatus(getString(R.string.runtime_ready))
+                    (application as CpythonApplication).terminalSessionCoordinator.apply {
+                        start()
+                        appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                    }
+                    openTerminalWithSource(source)
                 }
             }
         }
@@ -316,7 +336,16 @@ class MainActivity : Activity() {
         val app = application as CpythonApplication
         val installing = app.wheelInstallCoordinator.currentSnapshot().status == WheelInstallStatus.INSTALLING
         runButton.isEnabled = runtimeReady && !installing
-        runButton.text = getString(if (executionRunning) R.string.cancel_python else R.string.run_python)
+        runButton.setImageResource(
+            if (executionRunning) android.R.drawable.ic_media_pause
+            else android.R.drawable.ic_media_play
+        )
+        // Tooltip 僅在 API 26+ 設定；API 24/25 仍保留圖示與無障礙描述。
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runButton.tooltipText = getString(
+                if (executionRunning) R.string.cancel_python else R.string.run_python
+            )
+        }
         installWheelButton.isEnabled = runtimeReady && !executionRunning && !installing
     }
 
@@ -336,30 +365,23 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun renderExecutionResult(result: PythonExecutionResult) {
-        statusView.text = if (result.wasCancelled) {
-            getString(R.string.runtime_execution_cancelled, result.durationMillis)
-        } else if (result.exitCode == 0) {
-            getString(R.string.runtime_execution_succeeded, result.durationMillis)
-        } else {
-            getString(R.string.runtime_execution_failed, result.exitCode.toString())
-        }
-        executionOutputView.append(buildString {
-            append("\n[Python 執行結果]\n")
-            if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
-            if (result.standardError.isNotEmpty()) {
-                if (result.standardOutput.isNotEmpty()) append("\n")
-                append(getString(R.string.stderr_label))
-                append("\n")
-                append(result.standardError)
-            }
-            if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
-                append(getString(R.string.output_empty))
-            }
-            append("\n")
-            append(getString(R.string.exit_code_label, result.exitCode))
-            append("\n")
-        })
+    private fun renderExecutionResult(result: PythonExecutionResult, source: String) {
+        // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
+        updateRuntimeStatus(getString(R.string.runtime_ready))
+
+        // Editor 與 Terminal 的再次執行共用同一個結果格式與 PTY 歷史。
+        val terminal = (application as CpythonApplication).terminalSessionCoordinator
+        terminal.start()
+        terminal.appendPythonExecutionResult(result, this)
+        openTerminalWithSource(source)
+    }
+
+    /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
+    private fun openTerminalWithSource(source: String) {
+        startActivity(
+            Intent(this, TerminalActivity::class.java)
+                .putExtra(TerminalActivity.EXTRA_SOURCE, source)
+        )
     }
 
     override fun onDestroy() {

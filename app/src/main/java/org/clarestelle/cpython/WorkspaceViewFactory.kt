@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -17,11 +18,11 @@ internal data class WorkspaceViews(
     val root: View,
     val statusView: TextView,
     val sourceEditor: EditText,
-    val runButton: Button,
+    val runButton: ImageButton,
     val installWheelButton: Button,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
-    val sendTerminalCommandButton: Button
+    val sendTerminalCommandButton: ImageButton
 )
 
 /** 使用 Android SDK 原生元件建立分層清楚的手機與大螢幕工作區。 */
@@ -29,7 +30,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
-        onTerminalCommand: (String) -> Unit,
+        onTerminalCommand: (String) -> Boolean,
         onSaveFileClick: () -> Unit = {},
         onOpenFileClick: () -> Unit = {},
         onInstallPackage: (String) -> Unit = {}
@@ -91,7 +92,10 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val installWheelButton = editorViews.installWheelButton
 
         // 終端機 UI 由獨立 Factory 建立；Activity 僅持有介面供生命週期協調。
-        val terminalViews = TerminalWorkspaceViewFactory(activity).create(onTerminalCommand)
+        val terminalViews = TerminalWorkspaceViewFactory(activity).create(
+            onTerminalCommand = onTerminalCommand,
+            onRunPython = onRunClick
+        )
         val outputSection = terminalViews.panel
         val outputView = terminalViews.outputView
         val terminalCommandInput = terminalViews.terminalCommandInput

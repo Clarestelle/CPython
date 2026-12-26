@@ -87,9 +87,13 @@ class MainActivityWheelUiInteractionTest {
             }
             assertTrue("Python Runtime did not become ready.", runButton.isEnabled)
 
+            val settingsButton = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
+            ) { "Settings entry was not found on the Editor screen." }
+            settingsButton.click()
             val installButton = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.install-wheel")), 10_000L)
-            ) { "Install Wheel button was not found." }
+                device.wait(Until.findObject(By.desc("cpython.settings.install-wheel")), 10_000L)
+            ) { "Install Wheel action was not found in Settings." }
             assertTrue("Install Wheel button is disabled after Runtime initialization.", installButton.isEnabled)
             installButton.click()
 
@@ -135,14 +139,15 @@ class MainActivityWheelUiInteractionTest {
             assertTrue(
                 "Wheel installation success state was not displayed for $distribution.",
                 device.wait(
-                    Until.hasObject(By.textContains("套件安裝完成：$distribution")),
+                    Until.hasObject(By.textContains("Wheel 安裝完成：$distribution")),
                     45_000L
                 )
             )
             captureAndPublish(device, context, evidenceDirectory, "08-wheel-ui-installed.png")
             UiTestSupport.recoverLauncherAnrIfPresent(device)
 
-            // Wheel 安裝後仍停留在獨立 Editor Activity，直接驗證套件可匯入與執行。
+            // Wheel 安裝後返回獨立 Editor 畫面，再驗證套件可匯入與執行。
+            device.pressBack()
             val editor = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
             ) { "Python source editor was not found after Wheel installation." }
@@ -169,9 +174,12 @@ class MainActivityWheelUiInteractionTest {
                     30_000L
                 )
             )
+            val terminalOutput = requireNotNull(
+                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
+            ) { "Terminal output view was not opened after Wheel import." }
             assertTrue(
-                "Python execution completion was not displayed after Wheel import.",
-                device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
+                "Terminal did not record the successful Python exit code after Wheel import.",
+                terminalOutput.text.contains("Exit code: 0")
             )
             captureAndPublish(device, context, evidenceDirectory, "09-wheel-ui-imported.png")
             Log.i(

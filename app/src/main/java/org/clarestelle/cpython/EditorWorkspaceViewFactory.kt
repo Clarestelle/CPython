@@ -13,18 +13,22 @@ import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** 編輯器工作區的 UI 契約；不持有 PTY 或終端機狀態。 */
+/** Editor UI contract; all file and execution work remains owned by Activity callbacks. */
 internal data class EditorWorkspaceViews(
     val panel: LinearLayout,
     val sourceEditor: EditText,
-    val runButton: Button,
-    val installWheelButton: Button
+    val runButton: ImageButton,
+    val installWheelButton: Button,
+    val fileActions: LinearLayout,
+    val symbolToggleButton: ImageButton,
+    val documentNameView: TextView
 )
 
-/** 編輯器專屬 UI 建立器；檔案、執行與套件操作仍透過既有回呼交給 Activity。 */
+/** Rebuilt code workspace: a full-height source editor and a compact action bar. */
 internal class EditorWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
@@ -34,249 +38,343 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         onInstallPackage: (String) -> Unit
     ): EditorWorkspaceViews {
         val sourceEditor = EditText(activity).apply {
-            // 固定無障礙識別，避免新增 Terminal 輸入框後測試誤抓 EditText。
             contentDescription = "cpython.editor"
-            // 大型程式碼仍由 ActivityStateStore 保存，避免 Bundle 重複保存。
             isSaveEnabled = false
             inputType = InputType.TYPE_CLASS_TEXT or
                 InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.TOP or Gravity.START
             typeface = Typeface.MONOSPACE
-            textSize = 14f
-            minLines = 6
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            textSize = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
+                .getFloat(EDITOR_FONT_SIZE_SP, 14f)
+            minLines = 12
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setText(activity.getString(R.string.python_sample))
             hint = activity.getString(R.string.code_editor_hint)
             isVerticalScrollBarEnabled = true
-            // 保留 EditText 原生輸入與游標行為，僅整理輸入區的表面層次。
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            background = null
             addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(e: Editable?) {
-                    if (e == null) return
-                    val kw = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
-                    e.getSpans(0, e.length, ForegroundColorSpan::class.java).forEach { e.removeSpan(it) }
-                    kw.findAll(e).forEach { m ->
-                        e.setSpan(ForegroundColorSpan(Color.rgb(105, 82, 119)), m.range.first, m.range.last + 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(editable: Editable?) {
+                    if (editable == null) return
+                    editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
+                        .forEach(editable::removeSpan)
+                    KEYWORDS.findAll(editable).forEach { match ->
+                        editable.setSpan(
+                            ForegroundColorSpan(KEYWORD_COLOR),
+                            match.range.first,
+                            match.range.last + 1,
+                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
                     }
                 }
             })
         }
 
-        val runButton = Button(activity).apply {
-            text = activity.getString(R.string.run_python)
-            contentDescription = "cpython.run"
+        val runButton = iconButton(
+            icon = android.R.drawable.ic_media_play,
+            description = "cpython.run",
+            tint = ACCENT_COLOR,
+            action = onRunClick
+        ).apply {
             isEnabled = false
-            minHeight = dp(48)
-            isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(ACCENT_COLOR)
-            setTextColor(Color.WHITE)
-            setOnClickListener { onRunClick() }
+            // Run 由外層 40dp 主列置中；實際按鈕與觸控範圍為 24dp。
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                tooltipText = activity.getString(R.string.run_python)
+            }
         }
+        // Wheel 入口由 SettingsActivity 提供；保留舊 UI 契約供 Activity 狀態與測試相容。
         val installWheelButton = Button(activity).apply {
             text = activity.getString(R.string.install_wheel)
             contentDescription = "cpython.install-wheel"
             isEnabled = false
-            minHeight = dp(48)
-            isAllCaps = false
-            backgroundTintList = ColorStateList.valueOf(ACCENT_SOFT_COLOR)
-            setTextColor(ACCENT_COLOR)
+            visibility = android.view.View.GONE
             setOnClickListener { onInstallWheelClick() }
         }
 
-        val tabs = mutableMapOf<String, String>()
-        var activeTab = "main.py"
-        tabs[activeTab] = sourceEditor.text.toString()
-        val tabRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fun renderTabs() {
-            tabRow.removeAllViews()
-            tabs.keys.forEach { name ->
-                tabRow.addView(Button(activity).apply {
-                    text = if (name == activeTab) "● $name" else name
-                    isAllCaps = false; minHeight = dp(40)
-                    setOnClickListener {
-                        tabs[activeTab] = sourceEditor.text.toString()
-                        activeTab = name
-                        sourceEditor.setText(tabs[name] ?: "")
-                        renderTabs()
-                    }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-            }
-            tabRow.addView(Button(activity).apply {
-                text = "＋"; isAllCaps = false; minHeight = dp(40)
-                setOnClickListener {
-                    tabs[activeTab] = sourceEditor.text.toString()
-                    var n = tabs.size + 1
-                    while (tabs.containsKey("script$n.py")) n++
-                    activeTab = "script$n.py"; tabs[activeTab] = ""
-                    sourceEditor.setText("")
-                    renderTabs()
-                }
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        val documents = linkedMapOf("main.py" to sourceEditor.text.toString())
+        var activeDocument = "main.py"
+        // 當前文件名稱與活動文件同步，顯示在頂部設定按鈕旁。
+        val documentNameView = TextView(activity).apply {
+            text = activeDocument
+            contentDescription = "cpython.editor.active-document"
+            textSize = 14f
+            setTextColor(ACCENT_COLOR)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        renderTabs()
-        val editorSection = createPanel()
-        editorSection.addView(
-            sectionHeading("程式編輯器", "編輯並執行 Python 程式"),
-            wrapContent()
-        )
-        editorSection.addView(tabRow, wrapContent())
-        val lineNumbers = TextView(activity).apply {
-            typeface = Typeface.MONOSPACE; textSize = 14f
-            setTextColor(MUTED_COLOR); gravity = Gravity.TOP or Gravity.END
-            setPadding(dp(4), dp(12), dp(6), dp(12)); text = "1"
-        }
+        // 文件清單不再佔用編輯器高度；從頂部目前檔名開啟切換對話框。
         sourceEditor.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(e: Editable?) {
-                val lines = (e?.count { it == '\n' } ?: 0) + 1
-                lineNumbers.text = (1..lines).joinToString("\n")
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                documents[activeDocument] = s?.toString().orEmpty()
             }
         })
-        val editorRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        editorRow.addView(lineNumbers, LinearLayout.LayoutParams(dp(36), LinearLayout.LayoutParams.MATCH_PARENT))
-        editorRow.addView(sourceEditor, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        editorSection.addView(
-            editorRow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            ).apply { topMargin = dp(8) }
-        )
-        val actions = LinearLayout(activity).apply {
+
+        documentNameView.apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                // 切換前先保存目前內容；選取後還原目標文件。
+                documents[activeDocument] = sourceEditor.text.toString()
+                val names = documents.keys.toTypedArray()
+                val selectedIndex = names.indexOf(activeDocument).coerceAtLeast(0)
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle("切換 Python 文件")
+                    .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
+                        val selectedName = names[which]
+                        activeDocument = selectedName
+                        text = selectedName
+                        sourceEditor.setText(documents[selectedName].orEmpty())
+                        sourceEditor.setSelection(sourceEditor.text.length)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
+        }
+
+        val lineNumbers = TextView(activity).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity
+            setTextColor(MUTED_COLOR)
+            gravity = Gravity.TOP or Gravity.END
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+            text = "1"
+        }
+        sourceEditor.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val count = (s?.count { it == '\n' } ?: 0) + 1
+                lineNumbers.text = (1..count).joinToString("\n")
+            }
+        })
+
+        // 編輯器直接填滿工作區；不再建立歷史檔案分頁列或額外佔用高度。
+        val codeEditorSurface = LinearLayout(activity).apply {
+            contentDescription = "cpython.editor.surface"
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = null
+            addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
+            addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+        val editorSurface = codeEditorSurface
+
+        // 新建檔案與開啟／儲存同屬附加操作，集中交由右側工具列呈現。
+        val newDocumentButton = Button(activity).apply {
+            text = "+"
+            contentDescription = "cpython.editor.new-document"
+            isAllCaps = false
+            minWidth = dp(24)
+            minHeight = dp(24)
+            // 新建按鈕縮為 24dp，符號維持置中。
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setPadding(0, 0, 0, 0)
+            setTextColor(ACCENT_COLOR)
+            // 工具按鈕不顯示按壓回饋；點擊監聽保持不變。
+            background = null
+            setOnClickListener {
+                // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
+                val nameInput = EditText(activity).apply {
+                    contentDescription = "cpython.editor.new-document.name"
+                    isSingleLine = true
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    setText("untitled.py")
+                    setSelection(text.length)
+                    hint = "檔名.py"
+                }
+                val dialog = android.app.AlertDialog.Builder(activity)
+                    .setTitle("新建 Python 檔案")
+                    .setMessage("輸入檔案名稱")
+                    .setView(nameInput)
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("建立", null)
+                    .create()
+                dialog.setOnShowListener {
+                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val enteredName = nameInput.text.toString().trim()
+                        val fileName = if (enteredName.endsWith(".py", ignoreCase = true)) enteredName else "$enteredName.py"
+                        val validName = fileName.matches(Regex("[A-Za-z_][A-Za-z0-9_]*\\.py"))
+                        when {
+                            enteredName.isBlank() -> nameInput.error = "檔名不可為空"
+                            !validName -> nameInput.error = "請使用英文字母、數字或底線，並以 .py 結尾"
+                            documents.keys.any { it.equals(fileName, ignoreCase = true) } -> nameInput.error = "此檔案名稱已存在"
+                            else -> {
+                                documents[activeDocument] = sourceEditor.text.toString()
+                                activeDocument = fileName
+                                documents[activeDocument] = ""
+                                documentNameView.text = activeDocument
+                                sourceEditor.setText("")
+                                sourceEditor.setSelection(0)
+                                dialog.dismiss()
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+        }
+        // 檔案操作與新建入口集中放在附加功能區；文件切換由目前檔名對話框負責。
+        val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            // 24dp 按鈕之間統一保留 16dp 空隙，觸控範圍不額外放大。
+            addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(16)
+            })
+            addView(iconButton(
+                android.R.drawable.ic_menu_upload,
+                "cpython.file.open",
+                MUTED_COLOR
+            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(16)
+            })
+            addView(iconButton(
+                android.R.drawable.ic_menu_save,
+                "cpython.file.save",
+                MUTED_COLOR
+            ) {
+                documents[activeDocument] = sourceEditor.text.toString()
+                onSaveFileClick()
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
         }
-        actions.addView(runButton, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(6) })
-        actions.addView(installWheelButton, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginStart = dp(6) })
-        val fileActions = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        fileActions.addView(Button(activity).apply {
-            text = "開啟檔案"; isAllCaps = false; minHeight = dp(48)
-            setOnClickListener { onOpenFileClick() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        fileActions.addView(Button(activity).apply {
-            text = "儲存檔案"; isAllCaps = false; minHeight = dp(48)
-            setOnClickListener { onSaveFileClick() }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
-        editorSection.addView(fileActions, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
-        editorSection.addView(actions, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
-        // 套件安裝與編輯器字體控制屬於編輯工作區，不放在 Terminal 區域。
-        val packageRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        val packageInput = EditText(activity).apply {
-            hint = "PyPI 套件名，如 requests"
-            setSingleLine(true)
-            textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
-        }
-        packageInput.contentDescription = "cpython.package.name"
-        packageRow.addView(packageInput, LinearLayout.LayoutParams(
-            0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-        ).apply { marginEnd = dp(8) })
-        packageRow.addView(Button(activity).apply {
-            text = "安裝套件"
-            contentDescription = "cpython.package.install"
-            isAllCaps = false
-            minHeight = dp(48)
-            setOnClickListener {
-                val name = packageInput.text.toString().trim()
-                if (name.isNotEmpty()) onInstallPackage(name)
-            }
-        }, LinearLayout.LayoutParams(dp(110), LinearLayout.LayoutParams.WRAP_CONTENT))
-        editorSection.addView(packageRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
 
-        val editorSettingsRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        editorSettingsRow.addView(Button(activity).apply {
-            text = "字體＋"; isAllCaps = false; minHeight = dp(40)
-            contentDescription = "cpython.editor.font.increase"
-            setOnClickListener {
-                sourceEditor.textSize =
-                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) + 1f
+        // 常用符號面板獨立放在編輯器底部；水平捲動不會改變文字編輯器的輸入狀態。
+        val symbolPanel = android.widget.HorizontalScrollView(activity).apply {
+            contentDescription = "cpython.editor.symbols.scroll"
+            visibility = android.view.View.GONE
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setBackgroundColor(Color.rgb(239, 235, 230))
+        }
+        val symbolRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), 0)
+        }
+        val commonSymbols = listOf(
+            ":", "=", "()", "[]", "{}", "''", "\"\"",
+            "#", ",", ".", "_", "->", "==", "!=", "<=", ">=",
+            "+=", "-=", "*=", "//", "**", "%", "@", "\\"
+        )
+        commonSymbols.forEach { symbol ->
+            val symbolButton = TextView(activity).apply {
+                text = symbol
+                contentDescription = "cpython.editor.symbol." + symbol.hashCode()
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ACCENT_COLOR)
+                minWidth = dp(28)
+                minHeight = dp(28)
+                setPadding(dp(3), 0, dp(3), 0)
+                isClickable = true
+                isFocusable = true
+                // 符號鍵不顯示按壓回饋，保留插入行為。
+                background = null
+                setOnClickListener {
+                    // 依照選取範圍的起訖位置替換；沒有選取時就在游標處插入。
+                    val editable = sourceEditor.text
+                    val selectionStart = sourceEditor.selectionStart.coerceIn(0, editable.length)
+                    val selectionEnd = sourceEditor.selectionEnd.coerceIn(0, editable.length)
+                    val start = minOf(selectionStart, selectionEnd)
+                    val end = maxOf(selectionStart, selectionEnd)
+                    editable.replace(start, end, symbol)
+                    sourceEditor.setSelection(start + symbol.length)
+                    sourceEditor.requestFocus()
+                }
             }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        editorSettingsRow.addView(Button(activity).apply {
-            text = "字體－"; isAllCaps = false; minHeight = dp(40)
-            contentDescription = "cpython.editor.font.decrease"
-            setOnClickListener {
-                sourceEditor.textSize = (
-                    (sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity) - 1f
-                ).coerceAtLeast(10f)
+            symbolRow.addView(symbolButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(28)
+            ).apply { marginEnd = dp(2) })
+        }
+        symbolPanel.addView(symbolRow, android.widget.FrameLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, -1
+        ))
+
+        lateinit var symbolToggleButton: ImageButton
+        symbolToggleButton = iconButton(
+            R.drawable.ic_symbols,
+            "cpython.editor.symbols.toggle",
+            MUTED_COLOR
+        ) {
+            val showing = symbolPanel.visibility != android.view.View.VISIBLE
+            symbolPanel.visibility = if (showing) android.view.View.VISIBLE else android.view.View.GONE
+            symbolToggleButton.isSelected = showing
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                symbolToggleButton.stateDescription = if (showing) "常用符號已展開" else "常用符號已收起"
             }
-        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        editorSection.addView(editorSettingsRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) })
+        }
+
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), 0, dp(2), 0)
+            // 工作區透明並沿用 Activity 根背景；整頁只保留一張背景表面。
+            background = null
+            addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(symbolPanel, LinearLayout.LayoutParams(-1, dp(36)))
+        }
 
         return EditorWorkspaceViews(
-            panel = editorSection,
+            panel = panel,
             sourceEditor = sourceEditor,
             runButton = runButton,
-            installWheelButton = installWheelButton
+            installWheelButton = installWheelButton,
+            fileActions = fileActions,
+            symbolToggleButton = symbolToggleButton,
+            documentNameView = documentNameView
         )
     }
 
-    /** 編輯器面板維持獨立表面與一致留白。 */
-    private fun createPanel() = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(10), dp(12), dp(12))
-        background = roundedSurface(PANEL_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(16))
+    private fun iconButton(
+        icon: Int,
+        description: String,
+        tint: Int,
+        action: () -> Unit
+    ) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(tint)
+        contentDescription = description
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        }
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        // 檔案與執行圖示統一保留 2dp 內距及 24dp 尺寸。
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        minimumWidth = dp(24)
+        minimumHeight = dp(24)
+        // 所有工具圖示取消按壓回饋，點擊事件保持不變。
+        background = null
+        setOnClickListener { action() }
     }
 
-    private fun sectionHeading(title: String, description: String) =
-        LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(activity).apply {
-                text = title
-                textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(INK_COLOR)
-            }, wrapContent())
-            addView(TextView(activity).apply {
-                text = description
-                textSize = 12f
-                setTextColor(MUTED_COLOR)
-                setPadding(0, dp(3), 0, 0)
-            }, wrapContent())
-        }
-
-    private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
+    private fun roundedSurface(fillColor: Int, radius: Int) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             cornerRadius = radius.toFloat()
-            setStroke(dp(1), strokeColor)
         }
-
-    private fun wrapContent() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
 
     private fun dp(value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val EDITOR_PREFERENCES = "editor_preferences"
+        const val EDITOR_FONT_SIZE_SP = "font_size_sp"
+        val KEYWORDS = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
-        val ACCENT_SOFT_COLOR = Color.rgb(239, 232, 243)
-        val INK_COLOR = Color.rgb(55, 47, 58)
+        val KEYWORD_COLOR = Color.rgb(105, 82, 119)
         val MUTED_COLOR = Color.rgb(132, 121, 132)
-        val PANEL_SURFACE_COLOR = Color.rgb(255, 253, 250)
-        val INPUT_SURFACE_COLOR = Color.rgb(255, 255, 255)
-        val PANEL_BORDER_COLOR = Color.rgb(230, 224, 217)
     }
 }

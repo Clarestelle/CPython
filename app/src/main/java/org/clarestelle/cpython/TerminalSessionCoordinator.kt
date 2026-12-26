@@ -1,8 +1,10 @@
 package org.clarestelle.cpython
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.clarestelle.cpython.api.PythonExecutionResult
 import org.clarestelle.cpython.terminal.TerminalSessionController
 import org.clarestelle.cpython.terminal.Utf8StreamDecoder
 import java.util.concurrent.CopyOnWriteArrayList
@@ -22,13 +24,13 @@ internal class TerminalSessionCoordinator {
     private val decoder = Utf8StreamDecoder()
     private var started = false
     private var ready = false
-    private var status = "正在啟動互動式 Shell…"
+    private var status = "正在初始化 Python…"
 
     private val controller = TerminalSessionController(object : TerminalSessionController.Listener {
         override fun onStarted(processId: Int) {
             synchronized(lock) {
                 ready = true
-                status = "Shell 已就緒 · PID $processId"
+                // Shell 可用性只供命令控制；狀態列專門顯示 Python Runtime。
             }
             publish()
         }
@@ -41,7 +43,7 @@ internal class TerminalSessionCoordinator {
             appendOutput(decoder.finish())
             synchronized(lock) {
                 ready = false
-                status = "Shell 已結束：${exitCode ?: "unknown"}"
+                appendLocked("\n[Shell 已結束] Exit code: ${exitCode ?: "unknown"}\n")
             }
             publish()
         }
@@ -50,7 +52,6 @@ internal class TerminalSessionCoordinator {
             Log.e(TAG, "Terminal PTY operation failed.", failure)
             synchronized(lock) {
                 ready = false
-                status = "Terminal 錯誤：${failure.message ?: failure.javaClass.simpleName}"
                 appendLocked("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             publish()
@@ -67,7 +68,6 @@ internal class TerminalSessionCoordinator {
         val shouldStart = synchronized(lock) {
             if (started) false else {
                 started = true
-                status = "正在啟動互動式 Shell…"
                 true
             }
         }
@@ -80,8 +80,7 @@ internal class TerminalSessionCoordinator {
         } catch (failure: Exception) {
             synchronized(lock) {
                 ready = false
-                status = "Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}"
-                appendLocked("\n${status}\n")
+                appendLocked("\n[Terminal 啟動失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             Log.e(TAG, "Unable to start Terminal PTY session.", failure)
             publish()
@@ -96,11 +95,44 @@ internal class TerminalSessionCoordinator {
             true
         }.onFailure { failure ->
             synchronized(lock) {
-                status = "Terminal 命令送出失敗：${failure.message ?: failure.javaClass.simpleName}"
+                appendLocked("\n[Terminal 命令送出失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             Log.e(TAG, "Unable to send command to Terminal.", failure)
             publish()
         }.getOrDefault(false)
+    }
+
+    /** 編輯器與 Terminal 的執行入口共用同一份結果格式與輸出歷史。 */
+    fun appendPythonExecutionResult(result: PythonExecutionResult, context: Context) {
+        appendPythonOutput(buildString {
+            append("\n[Python 執行結果]\n")
+            when {
+                result.wasCancelled -> append("執行取消\n")
+                result.exitCode == 0 -> append("執行完成\n")
+                else -> append("執行失敗 · Exit code ${result.exitCode}\n")
+            }
+            if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
+            if (result.standardError.isNotEmpty()) {
+                if (result.standardOutput.isNotEmpty()) append("\n")
+                append(context.getString(R.string.stderr_label))
+                append("\n")
+                append(result.standardError)
+            }
+            if (result.standardOutput.isEmpty() && result.standardError.isEmpty()) {
+                append(context.getString(R.string.output_empty))
+            }
+            append("\n")
+            append(context.getString(R.string.exit_code_label, result.exitCode))
+            append("\n")
+            // 耗時固定位於整段輸出的最後一行。
+            append("耗時：${result.durationMillis} ms\n")
+        })
+    }
+
+    /** Python 執行結果直接進入 Terminal 的同一份輸出歷史，不另建 Editor Output 面板。 */
+    fun appendPythonOutput(value: String) {
+        if (value.isEmpty()) return
+        appendOutput(value)
     }
 
     fun clearOutput() {
@@ -130,6 +162,12 @@ internal class TerminalSessionCoordinator {
         if (output.length > MAX_OUTPUT_CHARS) {
             output.delete(0, output.length - MAX_OUTPUT_CHARS)
         }
+    }
+
+    /** Python Runtime 狀態列的唯一資料來源；Shell ready 不覆蓋此狀態。 */
+    fun setRuntimeStatus(value: String) {
+        synchronized(lock) { status = value }
+        publish()
     }
 
     fun currentSnapshot(): TerminalSessionSnapshot = snapshot()

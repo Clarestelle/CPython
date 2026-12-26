@@ -1,171 +1,278 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.ViewGroup
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** 終端機工作區的 UI 契約；不暴露編輯器狀態或 Python 編輯控制。 */
+/** Terminal UI contract; it exposes neither editor state nor code-editing controls. */
 internal data class TerminalWorkspaceViews(
     val panel: LinearLayout,
+    val statusView: TextView,
     val outputView: TerminalTextView,
     val terminalCommandInput: EditText,
-    val sendTerminalCommandButton: Button
+    val sendTerminalCommandButton: ImageButton,
+    val runPythonButton: ImageButton
 )
 
-/** 終端機專屬 UI 建立器；PTY/session 仍由既有 TerminalSessionController 管理。 */
+/** Full-screen terminal workspace with a persistent output viewport and a dedicated command row. */
 internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
-        onTerminalCommand: (String) -> Unit,
-        onClearOutput: (() -> Unit)? = null
+        onTerminalCommand: (String) -> Boolean,
+        onClearOutput: (() -> Unit)? = null,
+        onRunPython: () -> Unit
     ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
-            // 給終端輸出唯一識別，避免 UI 測試誤抓標題或狀態文字。
             contentDescription = "cpython.terminal.output"
-            // 輸出區保留等寬字型、文字選取及原生複製行為。
             isSaveEnabled = false
             typeface = Typeface.MONOSPACE
             textSize = 13f
             text = ""
             hint = activity.getString(R.string.output_placeholder)
-            setTextColor(INK_COLOR)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setTextColor(OUTPUT_TEXT_COLOR)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
+            background = null
         }
         val outputScroll = ScrollView(activity).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
-            background = roundedSurface(OUTPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            clipToPadding = false
+            setBackgroundColor(OUTPUT_BACKGROUND)
             addView(outputView, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+
         val terminalCommandInput = EditText(activity).apply {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             contentDescription = "cpython.terminal.command"
             hint = "輸入 Shell 命令"
+            setHintTextColor(MUTED_TEXT_COLOR)
             textSize = 14f
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = roundedSurface(INPUT_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(10))
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            background = null
         }
-        val sendTerminalCommandButton = Button(activity).apply {
-            text = "執行"
-            contentDescription = "cpython.terminal.send"
-            isAllCaps = false
-            minHeight = dp(48)
-            setOnClickListener {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
+        val commandHistory = TerminalCommandHistory()
+        fun setCommandInput(value: String) {
+            terminalCommandInput.setText(value)
+            terminalCommandInput.setSelection(value.length)
+        }
+        fun submitCurrentCommand() {
+            val command = terminalCommandInput.text.toString()
+            if (command.isBlank()) return
+            if (onTerminalCommand(command)) {
+                commandHistory.record(command)
+                terminalCommandInput.text.clear()
             }
+        }
+        val historyUpButton = iconButton(
+            android.R.drawable.ic_media_previous,
+            "cpython.terminal.history-up"
+        ) {
+            commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+        }
+        val historyDownButton = iconButton(
+            android.R.drawable.ic_media_next,
+            "cpython.terminal.history-down"
+        ) {
+            commandHistory.next()?.let(::setCommandInput)
+        }
+
+        val sendTerminalCommandButton = iconButton(
+            android.R.drawable.ic_menu_send,
+            "cpython.terminal.send",
+            tint = PROMPT_COLOR,
+            action = ::submitCurrentCommand
+        ).apply {
+            // Shell 送出是終端機主操作，圖示略大於其他附加操作。
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
-                val command = terminalCommandInput.text.toString()
-                if (command.isNotBlank()) onTerminalCommand(command)
+                submitCurrentCommand()
                 true
             } else false
         }
 
-        val terminalCommandRow = LinearLayout(activity).apply {
+        val commandRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, 0)
+            addView(TextView(activity).apply {
+                text = "$"
+                typeface = Typeface.MONOSPACE
+                textSize = 18f
+                setTextColor(PROMPT_COLOR)
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(28), dp(48)))
             addView(terminalCommandInput, LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
-            ).apply { marginEnd = dp(8) })
-            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(
-                dp(76), LinearLayout.LayoutParams.WRAP_CONTENT
-            ))
+                0, dp(48), 1f
+            ).apply { marginEnd = dp(4) })
+            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
-        val panel = createPanel()
-        val terminalHeadingRow = LinearLayout(activity).apply {
+        // Python Runtime 狀態與 Terminal 工具位於執行入口下方。
+        val statusView = TextView(activity).apply {
+            text = "正在初始化 Python…"
+            contentDescription = "cpython.terminal.status"
+            textSize = 13f
+            setTextColor(MUTED_TEXT_COLOR)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+            background = null
+        }
+        // Terminal 執行入口與 Editor 共用右上角位置：外槽 40dp、按鈕本體 24dp。
+        val runPythonButton = iconButton(
+            android.R.drawable.ic_media_play,
+            "cpython.terminal.run",
+            tint = PROMPT_COLOR,
+            action = onRunPython,
+            buttonSize = 24,
+            contentPadding = 2,
+            showFeedback = false
+        ).apply {
+            isEnabled = false
+        }
+        val runActionRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            addView(FrameLayout(activity).apply {
+                addView(runPythonButton, FrameLayout.LayoutParams(
+                    dp(24), dp(24), Gravity.CENTER
+                ))
+            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        }
+
+        // Python 狀態與 Terminal 工具整列下移，為右上角執行入口保留獨立列。
+        val statusToolsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(sectionHeading("終端機", "互動式 Android Shell · PTY"),
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(Button(activity).apply {
-                text = "清空"
-                contentDescription = "cpython.terminal.clear"
-                isAllCaps = false
-                minHeight = dp(40)
-                setOnClickListener {
-                    if (onClearOutput != null) onClearOutput.invoke()
-                    else outputView.clearTerminal()
-                }
-            }, LinearLayout.LayoutParams(dp(76), LinearLayout.LayoutParams.WRAP_CONTENT))
+            contentDescription = "cpython.terminal.toolbar.status-tools"
+            addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f))
+            addView(iconButton(
+                android.R.drawable.ic_media_previous,
+                "cpython.terminal.history-up"
+            ) {
+                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(iconButton(
+                android.R.drawable.ic_media_next,
+                "cpython.terminal.history-down"
+            ) {
+                commandHistory.next()?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(iconButton(
+                android.R.drawable.ic_menu_share,
+                "cpython.terminal.copy"
+            ) {
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("Terminal output", outputView.text))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(iconButton(
+                android.R.drawable.ic_menu_delete,
+                "cpython.terminal.clear"
+            ) {
+                if (onClearOutput != null) onClearOutput.invoke()
+                else outputView.clearTerminal()
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
-        panel.addView(terminalHeadingRow, wrapContent())
-        panel.addView(outputScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ).apply { topMargin = dp(8) })
-        panel.addView(terminalCommandRow, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) })
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            contentDescription = "cpython.terminal.toolbar"
+            addView(runActionRow, LinearLayout.LayoutParams(-1, dp(40)))
+            addView(statusToolsRow, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+        val panel = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            // 外層 Activity 已提供 8dp 邊界；此處不再加內距，讓 Run 座標與 Editor 完全一致。
+            setPadding(0, 0, 0, dp(4))
+            // 終端機工作區透明，背景由 Activity 根視圖統一提供。
+            background = null
+            addView(header, LinearLayout.LayoutParams(-1, -2))
+            addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+                topMargin = dp(2)
+            })
+            addView(commandRow, LinearLayout.LayoutParams(-1, -2))
+        }
 
         return TerminalWorkspaceViews(
             panel = panel,
+            statusView = statusView,
             outputView = outputView,
             terminalCommandInput = terminalCommandInput,
-            sendTerminalCommandButton = sendTerminalCommandButton
+            sendTerminalCommandButton = sendTerminalCommandButton,
+            runPythonButton = runPythonButton
         )
     }
 
-    private fun createPanel() = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(12), dp(10), dp(12), dp(12))
-        background = roundedSurface(PANEL_SURFACE_COLOR, PANEL_BORDER_COLOR, dp(16))
+    private fun iconButton(
+        icon: Int,
+        description: String,
+        tint: Int = MUTED_TEXT_COLOR,
+        buttonSize: Int = 48,
+        contentPadding: Int = 16,
+        showFeedback: Boolean = true,
+        action: () -> Unit
+    ) = ImageButton(activity).apply {
+        setImageResource(icon)
+        imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        contentDescription = description
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            tooltipText = description.substringAfterLast('.').replace('-', ' ')
+        }
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
+        minimumWidth = dp(buttonSize)
+        minimumHeight = dp(buttonSize)
+        if (showFeedback) {
+            val selectableBackground = android.util.TypedValue()
+            if (activity.theme.resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless,
+                    selectableBackground,
+                    true
+                )
+            ) {
+                setBackgroundResource(selectableBackground.resourceId)
+            }
+        } else {
+            background = null
+        }
+        setOnClickListener { action() }
     }
 
-    private fun sectionHeading(title: String, description: String) =
-        LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(activity).apply {
-                text = title
-                textSize = 16f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(INK_COLOR)
-            }, wrapContent())
-            addView(TextView(activity).apply {
-                text = description
-                textSize = 12f
-                setTextColor(MUTED_COLOR)
-                setPadding(0, dp(3), 0, 0)
-            }, wrapContent())
-        }
-
-    private fun roundedSurface(fillColor: Int, strokeColor: Int, radius: Int) =
+    private fun roundedSurface(fillColor: Int, radius: Int) =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             setColor(fillColor)
             cornerRadius = radius.toFloat()
-            setStroke(dp(1), strokeColor)
         }
-
-    private fun wrapContent() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.WRAP_CONTENT
-    )
 
     private fun dp(value: Int): Int =
         (value * activity.resources.displayMetrics.density).toInt()
 
     private companion object {
-        val PANEL_SURFACE_COLOR = Color.rgb(255, 253, 250)
-        val INPUT_SURFACE_COLOR = Color.rgb(255, 255, 255)
-        val OUTPUT_SURFACE_COLOR = Color.rgb(250, 248, 245)
-        val PANEL_BORDER_COLOR = Color.rgb(230, 224, 217)
-        val INK_COLOR = Color.rgb(55, 47, 58)
-        val MUTED_COLOR = Color.rgb(132, 121, 132)
+        val PANEL_BACKGROUND = Color.TRANSPARENT
+        val OUTPUT_BACKGROUND = Color.TRANSPARENT
+        val INPUT_BACKGROUND = Color.TRANSPARENT
+        val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
+        val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
+        val PROMPT_COLOR = Color.rgb(115, 210, 160)
     }
 }

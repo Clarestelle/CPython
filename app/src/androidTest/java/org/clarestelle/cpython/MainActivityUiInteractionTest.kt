@@ -1,279 +1,391 @@
 package org.clarestelle.cpython
 
-import android.content.ContentValues
-import android.os.Build
-import android.os.Environment
 import android.os.SystemClock
-import android.provider.MediaStore
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/**
- * Uses real Android UI automation input rather than directly invoking Activity callbacks.
- * Screenshots are exported by the emulator workflow for visual review.
- */
+/** 驗證重做後的 Editor、獨立 Terminal 與 Settings 導覽契約。 */
 @RunWith(AndroidJUnit4::class)
 class MainActivityUiInteractionTest {
     @Test
-    fun userCanEditRunPythonAndOpenWheelDocumentPicker() {
+    fun editorRunRoutesOutputToSeparateTerminalAndAdvancedActionsLiveInSettings() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val device = UiDevice.getInstance(instrumentation)
-        // 使用 App external-files 根目錄，與 CI 的 adb pull 路徑保持一致。
-        val evidenceDirectory = File(
-            requireNotNull(context.getExternalFilesDir(null)) {
-                "App external files directory is unavailable."
-            },
-            "ui-evidence"
+
+        UiTestSupport.launchMainActivityAndWait(context, device)
+
+        val editor = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
+        ) { "Editor source field was not found." }
+        val run = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
+        ) { "Run action was not found." }
+        val settings = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
+        ) { "Settings action was not found." }
+        val primaryRow = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.primary-actions")), 10_000L)
+        ) { "Primary action row was not found." }
+        val secondaryRow = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.secondary-actions")), 10_000L)
+        ) { "Secondary action row was not found." }
+        val newDocument = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document")), 10_000L)
+        ) { "New document action was not found in the secondary actions." }
+        val activeDocument = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
+        ) { "Active document name was not shown beside Settings." }
+        assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
+        val initialEditorContent = editor.text
+        val symbolsToggle = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.symbols.toggle")), 10_000L)
+        ) { "Common symbols toggle was not found in the editor toolbar." }
+        assertTrue(
+            "The common symbols panel must start collapsed.",
+            device.wait(Until.gone(By.desc("cpython.editor.symbols.scroll")), 2_000L)
         )
-        check(evidenceDirectory.isDirectory || evidenceDirectory.mkdirs()) {
-            "Unable to create UI evidence directory: ${evidenceDirectory.absolutePath}"
+        symbolsToggle.click()
+        val symbolsPanel = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.symbols.scroll")), 5_000L)
+        ) { "Common symbols panel did not expand at the bottom of the Editor." }
+        assertTrue(
+            "The common symbols panel must be below the source editor.",
+            symbolsPanel.visibleBounds.top > editor.visibleBounds.top &&
+                symbolsPanel.visibleBounds.bottom > editor.visibleBounds.bottom
+        )
+        editor.click()
+        editor.setText("value")
+        device.pressBack()
+        symbolsToggle.click()
+        assertTrue(
+            "Toggling symbols closed must hide the horizontal symbol panel.",
+            device.wait(Until.gone(By.desc("cpython.editor.symbols.scroll")), 2_000L)
+        )
+        symbolsToggle.click()
+        val equalsSymbol = requireNotNull(
+            device.wait(Until.findObject(By.text("=")), 5_000L)
+        ) { "Equals symbol was not available in the horizontal symbol row." }
+        equalsSymbol.click()
+        assertTrue(
+            "Tapping a symbol must insert it at the current editor cursor.",
+            editor.text == "value="
+        )
+        val symbolsScrollBounds = symbolsPanel.visibleBounds
+        device.swipe(
+            symbolsScrollBounds.right - 8,
+            symbolsScrollBounds.centerY(),
+            symbolsScrollBounds.left + 8,
+            symbolsScrollBounds.centerY(),
+            12
+        )
+        assertTrue(
+            "Horizontal swiping must leave the symbol panel available and visible.",
+            symbolsPanel.visibleBounds.height() > 0
+        )
+        symbolsToggle.click()
+        editor.setText(initialEditorContent)
+        val editorSurface = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.surface")), 10_000L)
+        ) { "Editor surface was not found." }
+        assertTrue(
+            "The editor surface must occupy the source editor area without a history strip.",
+            editor.visibleBounds.top >= editorSurface.visibleBounds.top &&
+                editor.visibleBounds.bottom <= editorSurface.visibleBounds.bottom
+        )
+        assertTrue(
+            "The separate history document strip must not exist.",
+            device.wait(Until.gone(By.desc("cpython.editor.document-tabs")), 2_000L)
+        )
+        assertTrue(
+            "Python Runtime status must not occupy the Editor screen.",
+            device.wait(Until.gone(By.desc("cpython.editor.status")), 2_000L)
+        )
+        assertTrue(
+            "No individual history filename tabs may remain visible.",
+            device.wait(Until.gone(By.desc("cpython.editor.tab.main.py")), 2_000L)
+        )
+        assertTrue(
+            "Settings and the active filename must share the upper toolbar row.",
+            settings.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
+                activeDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
+        )
+        assertTrue(
+            "File and Terminal tools must be placed on the lower row, while Run stays above.",
+            secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom &&
+                newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
+                run.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
+        )
+        assertTrue(
+            "The lower tool group must remain right-aligned without overlapping the upper row.",
+            settings.visibleBounds.centerY() < secondaryRow.visibleBounds.centerY() &&
+                newDocument.visibleBounds.left > settings.visibleBounds.left
+        )
+        val terminalAction = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
+        ) { "Terminal action was not found in the secondary row." }
+        assertTrue(
+            "The secondary action group must be anchored to the right edge.",
+            device.displayWidth - terminalAction.visibleBounds.right <= terminalAction.visibleBounds.width()
+        )
+        assertTrue(
+            "New document must remain grouped before the Terminal action.",
+            newDocument.visibleBounds.right <= terminalAction.visibleBounds.left
+        )
+        val openAction = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.file.open")), 10_000L)
+        ) { "Open-file action was not found." }
+        val saveAction = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
+        ) { "Save-file action was not found." }
+        val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedGapPx = (16f * context.resources.displayMetrics.density).toInt()
+        val expectedRowHeightPx = (24f * context.resources.displayMetrics.density).toInt()
+        assertTrue(
+            "The lower toolbar row must retain the full 24dp tool height.",
+            kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedRowHeightPx) <= 2
+        )
+        listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
+            assertTrue(
+                "Every lower-row touch target must be vertically centered on the toolbar row.",
+                kotlin.math.abs(action.visibleBounds.centerY() - secondaryRow.visibleBounds.centerY()) <= 1
+            )
+            assertTrue(
+                "Every lower-row tool, including Terminal, must remain visible with a 24dp touch target.",
+                action.visibleBounds.top <= secondaryRow.visibleBounds.top &&
+                    action.visibleBounds.bottom >= secondaryRow.visibleBounds.bottom &&
+                    kotlin.math.abs(action.visibleBounds.height() - expectedToolSizePx) <= 2 &&
+                    kotlin.math.abs(action.visibleBounds.width() - expectedToolSizePx) <= 2
+            )
         }
+        assertTrue(
+            "New, Open, Save, and Terminal must all remain visible in that order on the lower row.",
+            newDocument.visibleBounds.right <= openAction.visibleBounds.left &&
+                openAction.visibleBounds.right <= saveAction.visibleBounds.left &&
+                saveAction.visibleBounds.right <= terminalAction.visibleBounds.left
+        )
+        assertTrue(
+            "Adjacent lower-row icons must have a visible 16dp horizontal gap.",
+            openAction.visibleBounds.left - newDocument.visibleBounds.right >= expectedGapPx - 2 &&
+                saveAction.visibleBounds.left - openAction.visibleBounds.right >= expectedGapPx - 2 &&
+                terminalAction.visibleBounds.left - saveAction.visibleBounds.right >= expectedGapPx - 2
+        )
+        newDocument.click()
+        val nameInput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)
+        ) { "New document dialog did not request a filename." }
+        nameInput.setText("dialog_sample.py")
+        requireNotNull(device.wait(Until.findObject(By.text("建立")), 5_000L)) {
+            "Create action was not shown in the new document dialog."
+        }.click()
+        assertTrue(
+            "The active filename must update after creating a document.",
+            device.wait(Until.hasObject(By.text("dialog_sample.py")), 5_000L)
+        )
+        editor.setText("print('TAB_CONTENT_RESTORED')")
+        activeDocument.click()
+        requireNotNull(device.wait(Until.findObject(By.text("main.py")), 5_000L)) {
+            "The document switch dialog did not list main.py."
+        }.click()
+        assertTrue(
+            "Selecting the previous document must update the active filename.",
+            activeDocument.text == "main.py"
+        )
+        assertTrue(
+            "Switching documents must restore the selected document's saved content.",
+            editor.text == initialEditorContent
+        )
+        activeDocument.click()
+        requireNotNull(device.wait(Until.findObject(By.text("dialog_sample.py")), 5_000L)) {
+            "The document switch dialog did not list the newly created document."
+        }.click()
+        assertTrue(
+            "Selecting the created document must restore its active filename.",
+            activeDocument.text == "dialog_sample.py"
+        )
+        assertTrue(
+            "Switching back must restore the created document's own content.",
+            editor.text.isEmpty()
+        )
+        newDocument.click()
+        val duplicateNameInput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)
+        ) { "Second new document dialog was not shown." }
+        duplicateNameInput.setText("dialog_sample.py")
+        requireNotNull(device.wait(Until.findObject(By.text("建立")), 5_000L)) {
+            "Create action was not available for duplicate-name validation."
+        }.click()
+        assertTrue(
+            "Duplicate document names must be rejected without closing the dialog.",
+            device.wait(Until.hasObject(By.text("此檔案名稱已存在")), 5_000L)
+        )
+        requireNotNull(device.wait(Until.findObject(By.text("取消")), 5_000L)) {
+            "Cancel action was not available after duplicate-name rejection."
+        }.click()
+        assertTrue(
+            "Settings and Run must have the same touch target size.",
+            settings.visibleBounds.width() == run.visibleBounds.width() &&
+                settings.visibleBounds.height() == run.visibleBounds.height()
+        )
+        assertTrue(
+            "Run must share the upper row with Settings and remain at the far right.",
+            run.visibleBounds.centerY() == settings.visibleBounds.centerY() &&
+                run.visibleBounds.left >= activeDocument.visibleBounds.right
+        )
 
-        try {
-            // 共用啟動畫面流程會辨識並恢復已確認的 Pixel Launcher ANR 系統對話框。
-            UiTestSupport.launchMainActivityAndWait(context, device)
-            capture(device, context, evidenceDirectory, "01-app-startup.png")
-
-            // 等待 Runtime 真正就緒，不能只因畫面已開啟就假定按鈕可用。
-            val runButton = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.run")), 20_000L)
-            ) { "Run Python button was not found." }
-            val readyDeadline = SystemClock.uptimeMillis() + 45_000L
-            while (!runButton.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
-                SystemClock.sleep(100L)
-            }
-            assertTrue("Run Python button never became enabled after Runtime initialization.", runButton.isEnabled)
-            capture(device, context, evidenceDirectory, "02-main-ready.png")
-
-            // 進入獨立 Terminal Activity；Editor 頁面不應同時掛載在視窗樹中。
-            val openTerminal = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-            ) { "Editor page did not expose its Terminal navigation action." }
-            assertTrue(
-                "Terminal command input must not exist on the Editor page.",
-                device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
-            )
-            openTerminal.click()
-            assertTrue(
-                "Editor source view remained attached after opening the separate Terminal page.",
-                device.wait(Until.gone(By.desc("cpython.editor")), 5_000L)
-            )
-            val terminalInput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
-            ) { "Terminal command input was not found on its independent page." }
-            terminalInput.setText("printf 'CPYTHON_TERMINAL_UI_OK\\n'")
-            val sendTerminalCommand = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
-            ) { "Terminal send button was not found." }
-            val sendDeadline = SystemClock.uptimeMillis() + 10_000L
-            while (!sendTerminalCommand.isEnabled && SystemClock.uptimeMillis() < sendDeadline) {
-                SystemClock.sleep(100L)
-            }
-            assertTrue("Terminal send button never became enabled.", sendTerminalCommand.isEnabled)
-            sendTerminalCommand.click()
-            val terminalOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
-            ) { "Terminal output view was not found by its stable accessibility identifier." }
-            val terminalOutputDeadline = SystemClock.uptimeMillis() + 15_000L
-            var terminalMarkerOccurrences = 0
-            while (SystemClock.uptimeMillis() < terminalOutputDeadline) {
-                terminalMarkerOccurrences = terminalOutput.text.split("CPYTHON_TERMINAL_UI_OK").size - 1
-                if (terminalMarkerOccurrences >= 2) break
-                SystemClock.sleep(100L)
-            }
-            assertTrue(
-                "PTY Shell did not return command output separately from the echoed command; marker occurrences=$terminalMarkerOccurrences.",
-                terminalMarkerOccurrences >= 2
-            )
-            capture(device, context, evidenceDirectory, "02-terminal-shell-command.png")
-
-            // 返回 Editor 時 Terminal Activity 會離開前景，但 Application 持有的 PTY 不會關閉。
-            val returnToEditor = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Terminal page did not expose its Editor navigation action." }
-            returnToEditor.click()
-            assertTrue(
-                "Terminal command input remained attached to the Editor page.",
-                device.wait(Until.gone(By.desc("cpython.terminal.command")), 2_000L)
-            )
-            val reopenTerminal = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-            ) { "Editor page lost its Terminal navigation action." }
-            reopenTerminal.click()
-            val preservedTerminalOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.terminal.output")), 10_000L)
-            ) { "Terminal page could not be reopened." }
-            assertTrue(
-                "PTY output history was lost after leaving and reopening the Terminal Activity.",
-                device.wait(
-                    Until.hasObject(By.textContains("CPYTHON_TERMINAL_UI_OK")),
-                    5_000L
-                ) && preservedTerminalOutput.text.contains("CPYTHON_TERMINAL_UI_OK")
-            )
-            val returnToEditorAgain = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.workspace.editor")), 10_000L)
-            ) { "Terminal page did not expose its Editor navigation action after reopening." }
-            returnToEditorAgain.click()
-            val editor = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.editor")), 10_000L)
-            ) { "Python source editor was not restored after returning from Terminal." }
-            editor.click()
-            editor.setText("print('CPYTHON_UI_BUTTON_EXECUTION_OK')")
-            device.pressBack()
-
-            val executableButton = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
-            ) { "Run Python button disappeared after editing source." }
-            assertTrue("Run Python button is disabled before execution.", executableButton.isEnabled)
-            executableButton.click()
-
-            assertTrue(
-                "Python output marker did not appear after tapping Run Python.",
-                device.wait(
-                    Until.hasObject(By.textContains("CPYTHON_UI_BUTTON_EXECUTION_OK")),
-                    45_000L
-                )
-            )
-            val editorOutput = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.editor.output")), 10_000L)
-            ) { "Python execution output view was not found in the Editor page." }
-            assertTrue(
-                "Python stdout was not routed to the Editor result area.",
-                editorOutput.text.contains("CPYTHON_UI_BUTTON_EXECUTION_OK")
-            )
-            assertTrue(
-                "Terminal output view must not be attached to the Editor page.",
-                device.wait(Until.gone(By.desc("cpython.terminal.output")), 2_000L)
-            )
-            // Python 結果已出現後，先解除可能重新彈出的 Launcher ANR 系統視窗。
-            UiTestSupport.recoverLauncherAnrIfPresent(device)
-            assertTrue(
-                "Execution completion status did not appear.",
-                device.wait(Until.hasObject(By.textContains("執行完成")), 10_000L)
-            )
-            capture(device, context, evidenceDirectory, "03-python-execution.png")
-
-            // 真正點擊 Wheel 按鈕，確認 Android 系統文件選擇器可正常開啟。
-            val installButton = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.install-wheel")), 10_000L)
-            ) { "Install local Wheel button was not found." }
-            assertTrue("Install Wheel button is disabled after Python execution.", installButton.isEnabled)
-            installButton.click()
-
-            val pickerOpened =
-                device.wait(Until.hasObject(By.pkg("com.google.android.documentsui")), 15_000L) ||
-                    device.wait(Until.hasObject(By.pkg("com.android.documentsui")), 5_000L)
-            assertTrue(
-                "Tapping Install Wheel did not open the Android document picker; current package=${device.currentPackageName}",
-                pickerOpened
-            )
-            capture(device, context, evidenceDirectory, "04-wheel-document-picker.png")
-
-            device.pressBack()
-            assertTrue(
-                "Returning from the document picker did not restore the CPython app.",
-                device.wait(Until.hasObject(By.pkg(context.packageName)), 10_000L)
-            )
-            capture(device, context, evidenceDirectory, "05-return-from-picker.png")
-        } catch (failure: Throwable) {
-            // 失敗時同時保存畫面與無障礙樹，讓下一輪能判斷是遮擋、捲動還是控件缺失。
-            Log.e("CPythonUiInteraction", "UI evidence directory: ${evidenceDirectory.absolutePath}", failure)
-            runCatching { capture(device, context, evidenceDirectory, "99-ui-failure-state.png") }
-            runCatching {
-                val hierarchy = File(evidenceDirectory, "99-ui-window-hierarchy.xml")
-                device.dumpWindowHierarchy(hierarchy)
-                check(hierarchy.isFile && hierarchy.length() > 0L) {
-                    "UI hierarchy dump is missing or empty: ${hierarchy.absolutePath}"
-                }
-                Log.i("CPythonUiInteraction", "Captured UI hierarchy: ${hierarchy.absolutePath} (${hierarchy.length()} bytes)")
-            }.onFailure { diagnosticFailure ->
-                Log.e("CPythonUiInteraction", "Unable to capture UI hierarchy.", diagnosticFailure)
-            }
-            throw failure
+        val readyDeadline = SystemClock.uptimeMillis() + 45_000L
+        while (!run.isEnabled && SystemClock.uptimeMillis() < readyDeadline) {
+            SystemClock.sleep(100L)
         }
-    }
+        assertTrue("Official CPython Runtime did not become ready.", run.isEnabled)
 
-    private fun capture(
-        device: UiDevice,
-        context: android.content.Context,
-        directory: File,
-        filename: String
-    ) {
-        val screenshot = File(directory, filename)
-        check(device.takeScreenshot(screenshot)) {
-            "Android UiDevice failed to capture screenshot: ${screenshot.absolutePath}"
-        }
-        check(screenshot.isFile && screenshot.length() > 8L) {
-            "Android UI screenshot is missing or empty: ${screenshot.absolutePath}"
-        }
-        val signature = screenshot.inputStream().use { input ->
-            ByteArray(8).also { bytes ->
-                check(input.read(bytes) == bytes.size) {
-                    "Android UI screenshot is truncated: ${screenshot.absolutePath}"
-                }
-            }
-        }
-        check(signature.contentEquals(byteArrayOf(
-            0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
-        ))) {
-            "Android UI screenshot is not a PNG: ${screenshot.absolutePath}"
-        }
+        editor.click()
+        editor.setText("print('CPYTHON_UI_OUTPUT_IN_TERMINAL')")
+        device.pressBack()
+        run.click()
 
-        // 將驗證過的截圖發布到共用 Pictures，避免測試結束後 App 私有目錄被清除。
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, filename)
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(
-                    MediaStore.Images.Media.RELATIVE_PATH,
-                    Environment.DIRECTORY_PICTURES + "/CPython-UI-Evidence"
-                )
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
+        val terminalOutput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.output")), 45_000L)
+        ) { "Run did not navigate to the independent Terminal screen." }
+        val terminalRun = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.run")), 10_000L)
+        ) { "Terminal did not expose its own Python execution button." }
+        val expectedRunSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedRunRightInsetPx = (16f * context.resources.displayMetrics.density).toInt()
+        assertTrue(
+            "Terminal Run must use the same 24dp button size and right alignment as Editor Run.",
+            kotlin.math.abs(terminalRun.visibleBounds.width() - expectedRunSizePx) <= 2 &&
+                kotlin.math.abs(terminalRun.visibleBounds.height() - expectedRunSizePx) <= 2 &&
+                device.displayWidth - terminalRun.visibleBounds.right >= expectedRunRightInsetPx - 2 &&
+                device.displayWidth - terminalRun.visibleBounds.right <= expectedRunRightInsetPx + 2
+        )
+        val terminalStatus = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.status")), 10_000L)
+        ) { "Python Runtime status was not shown in the Terminal status position." }
+        assertTrue(
+            "Terminal status must show the connected Python Runtime without a version suffix.",
+            terminalStatus.text == "Python 已連接" &&
+                !terminalStatus.text.contains("Official CPython") &&
+                !terminalStatus.text.contains("3.15.3")
+        )
+        val terminalCopy = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.copy")), 10_000L)
+        ) { "Terminal toolbar copy action was not found." }
+        assertTrue(
+            "Python Runtime status and Terminal tools must move below the new Run row.",
+            terminalStatus.visibleBounds.centerY() == terminalCopy.visibleBounds.centerY() &&
+                terminalStatus.visibleBounds.right < terminalCopy.visibleBounds.left &&
+                terminalStatus.visibleBounds.top >= terminalRun.visibleBounds.bottom
+        )
+        val outputDeadline = SystemClock.uptimeMillis() + 15_000L
+        while (
+            !terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL") &&
+            SystemClock.uptimeMillis() < outputDeadline
+        ) {
+            SystemClock.sleep(100L)
         }
-        val resolver = context.contentResolver
-        val imageUri = requireNotNull(
-            resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        ) { "Unable to publish UI screenshot to MediaStore: $filename" }
-        try {
-            resolver.openOutputStream(imageUri, "w").use { output ->
-                requireNotNull(output) { "Unable to open MediaStore output for $filename" }
-                screenshot.inputStream().use { input -> input.copyTo(output) }
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val published = ContentValues().apply {
-                    put(MediaStore.Images.Media.IS_PENDING, 0)
-                }
-                check(resolver.update(imageUri, published, null, null) == 1) {
-                    "Unable to finalize MediaStore UI screenshot: $filename"
-                }
-            }
-            val publishedBytes = resolver.openInputStream(imageUri).use { input ->
-                requireNotNull(input) { "Unable to read back MediaStore screenshot: $filename" }
-                input.readBytes()
-            }
-            check(
-                publishedBytes.size > 8 &&
-                    publishedBytes.copyOfRange(0, 8).contentEquals(byteArrayOf(
-                        0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
-                    ))
-            ) { "Published MediaStore screenshot is missing, empty, or invalid: $filename" }
-            Log.i(
-                "CPythonUiInteraction",
-                "Published UI screenshot: $filename (${publishedBytes.size} bytes, $imageUri)"
+        assertTrue(
+            "Python stdout did not arrive in the Terminal output history.",
+            terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+        assertTrue("Terminal Run should be enabled after Python connects.", terminalRun.isEnabled)
+        terminalRun.click()
+        val rerunDeadline = SystemClock.uptimeMillis() + 15_000L
+        while (
+            terminalOutput.text.split("CPYTHON_UI_OUTPUT_IN_TERMINAL").size - 1 < 2 &&
+            SystemClock.uptimeMillis() < rerunDeadline
+        ) {
+            SystemClock.sleep(100L)
+        }
+        assertTrue(
+            "Terminal Run must execute the same current Editor source and append its output.",
+            terminalOutput.text.split("CPYTHON_UI_OUTPUT_IN_TERMINAL").size - 1 >= 2
+        )
+        assertTrue(
+            "Execution completion and elapsed time must be shown in Terminal, not the Editor.",
+            terminalOutput.text.contains("執行完成") &&
+                terminalOutput.text.lastIndexOf("耗時：") > terminalOutput.text.lastIndexOf("Exit code:")
+        )
+        assertTrue(
+            "Editor controls must not be attached to the independent Terminal screen.",
+            device.wait(Until.gone(By.desc("cpython.editor")), 2_000L)
+        )
+
+        val shellInput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
+        ) { "Terminal command input was not found." }
+        assertTrue(
+            "Terminal command input must retain usable width on the current screen.",
+            shellInput.visibleBounds.width() >= device.displayWidth / 5
+        )
+        assertTrue(
+            "Terminal output viewport must occupy substantially more height than the command row.",
+            terminalOutput.visibleBounds.height() > shellInput.visibleBounds.height() * 2
+        )
+        shellInput.setText("printf 'CPYTHON_SHELL_OUTPUT_OK\\n'")
+        val send = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.send")), 10_000L)
+        ) { "Terminal send action was not found." }
+        val shellReadyDeadline = SystemClock.uptimeMillis() + 10_000L
+        while (!send.isEnabled && SystemClock.uptimeMillis() < shellReadyDeadline) {
+            SystemClock.sleep(100L)
+        }
+        assertTrue("Terminal Shell did not become ready.", send.isEnabled)
+        assertTrue(
+            "Shell startup must not replace the Python Runtime status.",
+            terminalStatus.text == "Python 已連接"
+        )
+        send.click()
+
+        val shellOutputDeadline = SystemClock.uptimeMillis() + 15_000L
+        while (
+            !terminalOutput.text.contains("CPYTHON_SHELL_OUTPUT_OK") &&
+            SystemClock.uptimeMillis() < shellOutputDeadline
+        ) {
+            SystemClock.sleep(100L)
+        }
+        assertTrue(
+            "Shell output was not appended to the same Terminal output view.",
+            terminalOutput.text.contains("CPYTHON_SHELL_OUTPUT_OK")
+        )
+
+        assertTrue(
+            "Terminal must not display a redundant in-page back button.",
+            device.wait(Until.gone(By.desc("cpython.workspace.editor")), 2_000L)
+        )
+        device.pressBack()
+        assertTrue(
+            "Android system Back must return to the Editor.",
+            device.wait(Until.hasObject(By.desc("cpython.editor")), 10_000L)
+        )
+        settings.click()
+
+        assertTrue(
+            "Wheel import must be available from Settings, not the primary Editor toolbar.",
+            device.wait(
+                Until.hasObject(By.desc("cpython.settings.install-wheel")),
+                10_000L
             )
-        } catch (failure: Throwable) {
-            resolver.delete(imageUri, null, null)
-            throw failure
-        }
+        )
+        assertTrue(
+            "PyPI installation must be available from Settings.",
+            device.wait(
+                Until.hasObject(By.desc("cpython.settings.install-pypi")),
+                5_000L
+            )
+        )
+        assertTrue(
+            "Font preferences must be available from Settings.",
+            device.wait(
+                Until.hasObject(By.desc("cpython.settings.font-increase")),
+                5_000L
+            )
+        )
     }
 }

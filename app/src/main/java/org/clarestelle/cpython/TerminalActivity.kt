@@ -2,9 +2,10 @@ package org.clarestelle.cpython
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
-import android.view.Gravity
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -19,13 +20,18 @@ class TerminalActivity : Activity() {
     private var destroyed = false
     private var terminalSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
+    private var latestEditorSource = ""
+    private var executionRunning = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var outputView: TerminalTextView
     private lateinit var terminalCommandInput: android.widget.EditText
-    private lateinit var sendTerminalCommandButton: Button
+    private lateinit var sendTerminalCommandButton: ImageButton
+    private lateinit var runPythonButton: ImageButton
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        latestEditorSource = intent.getStringExtra(EXTRA_SOURCE).orEmpty()
         buildContent()
         if (savedInstanceState?.getBoolean(STATE_FILE_SAVED, false) == true) {
             runCatching { terminalStateStore.restore() }
@@ -49,8 +55,10 @@ class TerminalActivity : Activity() {
                 outputView.replaceTerminalText(snapshot.output)
             }
             lastRenderedOutput = snapshot.output
-            statusView.text = snapshot.status
+            renderRuntimeStatus(snapshot.status)
+            outputView.highlightLastElapsedDuration()
             sendTerminalCommandButton.isEnabled = snapshot.ready
+            updateRunPythonButton(snapshot.status)
             val parent = outputView.parent as? android.widget.ScrollView
             parent?.post { parent.fullScroll(android.view.View.FOCUS_DOWN) }
         }
@@ -60,59 +68,98 @@ class TerminalActivity : Activity() {
     private fun buildContent() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(12))
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
+            // 縮減頁面外圍空白，讓終端輸出取得更多垂直與水平空間。
+            // 與 Editor 使用相同 8dp 左右邊界，確保右上角執行鍵水平對齊。
+            setPadding(dp(8), 0, dp(8), dp(2))
+            // 整個 Terminal 共用同一張工作背景；子區域不再另畫卡片。
+            setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
         }
-        // Terminal 使用獨立原生 Toolbar；返回動作結束本頁，不重建或關閉 PTY。
-        val toolbar = android.widget.Toolbar(this).apply {
-            title = "終端機"
-            subtitle = "互動式 Android Shell · PTY"
-            setTitleTextColor(android.graphics.Color.rgb(55, 47, 58))
-            setSubtitleTextColor(android.graphics.Color.rgb(132, 121, 132))
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
-            contentInsetStartWithNavigation = 0
-            addView(Button(this@TerminalActivity).apply {
-                text = "編輯器"
-                contentDescription = "cpython.workspace.editor"
-                isAllCaps = false
-                minHeight = dp(44)
-                setOnClickListener { finish() }
-            }, android.widget.Toolbar.LayoutParams(dp(104), -2, Gravity.END))
-        }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
-
-        statusView = TextView(this).apply {
-            text = "正在啟動互動式 Shell…"
-            contentDescription = "cpython.terminal.status"
-            textSize = 13f
-            setTextColor(android.graphics.Color.rgb(72, 99, 79))
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.rgb(239, 243, 237))
-                cornerRadius = dp(12).toFloat()
-            }
-        }
-        root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(6)
-            bottomMargin = dp(8)
-        })
+        // 不建立頁內返回列；使用 Android 系統返回導覽，48dp 高度完整還給終端機。
 
         val views = TerminalWorkspaceViewFactory(this).create(
             onTerminalCommand = { command ->
-                if (terminalCoordinator.sendCommand(command)) {
-                    terminalCommandInput.text.clear()
-                } else {
-                    statusView.text = "Shell 尚未就緒，命令未送出。"
-                }
+                val sent = terminalCoordinator.sendCommand(command)
+                if (!sent) terminalCoordinator.appendPythonOutput("\n[Shell] 尚未就緒，命令未送出。\n")
+                sent
             },
-            onClearOutput = terminalCoordinator::clearOutput
+            onClearOutput = terminalCoordinator::clearOutput,
+            onRunPython = {
+                if (executionRunning) cancelPythonSource() else executeEditorSource()
+            }
         )
+        statusView = views.statusView
         outputView = views.outputView
         terminalCommandInput = views.terminalCommandInput
         sendTerminalCommandButton = views.sendTerminalCommandButton
+        runPythonButton = views.runPythonButton
         root.addView(views.panel, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+    }
+
+    private fun updateRunPythonButton(runtimeStatus: String) {
+        runPythonButton.isEnabled = latestEditorSource.isNotBlank() &&
+            (runtimeStatus.contains("已連接") || executionRunning)
+        runPythonButton.setImageResource(
+            if (executionRunning) android.R.drawable.ic_media_pause
+            else android.R.drawable.ic_media_play
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            runPythonButton.tooltipText = getString(
+                if (executionRunning) R.string.cancel_python else R.string.run_python
+            )
+        }
+    }
+
+    /** Terminal 的執行鍵重用 Editor 傳入的目前程式碼與 Application Runtime。 */
+    private fun executeEditorSource() {
+        val source = latestEditorSource
+        if (source.isBlank() || executionRunning) return
+        executionRunning = true
+        updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
+        terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_executing))
+        val app = application as CpythonApplication
+        app.runtimeExecutor.execute {
+            val result = runCatching {
+                app.ensureRuntime()
+                app.executePython(source)
+            }
+            mainHandler.post {
+                if (destroyed) return@post
+                executionRunning = false
+                terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_ready))
+                result.onSuccess { execution ->
+                    terminalCoordinator.appendPythonExecutionResult(execution, this)
+                }.onFailure { failure ->
+                    Log.e(TAG, "Python source execution from Terminal failed.", failure)
+                    terminalCoordinator.appendPythonOutput(
+                        "\n[Python 執行例外]\n${failure.stackTraceToString()}\n"
+                    )
+                }
+                updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
+            }
+        }
+    }
+
+    private fun cancelPythonSource() {
+        val accepted = (application as CpythonApplication).cancelPythonExecution()
+        if (accepted) {
+            terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_cancel_requested))
+        } else {
+            terminalCoordinator.appendPythonOutput("\n[Python] 目前沒有可取消的執行工作。\n")
+        }
+    }
+
+    /** 讓 Runtime 狀態以顏色區分；不影響 Shell ready 與命令控制狀態。 */
+    private fun renderRuntimeStatus(value: String) {
+        statusView.text = value
+        val color = when {
+            value.contains("已連接") -> android.graphics.Color.rgb(115, 210, 160)
+            value.contains("失敗") -> android.graphics.Color.rgb(242, 120, 120)
+            value.contains("初始化") || value.contains("正在執行") ||
+                value.contains("停止請求") -> android.graphics.Color.rgb(231, 196, 106)
+            else -> android.graphics.Color.rgb(145, 161, 179)
+        }
+        statusView.setTextColor(color)
     }
 
     override fun onStop() {
@@ -153,8 +200,9 @@ class TerminalActivity : Activity() {
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
 
-    private companion object {
-        const val TAG = "CPythonTerminalUI"
+    companion object {
+        const val EXTRA_SOURCE = "org.clarestelle.cpython.extra.EDITOR_SOURCE"
+        private const val TAG = "CPythonTerminalUI"
         const val TERMINAL_STATE_FILE = "terminal-state-v1.bin"
         const val STATE_FILE_SAVED = "terminal_state_file_saved"
     }
