@@ -364,16 +364,34 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         setPadding(dp(2), dp(2), dp(2), dp(2))
         minimumWidth = dp(24)
         minimumHeight = dp(24)
-        val selectableBackground = android.util.TypedValue()
-        if (activity.theme.resolveAttribute(
-                android.R.attr.selectableItemBackground,
-                selectableBackground,
+        // Run 的 Ripple 遮罩限制在 24dp 按鈕本體，不使用較大的預設回饋區。
+        background = bounded24dpRipple()
+        setOnClickListener { action() }
+    }
+
+    private fun bounded24dpRipple(): android.graphics.drawable.Drawable {
+        val highlight = android.util.TypedValue()
+        val highlightColor = if (activity.theme.resolveAttribute(
+                android.R.attr.colorControlHighlight,
+                highlight,
                 true
             )
         ) {
-            setBackgroundResource(selectableBackground.resourceId)
+            if (highlight.resourceId != 0) {
+                activity.getColorStateList(highlight.resourceId)
+            } else {
+                ColorStateList.valueOf(highlight.data)
+            }
+        } else {
+            ColorStateList.valueOf(Color.argb(48, 75, 67, 79))
         }
-        setOnClickListener { action() }
+        // 24dp 遮罩確保按壓動畫不會覆蓋外層 48dp 位置槽。
+        val mask = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.WHITE)
+            cornerRadius = dp(4).toFloat()
+        }
+        return android.graphics.drawable.RippleDrawable(highlightColor, null, mask)
     }
 
     private fun roundedSurface(fillColor: Int, radius: Int) =
