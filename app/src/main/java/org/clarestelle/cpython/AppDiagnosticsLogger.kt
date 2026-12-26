@@ -23,19 +23,20 @@ internal class AppDiagnosticsLogger(filesDirectory: File) : RuntimeDiagnostics {
     private val logFile = File(directory, FILE_NAME)
     private val backupFile = File(directory, BACKUP_NAME)
     @Volatile private var sink: ((String) -> Unit)? = null
+    private val previousSessionContents: String? = runCatching {
+        if (logFile.isFile && logFile.length() in 1..MAX_LOG_BYTES) {
+            logFile.readText(Charsets.UTF_8)
+        } else {
+            null
+        }
+    }.getOrNull()
 
     fun setSink(value: ((String) -> Unit)?) {
         sink = value
     }
 
     /** Called once by Application to restore durable diagnostics into the log viewer. */
-    fun restoreExisting(): String? = synchronized(lock) {
-        if (!logFile.isFile || logFile.length() <= 0L) return@synchronized null
-        check(logFile.length() <= MAX_LOG_BYTES) {
-            "Diagnostics log exceeds its configured size limit: ${logFile.length()} bytes."
-        }
-        logFile.readText(Charsets.UTF_8)
-    }
+    fun restoreExisting(): String? = previousSessionContents
 
     override fun record(
         level: RuntimeDiagnosticLevel,
