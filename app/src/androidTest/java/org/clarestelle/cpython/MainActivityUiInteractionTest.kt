@@ -65,14 +65,20 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor.tab.main.py")), 2_000L)
         )
         assertTrue(
-            "The secondary tools must move into the primary toolbar row.",
-            newDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
-                secondaryRow.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
+            "Settings and the active filename must share the upper toolbar row.",
+            settings.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
+                activeDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
         )
         assertTrue(
-            "Secondary tools must remain to the right of Settings and before Run.",
-            settings.visibleBounds.right <= secondaryRow.visibleBounds.left &&
-                secondaryRow.visibleBounds.right <= run.visibleBounds.left
+            "Editor tools must be placed on the lower row.",
+            secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom &&
+                newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
+                run.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+        )
+        assertTrue(
+            "The lower tool group must remain right-aligned without overlapping the upper row.",
+            settings.visibleBounds.centerY() < secondaryRow.visibleBounds.centerY() &&
+                newDocument.visibleBounds.left > settings.visibleBounds.left
         )
         val terminalAction = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
@@ -143,13 +149,9 @@ class MainActivityUiInteractionTest {
                 settings.visibleBounds.height() == run.visibleBounds.height()
         )
         assertTrue(
-            "Settings and Run must share the primary action row.",
-            settings.visibleBounds.centerY() == run.visibleBounds.centerY()
-        )
-        assertTrue(
-            "Editor tools must share the Settings row without overlapping the Settings button.",
-            settings.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
-                settings.visibleBounds.right <= secondaryRow.visibleBounds.left
+            "Run must share the lower tool row, not the Settings row.",
+            run.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
+                run.visibleBounds.centerY() > settings.visibleBounds.centerY()
         )
 
         val readyDeadline = SystemClock.uptimeMillis() + 45_000L
