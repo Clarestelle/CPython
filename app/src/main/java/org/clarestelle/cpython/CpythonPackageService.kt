@@ -19,25 +19,31 @@ class CpythonPackageService(
     private val application: CpythonApplication,
     runtimeConfig: RuntimeConfig
 ) {
-    private val installer: AndroidWheelInstaller by lazy {
+    // Wheel 選擇與安裝共用同一個 Target，避免 Editor 自行拼出另一套 Runtime 路徑。
+    private val target: AndroidWheelTarget by lazy {
         val abi = Build.SUPPORTED_ABIS.firstOrNull { it in SUPPORTED_ABIS }
             ?: throw IllegalStateException(
                 "No supported Official CPython ABI is available on this device: ${Build.SUPPORTED_ABIS.joinToString()}"
             )
-        val runtimeHome = File(runtimeConfig.runtimeHome)
-        val sitePackages = File(runtimeConfig.sitePackagesPath)
-
-        AndroidWheelInstaller(
-            AndroidWheelTarget(
-                pythonVersion = PYTHON_VERSION,
-                abi = abi,
-                // PEP 738 tags describe the device API floor, not the app's minSdk.
-                minAndroidApi = Build.VERSION.SDK_INT,
-                runtimeHome = runtimeHome,
-                sitePackages = sitePackages
-            )
+        AndroidWheelTarget(
+            pythonVersion = PYTHON_VERSION,
+            abi = abi,
+            // PEP 738 tags describe the device API floor, not the app's minSdk.
+            minAndroidApi = Build.VERSION.SDK_INT,
+            runtimeHome = File(runtimeConfig.runtimeHome),
+            sitePackages = File(runtimeConfig.sitePackagesPath)
         )
     }
+
+    private val installer: AndroidWheelInstaller by lazy {
+        AndroidWheelInstaller(target)
+    }
+
+    fun selectWheel(
+        project: org.clarestelle.cpython.packages.PyPiProjectMetadata,
+        requirement: org.clarestelle.cpython.packages.PythonRequirement
+    ): org.clarestelle.cpython.packages.PyPiReleaseFile =
+        org.clarestelle.cpython.packages.PyPiWheelSelector(target).select(project, requirement)
 
     fun installWheel(wheel: File): WheelInstallResult {
         check(Looper.myLooper() != Looper.getMainLooper()) {
