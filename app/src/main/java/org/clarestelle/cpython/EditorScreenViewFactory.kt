@@ -44,8 +44,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         )
         // 第二列專放編輯工具，靠右排列，避免擠壓設定與檔名。
         val toolbarActions = LinearLayout(activity).apply {
-            clipChildren = false
-            clipToPadding = false
+            // 子按鈕限制在工具列範圍內，避免 Ripple／圖示向上下溢出。
+            clipChildren = true
+            clipToPadding = true
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             contentDescription = "cpython.editor.secondary-actions"
@@ -68,14 +69,15 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         }
         val toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
+            // 次列按鈕由 32dp 容器垂直置中，避免 24dp 控件貼住上下邊界。
+            clipChildren = true
+            clipToPadding = true
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(32)))
         }
-        // 主列 48dp、工具列 24dp；次列按鈕與父容器等高，避免上下錯位。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(72)))
+        // 主列 48dp、次列 32dp；24dp 按鈕上下各留 4dp，並在列內垂直置中。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(80)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
