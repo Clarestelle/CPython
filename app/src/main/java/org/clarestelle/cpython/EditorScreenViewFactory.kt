@@ -90,13 +90,13 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = null
         }
         // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 下列工具維持 24dp 並以 16dp 間距靠右排列；節省的高度由編輯器取得。
+        // 次列按鈕與觸控範圍同為 24dp；左右統一留 8dp。
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
         ))
         // 常用符號開關與檔案操作同列；面板內容仍屬編輯器，不會進入 Terminal。
         toolbarActions.addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            marginStart = dp(16)
+            marginStart = dp(8)
         })
         toolbarActions.addView(toolbarIcon(
             android.R.drawable.ic_menu_view,
@@ -104,7 +104,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             "終端機",
             action = onOpenTerminal
         ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            // 與 Save 圖示保持相同的 16dp 水平間距。
+            // 與其他次列按鈕保持一致的 8dp 水平間距。
             marginStart = dp(16)
         })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -146,7 +146,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         minimumHeight = dp(buttonSize)
         val selectableBackground = android.util.TypedValue()
         if (activity.theme.resolveAttribute(
-                android.R.attr.selectableItemBackgroundBorderless,
+                if (primary) android.R.attr.selectableItemBackgroundBorderless
+                else android.R.attr.selectableItemBackground,
                 selectableBackground,
                 true
             )
