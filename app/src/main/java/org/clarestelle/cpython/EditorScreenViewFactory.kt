@@ -149,16 +149,34 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
         minimumWidth = dp(buttonSize)
         minimumHeight = dp(buttonSize)
-        val selectableBackground = android.util.TypedValue()
-        if (activity.theme.resolveAttribute(
-                android.R.attr.selectableItemBackground,
-                selectableBackground,
+        // Ripple 使用 24dp 遮罩，按壓回饋不延伸到外層 48dp 位置槽。
+        background = bounded24dpRipple()
+        setOnClickListener { action() }
+    }
+
+    private fun bounded24dpRipple(): android.graphics.drawable.Drawable {
+        val highlight = android.util.TypedValue()
+        val highlightColor = if (activity.theme.resolveAttribute(
+                android.R.attr.colorControlHighlight,
+                highlight,
                 true
             )
         ) {
-            setBackgroundResource(selectableBackground.resourceId)
+            if (highlight.resourceId != 0) {
+                activity.getColorStateList(highlight.resourceId)
+            } else {
+                android.content.res.ColorStateList.valueOf(highlight.data)
+            }
+        } else {
+            android.content.res.ColorStateList.valueOf(Color.argb(48, 75, 67, 79))
         }
-        setOnClickListener { action() }
+        // 遮罩尺寸跟隨按鈕本體；圓角只影響回饋外觀，不擴大觸控範圍。
+        val mask = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            setColor(Color.WHITE)
+            cornerRadius = dp(4).toFloat()
+        }
+        return android.graphics.drawable.RippleDrawable(highlightColor, null, mask)
     }
 
     private fun roundedSurface(fillColor: Int, radius: Int) =
