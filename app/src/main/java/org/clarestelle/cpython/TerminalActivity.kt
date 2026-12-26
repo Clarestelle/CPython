@@ -8,6 +8,7 @@ import android.util.Log
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.File
 
 /** 獨立 Terminal 頁面；PTY 由 Application 持有，Activity 僅訂閱 UI。 */
 class TerminalActivity : Activity() {
