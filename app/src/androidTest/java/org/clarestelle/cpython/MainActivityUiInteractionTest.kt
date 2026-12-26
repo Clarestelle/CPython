@@ -62,6 +62,7 @@ class MainActivityUiInteractionTest {
         )
         editor.click()
         editor.setText("value")
+        device.pressBack()
         symbolsToggle.click()
         assertTrue(
             "Toggling symbols closed must hide the horizontal symbol panel.",

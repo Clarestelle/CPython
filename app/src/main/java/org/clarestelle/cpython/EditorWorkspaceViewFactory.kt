@@ -269,7 +269,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         commonSymbols.forEach { symbol ->
             val symbolButton = TextView(activity).apply {
                 text = symbol
-                contentDescription = "cpython.editor.symbol.\${symbol.hashCode()}"
+                contentDescription = "cpython.editor.symbol." + symbol.hashCode()
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 textSize = 16f
