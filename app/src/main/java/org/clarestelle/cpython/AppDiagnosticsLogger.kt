@@ -4,6 +4,7 @@ import android.util.Log
 import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
 import org.clarestelle.cpython.api.RuntimeDiagnostics
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
@@ -12,31 +13,47 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * App-private structured diagnostics sink.
+ * App-scoped structured diagnostics sink.
  *
  * Log entries deliberately record operation metadata, not Python source, stdout/stderr,
  * shell command contents, environment values, or package credentials.
  */
-internal class AppDiagnosticsLogger(filesDirectory: File) : RuntimeDiagnostics {
+internal class AppDiagnosticsLogger(storageRoot: File) : RuntimeDiagnostics {
     private val lock = Any()
-    private val directory = File(filesDirectory, DIRECTORY_NAME)
+    private val directory = File(storageRoot, DIRECTORY_NAME)
     private val logFile = File(directory, FILE_NAME)
     private val backupFile = File(directory, BACKUP_NAME)
     @Volatile private var sink: ((String) -> Unit)? = null
-    private val previousSessionContents: String? = runCatching {
-        if (logFile.isFile && logFile.length() in 1..MAX_LOG_BYTES) {
-            logFile.readText(Charsets.UTF_8)
-        } else {
-            null
-        }
-    }.getOrNull()
+
+    init {
+        // 每次建立新的 Application logger 都代表新程序工作階段，覆寫上一輪日誌。
+        beginNewSession()
+    }
 
     fun setSink(value: ((String) -> Unit)?) {
         sink = value
     }
 
-    /** Called once by Application to restore durable diagnostics into the log viewer. */
-    fun restoreExisting(): String? = previousSessionContents
+    /** 舊工作階段不再還原；每次啟動都從空白日誌開始。 */
+    fun restoreExisting(): String? = null
+
+    private fun beginNewSession() {
+        synchronized(lock) {
+            if (!directory.exists() && !directory.mkdirs()) {
+                throw IllegalStateException("Unable to create diagnostics directory: $directory")
+            }
+            check(directory.isDirectory && directory.canRead() && directory.canWrite()) {
+                "Diagnostics directory is not readable and writable: $directory"
+            }
+            if (backupFile.exists() && !backupFile.delete()) {
+                throw IllegalStateException("Unable to remove previous diagnostics backup: $backupFile")
+            }
+            FileOutputStream(logFile, false).use { stream -> stream.fd.sync() }
+            check(logFile.isFile && logFile.length() == 0L) {
+                "New diagnostics log was not truncated successfully: $logFile"
+            }
+        }
+    }
 
     override fun record(
         level: RuntimeDiagnosticLevel,
@@ -68,7 +85,7 @@ internal class AppDiagnosticsLogger(filesDirectory: File) : RuntimeDiagnostics {
                     "Diagnostics log file verification failed: $logFile"
                 }
             } catch (storageFailure: Exception) {
-                Log.e(TAG, "Unable to persist diagnostic event $component.$event.", storageFailure)
+                Log.e(TAG, "Unable to persist diagnostic event $component.$event to $logFile.", storageFailure)
             }
         }
         // UI mirror is independent of file persistence and never receives raw execution content.

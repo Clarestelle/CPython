@@ -3,7 +3,6 @@ package org.clarestelle.cpython
 import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,14 +10,14 @@ import java.nio.file.Files
 
 class AppDiagnosticsLoggerTest {
     @Test
-    fun persistsRedactedEventsRestoresThemAndClearsBothLogFiles() {
+    fun persistsRedactedEventsAndStartsEachSessionWithAnEmptyLog() {
         val directory = Files.createTempDirectory("cpython-diagnostics-test").toFile()
         try {
-            val logger = AppDiagnosticsLogger(directory)
+            val firstSession = AppDiagnosticsLogger(directory)
             var mirrored = ""
-            logger.setSink { mirrored += it }
+            firstSession.setSink { mirrored += it }
 
-            logger.record(
+            firstSession.record(
                 RuntimeDiagnosticLevel.ERROR,
                 "package-installer",
                 "download.failed",
@@ -26,18 +25,35 @@ class AppDiagnosticsLoggerTest {
                 IllegalStateException("request failed")
             )
 
-            val restored = AppDiagnosticsLogger(directory).restoreExisting()
-            assertNotNull(restored)
-            assertEquals(restored, mirrored)
-            assertTrue(restored!!.contains("[ERROR] package-installer.download.failed"))
-            assertTrue(restored.contains("IllegalStateException: request failed"))
-            assertTrue(restored.contains("[REDACTED]"))
-            assertFalse(restored.contains("private"))
-            assertFalse(restored.contains("secret"))
+            val logFile = directory.resolve("diagnostics/app-diagnostics.log")
+            assertTrue(logFile.isFile && logFile.length() > 0L)
+            val firstContents = logFile.readText(Charsets.UTF_8)
+            assertEquals(firstContents, mirrored)
+            assertTrue(firstContents.contains("[ERROR] package-installer.download.failed"))
+            assertTrue(firstContents.contains("IllegalStateException: request failed"))
+            assertTrue(firstContents.contains("[REDACTED]"))
+            assertFalse(firstContents.contains("private"))
+            assertFalse(firstContents.contains("secret"))
 
-            logger.clear()
-            assertNull(logger.restoreExisting())
-            assertFalse(directory.resolve("diagnostics/app-diagnostics.log").exists())
+            // 模擬下次啟動：同一個儲存位置的舊日誌必須被覆寫，而非接續或還原。
+            val secondSession = AppDiagnosticsLogger(directory)
+            assertEquals(0L, logFile.length())
+            assertNull(secondSession.restoreExisting())
+            secondSession.record(
+                RuntimeDiagnosticLevel.INFO,
+                "app",
+                "process.started",
+                "versionCode=10159"
+            )
+
+            val secondContents = logFile.readText(Charsets.UTF_8)
+            assertTrue(logFile.isFile && logFile.length() > 0L)
+            assertTrue(secondContents.contains("versionCode=10159"))
+            assertFalse(secondContents.contains("download.failed"))
+            assertFalse(secondContents.contains("private"))
+
+            secondSession.clear()
+            assertFalse(logFile.exists())
             assertFalse(directory.resolve("diagnostics/app-diagnostics.log.1").exists())
         } finally {
             directory.deleteRecursively()

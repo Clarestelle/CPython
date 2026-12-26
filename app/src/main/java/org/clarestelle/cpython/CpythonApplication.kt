@@ -21,8 +21,17 @@ import java.util.concurrent.Executors
  * Activity recreation must not create or finalize another interpreter.
  */
 class CpythonApplication : Application() {
+    private val diagnosticsStorageRoot: File by lazy {
+        // 優先寫入使用者可直接存取的共用內部儲存空間；權限不可用時退回 App 私有目錄。
+        runCatching { SharedPythonWorkspace(this).ensureDirectory() }
+            .onFailure { failure ->
+                Log.w(TAG, "Shared storage unavailable; diagnostics will use app-private storage.", failure)
+            }
+            .getOrElse { filesDir }
+    }
+
     internal val diagnosticsLogger: AppDiagnosticsLogger by lazy {
-        AppDiagnosticsLogger(filesDir)
+        AppDiagnosticsLogger(diagnosticsStorageRoot)
     }
 
     private val runtimeManager: PythonRuntimeManager by lazy {
@@ -61,10 +70,16 @@ class CpythonApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Application 啟動時建立共用診斷入口，並讓各模組寫入同一份日誌。
+        // Application 啟動時建立新日誌工作階段；舊檔已在 logger 初始化時截斷。
         val logger = diagnosticsLogger
         val terminal = terminalSessionCoordinator
         logger.setSink(terminal::appendDiagnosticLog)
+        logger.record(
+            org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
+            "app",
+            "diagnostics.storage.ready",
+            "path=${File(diagnosticsStorageRoot, "diagnostics/app-diagnostics.log").absolutePath}"
+        )
         logger.record(
             org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
             "app",
