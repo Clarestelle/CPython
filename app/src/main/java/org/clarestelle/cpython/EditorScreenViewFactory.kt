@@ -48,6 +48,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             clipChildren = true
             clipToPadding = true
             orientation = LinearLayout.HORIZONTAL
+            // 底部多留 4dp，使 24dp 工具按鈕整體上移約 2dp。
+            setPadding(0, 0, 0, dp(4))
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             contentDescription = "cpython.editor.secondary-actions"
         }
@@ -96,7 +98,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         ))
         // 常用符號開關與檔案操作同列；面板內容仍屬編輯器，不會進入 Terminal。
         toolbarActions.addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            marginStart = dp(8)
+            marginStart = dp(16)
         })
         toolbarActions.addView(toolbarIcon(
             android.R.drawable.ic_menu_view,
