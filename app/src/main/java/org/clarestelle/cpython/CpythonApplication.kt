@@ -21,6 +21,10 @@ import java.util.concurrent.Executors
  * Activity recreation must not create or finalize another interpreter.
  */
 class CpythonApplication : Application() {
+    internal val diagnosticsLogger: AppDiagnosticsLogger by lazy {
+        AppDiagnosticsLogger(filesDir)
+    }
+
     private val runtimeManager: PythonRuntimeManager by lazy {
         PythonRuntimeManager(
             listOf(
@@ -28,7 +32,8 @@ class CpythonApplication : Application() {
                     override val target = RuntimeTarget.OFFICIAL_CPYTHON
                     override fun create() = OfficialCpythonRuntime(this@CpythonApplication)
                 }
-            )
+            ),
+            diagnosticsLogger
         )
     }
 
@@ -51,7 +56,39 @@ class CpythonApplication : Application() {
 
     /** App-scoped PTY owner; changing Activities does not terminate the interactive Shell. */
     internal val terminalSessionCoordinator: TerminalSessionCoordinator by lazy {
-        TerminalSessionCoordinator()
+        TerminalSessionCoordinator(diagnosticsLogger)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Application 啟動時先恢復診斷日誌，再讓各模組寫入同一個日誌入口。
+        val logger = diagnosticsLogger
+        val terminal = terminalSessionCoordinator
+        logger.setSink(terminal::appendDiagnosticLog)
+        try {
+            logger.restoreExisting()?.let(terminal::restoreDiagnosticLog)
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to restore persisted diagnostics.", failure)
+            logger.record(
+                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.WARN,
+                "diagnostics",
+                "restore.failed",
+                failure.message ?: failure.javaClass.name,
+                failure
+            )
+        }
+        logger.record(
+            org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
+            "app",
+            "process.started",
+            "sdk=${android.os.Build.VERSION.SDK_INT}, supportedAbis=${android.os.Build.SUPPORTED_ABIS.joinToString()}"
+        )
+    }
+
+    /** 清空操作同步清除持久化診斷與 UI 鏡像，避免下次啟動復活。 */
+    fun clearDiagnosticsLog() {
+        diagnosticsLogger.clear()
+        terminalSessionCoordinator.clearLog()
     }
 
     @Synchronized
