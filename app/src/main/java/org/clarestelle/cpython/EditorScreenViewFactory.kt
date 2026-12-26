@@ -35,6 +35,13 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setPadding(dp(8), 0, dp(8), dp(4))
             setBackgroundColor(Color.rgb(247, 244, 239))
         }
+        val editor = EditorWorkspaceViewFactory(activity).create(
+            onRunClick = onRunClick,
+            onInstallWheelClick = onInstallWheelClick,
+            onSaveFileClick = onSaveFileClick,
+            onOpenFileClick = onOpenFileClick,
+            onInstallPackage = onInstallPackage
+        )
         val toolbarActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -79,13 +86,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             bottomMargin = dp(3)
         })
 
-        val editor = EditorWorkspaceViewFactory(activity).create(
-            onRunClick = onRunClick,
-            onInstallWheelClick = onInstallWheelClick,
-            onSaveFileClick = onSaveFileClick,
-            onOpenFileClick = onOpenFileClick,
-            onInstallPackage = onInstallPackage
-        )
         // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
         toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
