@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.io.File
 import java.util.UUID
+import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
 
 /** 低頻率與進階操作集中於此；不讓套件管理控制項擠壓日常編輯畫面。 */
 class SettingsActivity : Activity() {
@@ -134,9 +135,13 @@ class SettingsActivity : Activity() {
 
     private fun installFromPyPi(requirementText: String) {
         status.text = "正在解析 PyPI 套件與相依套件：$requirementText …"
+        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "install.requested", "requirementChars=${requirementText.length}")
         app.runtimeExecutor.execute {
+            var phase = "runtime.initialize"
             val result = runCatching {
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "Initializing Official CPython.")
                 app.ensureRuntime()
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "Official CPython is ready.")
 
                 val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull {
                     it == "arm64-v8a" || it == "x86_64"
@@ -172,6 +177,8 @@ class SettingsActivity : Activity() {
 
                 val client = org.clarestelle.cpython.packages.PyPiJsonClient()
                 val metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(client)
+                phase = "dependency.resolve"
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "Resolving requested dependencies.")
                 val plan = org.clarestelle.cpython.packages.PythonDependencyResolver(
                     metadata,
                     markerEnvironment
@@ -179,6 +186,12 @@ class SettingsActivity : Activity() {
                 check(plan.packages.isNotEmpty()) {
                     "PyPI dependency resolver returned an empty installation plan."
                 }
+                app.diagnosticsLogger.record(
+                    RuntimeDiagnosticLevel.INFO,
+                    "pypi-installer",
+                    "$phase.completed",
+                    "packageCount=${plan.packages.size}, packages=${plan.packages.joinToString { "${it.name}==${it.version}" }}"
+                )
 
                 // 先把整份依賴圖下載並驗證，網路或 Wheel 不相容時不開始修改 site-packages。
                 val downloadDirectory = File(cacheDir, "pypi-install-${UUID.randomUUID()}")
@@ -190,20 +203,29 @@ class SettingsActivity : Activity() {
                     val selector = org.clarestelle.cpython.packages.PyPiWheelSelector(target)
                     val downloader = org.clarestelle.cpython.packages.PyPiWheelDownloader()
                     val wheels = plan.packages.map { resolved ->
+                        phase = "metadata.fetch"
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.DEBUG, "pypi-installer", "$phase.started", "package=${resolved.name}, version=${resolved.version}")
                         val release = metadata.getRelease(resolved.name, resolved.version)
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.DEBUG, "pypi-installer", "$phase.completed", "package=${resolved.name}, version=${resolved.version}")
                         val exactRequirement = org.clarestelle.cpython.packages.PythonRequirementParser.parse(
                             "${resolved.name}==${resolved.version}"
                         )
                         val selected = selector.select(release, exactRequirement)
                         val destination = File(downloadDirectory, selected.filename)
+                        phase = "wheel.download"
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "package=${resolved.name}, filename=${selected.filename}, expectedBytes=${selected.size}")
                         downloader.download(selected, destination)
-                        check(destination.isFile && destination.length() == selected.size) {
+                        check(destination.isFile && destination.length() == selected.size && destination.length() > 0L) {
                             "PyPI Wheel download failed final file verification: ${destination.absolutePath}"
                         }
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "package=${resolved.name}, actualBytes=${destination.length()}")
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "wheel.sha256.verified", "package=${resolved.name}, sha256=${selected.sha256}")
                         destination
                     }
 
                     // 所有 ZIP、相容標籤、METADATA、RECORD 與檔案雜湊都先通過檢查。
+                    phase = "wheel.verify"
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "wheelCount=${wheels.size}")
                     val verifier = org.clarestelle.cpython.packages.AndroidWheelInstaller(target)
                     val inspections = wheels.map(verifier::inspect)
                     check(inspections.size == plan.packages.size) {
@@ -214,10 +236,14 @@ class SettingsActivity : Activity() {
                             "Resolved version mismatch for ${resolved.name}: expected ${resolved.version}, received ${inspection.version}."
                         }
                     }
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "verifiedWheelCount=${inspections.size}")
 
                     // 每個 Wheel 都保留原有安裝器的單包回滾與檔案衝突保護。
+                    phase = "wheel.install"
                     plan.packages.zip(wheels).map { (_, wheel) ->
                         app.packageService.installWheel(wheel)
+                    }.also { installed ->
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "installedCount=${installed.size}")
                     }
                 } catch (failure: Throwable) {
                     operationFailure = failure
@@ -227,6 +253,7 @@ class SettingsActivity : Activity() {
                         val cleanupFailure = IllegalStateException(
                             "Unable to remove temporary PyPI installation directory: ${downloadDirectory.absolutePath}"
                         )
+                        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.ERROR, "pypi-installer", "cleanup.failed", cleanupFailure.message.orEmpty(), cleanupFailure)
                         if (operationFailure != null) {
                             operationFailure.addSuppressed(cleanupFailure)
                         } else {
@@ -237,6 +264,7 @@ class SettingsActivity : Activity() {
             }
             runOnUiThread {
                 result.onSuccess { installed ->
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "install.completed", "installedCount=${installed.size}")
                     status.text = buildString {
                         append("安裝完成：${installed.size} 個套件")
                         installed.forEach { item ->
@@ -244,6 +272,7 @@ class SettingsActivity : Activity() {
                         }
                     }
                 }.onFailure { failure ->
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.ERROR, "pypi-installer", "install.failed", "phase=$phase, failure=${failure.message ?: failure.javaClass.name}", failure)
                     Log.e(TAG, "PyPI dependency installation failed: $requirementText", failure)
                     status.text = "安裝失敗：${failure.message ?: failure.javaClass.simpleName}"
                 }

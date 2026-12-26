@@ -17,6 +17,7 @@ import android.os.Environment
 import android.provider.Settings
 import java.io.File
 import org.clarestelle.cpython.api.PythonExecutionResult
+import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
 
 /** Native Android host for editing, executing source, and installing local wheels. */
 class MainActivity : Activity() {
@@ -215,10 +216,14 @@ class MainActivity : Activity() {
     private fun installPackageFromPyPi(name: String) {
         statusView.text = "正在從 PyPI 安裝 $name …"
         val app = application as CpythonApplication
+        app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "install.requested", "entry=editor, requirementChars=${name.length}")
         app.runtimeExecutor.execute {
+            var phase = "metadata.fetch"
             val result = runCatching {
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "entry=editor")
                 val client = org.clarestelle.cpython.packages.PyPiJsonClient()
                 val project = client.getProject(name)
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "entry=editor, package=$name")
                 val requirement = org.clarestelle.cpython.packages.PythonRequirementParser.parse(name)
                 val abi = android.os.Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
                 val target = org.clarestelle.cpython.packages.AndroidWheelTarget(
@@ -228,16 +233,28 @@ class MainActivity : Activity() {
                     runtimeHome = java.io.File(filesDir, "runtime"),
                     sitePackages = java.io.File(filesDir, "runtime/lib/python3.15/site-packages")
                 )
+                phase = "wheel.select"
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "package=$name, abi=$abi")
                 val file = org.clarestelle.cpython.packages.PyPiWheelSelector(target).select(project, requirement)
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "filename=${file.filename}, expectedBytes=${file.size}")
                 val dest = java.io.File(cacheDir, file.filename)
+                phase = "wheel.download"
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "filename=${file.filename}, expectedBytes=${file.size}")
                 org.clarestelle.cpython.packages.PyPiWheelDownloader().download(file, dest)
+                check(dest.isFile && dest.length() > 0L && dest.length() == file.size) {
+                    "PyPI Wheel download failed final file verification: ${dest.absolutePath}"
+                }
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "filename=${file.filename}, actualBytes=${dest.length()}")
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "wheel.sha256.verified", "package=$name, sha256=${file.sha256}")
                 dest
             }
             mainHandler.post {
                 result.onSuccess { dest ->
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "download.ready_for_install", "filename=${dest.name}, bytes=${dest.length()}")
                     statusView.text = "已下載 ${dest.name}，安裝中…"
                     installWheelFromUri(android.net.Uri.fromFile(dest))
                 }.onFailure { e ->
+                    app.diagnosticsLogger.record(RuntimeDiagnosticLevel.ERROR, "pypi-installer", "install.failed", "phase=$phase, entry=editor, failure=${e.message ?: e.javaClass.name}", e)
                     Log.e(TAG, "Unable to install package from PyPI: $name", e)
                     statusView.text = "PyPI 安裝失敗：${e.message ?: e.javaClass.simpleName}"
                 }
