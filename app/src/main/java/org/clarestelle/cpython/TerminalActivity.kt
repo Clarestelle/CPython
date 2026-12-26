@@ -57,9 +57,13 @@ class TerminalActivity : Activity() {
                     Log.e(TAG, "Unable to restore Terminal output.", failure)
                     runCatching { terminalStateStore.clear() }
                 }
+            var restoredLogState = false
             runCatching { terminalLogStateStore.restore() }
                 .onSuccess { snapshot ->
-                    if (snapshot != null) terminalCoordinator.restoreLog(snapshot.output)
+                    if (snapshot != null) {
+                        terminalCoordinator.restoreLog(snapshot.output)
+                        restoredLogState = true
+                    }
                 }
                 .onFailure { failure ->
                     (application as CpythonApplication).diagnosticsLogger.record(
@@ -72,6 +76,13 @@ class TerminalActivity : Activity() {
                     Log.e(TAG, "Unable to restore Terminal log history.", failure)
                     runCatching { terminalLogStateStore.clear() }
                 }
+            if (!restoredLogState) {
+                (application as CpythonApplication).diagnosticsLogger.restoreExisting()
+                    ?.let(terminalCoordinator::restoreDiagnosticLog)
+            }
+        } else {
+            (application as CpythonApplication).diagnosticsLogger.restoreExisting()
+                ?.let(terminalCoordinator::restoreDiagnosticLog)
         }
         terminalSubscription = terminalCoordinator.observe { snapshot ->
             if (destroyed) return@observe
