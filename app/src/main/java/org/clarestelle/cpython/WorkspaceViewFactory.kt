@@ -31,8 +31,9 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
         onTerminalCommand: (String) -> Boolean,
-        onSaveFileClick: () -> Unit = {},
-        onOpenFileClick: () -> Unit = {},
+        onSaveFileClick: (String, String) -> Unit = { _, _ -> },
+        onOpenFileClick: ((String, String) -> Unit) -> Unit = {},
+        onDocumentExists: (String) -> Boolean = { false },
         onInstallPackage: (String) -> Unit = {}
     ): WorkspaceViews {
         val root = LinearLayout(activity).apply {
@@ -84,6 +85,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             onInstallWheelClick = onInstallWheelClick,
             onSaveFileClick = onSaveFileClick,
             onOpenFileClick = onOpenFileClick,
+            onDocumentExists = onDocumentExists,
             onInstallPackage = onInstallPackage
         )
         val editorSection = editorViews.panel
