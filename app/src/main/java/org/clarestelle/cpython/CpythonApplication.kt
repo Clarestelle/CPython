@@ -69,7 +69,7 @@ class CpythonApplication : Application() {
             org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
             "app",
             "process.started",
-            "sdk=${android.os.Build.VERSION.SDK_INT}, supportedAbis=${android.os.Build.SUPPORTED_ABIS.joinToString()}"
+            "versionCode=${BuildConfig.VERSION_CODE}, sdk=${android.os.Build.VERSION.SDK_INT}, supportedAbis=${android.os.Build.SUPPORTED_ABIS.joinToString()}"
         )
     }
 
