@@ -90,3 +90,28 @@ interface PythonRuntime {
 }
 
 class PythonRuntimeException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+
+/** Structured, privacy-conscious diagnostics shared across runtime modules. */
+enum class RuntimeDiagnosticLevel { DEBUG, INFO, WARN, ERROR }
+
+interface RuntimeDiagnostics {
+    /** Implementations must be thread-safe, bounded, and must never throw into runtime operations. */
+    fun record(
+        level: RuntimeDiagnosticLevel,
+        component: String,
+        event: String,
+        message: String,
+        failure: Throwable? = null
+    )
+}
+
+object NoOpRuntimeDiagnostics : RuntimeDiagnostics {
+    override fun record(
+        level: RuntimeDiagnosticLevel,
+        component: String,
+        event: String,
+        message: String,
+        failure: Throwable?
+    ) = Unit
+}
