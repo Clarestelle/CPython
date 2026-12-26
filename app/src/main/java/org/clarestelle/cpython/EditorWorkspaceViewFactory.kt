@@ -26,7 +26,6 @@ internal data class EditorWorkspaceViews(
     val runButton: ImageButton,
     val installWheelButton: Button,
     val fileActions: LinearLayout,
-    val newDocumentButton: Button,
     val documentNameView: TextView
 )
 
@@ -116,7 +115,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         }
         fun renderTabs() {
             tabRow.removeAllViews()
-            documents.keys.forEach { name ->
+            documents.keys.filter { it != activeDocument }.forEach { name ->
                 tabRow.addView(Button(activity).apply {
                     text = if (name == activeDocument) "● $name" else name
                     contentDescription = "cpython.editor.tab.$name"
@@ -201,8 +200,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(newDocumentButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
@@ -236,7 +233,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             runButton = runButton,
             installWheelButton = installWheelButton,
             fileActions = fileActions,
-            newDocumentButton = newDocumentButton,
             documentNameView = documentNameView
         )
     }
