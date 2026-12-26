@@ -176,6 +176,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             minHeight = dp(24)
             // 新建按鈕縮為 24dp，符號維持置中。
             gravity = Gravity.CENTER
+            includeFontPadding = false
             setPadding(0, 0, 0, 0)
             setTextColor(ACCENT_COLOR)
             background = null

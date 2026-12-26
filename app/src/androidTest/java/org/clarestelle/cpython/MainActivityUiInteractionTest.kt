@@ -104,6 +104,10 @@ class MainActivityUiInteractionTest {
         )
         listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
             assertTrue(
+                "Every lower-row touch target must be vertically centered on the toolbar row.",
+                action.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
+            )
+            assertTrue(
                 "Every lower-row tool, including Terminal, must remain visible with a 24dp touch target.",
                 action.visibleBounds.top >= secondaryRow.visibleBounds.top &&
                     action.visibleBounds.bottom <= secondaryRow.visibleBounds.bottom &&

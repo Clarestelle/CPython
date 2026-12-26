@@ -127,7 +127,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         // 設定按鈕維持 48dp；終端機按鈕依下列工具尺寸縮為 24dp。
         val buttonSize = if (primary) 48 else 24
-        val contentPadding = if (primary) 14 else 2
+        val contentPadding = if (primary) 14 else 0
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
         minimumWidth = dp(buttonSize)
         minimumHeight = dp(buttonSize)
