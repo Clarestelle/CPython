@@ -70,6 +70,21 @@ class MainActivityUiInteractionTest {
             "The active filename must update after creating a document.",
             device.wait(Until.hasObject(By.text("dialog_sample.py")), 5_000L)
         )
+        newDocument.click()
+        val duplicateNameInput = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)
+        ) { "Second new document dialog was not shown." }
+        duplicateNameInput.setText("dialog_sample.py")
+        requireNotNull(device.wait(Until.findObject(By.text("建立")), 5_000L)) {
+            "Create action was not available for duplicate-name validation."
+        }.click()
+        assertTrue(
+            "Duplicate document names must be rejected without closing the dialog.",
+            device.wait(Until.hasObject(By.text("此檔案名稱已存在")), 5_000L)
+        )
+        requireNotNull(device.wait(Until.findObject(By.text("取消")), 5_000L)) {
+            "Cancel action was not available after duplicate-name rejection."
+        }.click()
         assertTrue(
             "Settings and Run must have the same touch target size.",
             settings.visibleBounds.width() == run.visibleBounds.width() &&
