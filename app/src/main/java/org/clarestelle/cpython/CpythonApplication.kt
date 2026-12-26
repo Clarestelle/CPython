@@ -65,18 +65,6 @@ class CpythonApplication : Application() {
         val logger = diagnosticsLogger
         val terminal = terminalSessionCoordinator
         logger.setSink(terminal::appendDiagnosticLog)
-        try {
-            logger.restoreExisting()?.let(terminal::restoreDiagnosticLog)
-        } catch (failure: Exception) {
-            Log.e(TAG, "Unable to restore persisted diagnostics.", failure)
-            logger.record(
-                org.clarestelle.cpython.api.RuntimeDiagnosticLevel.WARN,
-                "diagnostics",
-                "restore.failed",
-                failure.message ?: failure.javaClass.name,
-                failure
-            )
-        }
         logger.record(
             org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
             "app",
