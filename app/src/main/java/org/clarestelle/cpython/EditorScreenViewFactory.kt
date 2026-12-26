@@ -80,11 +80,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             setPadding(dp(4), dp(2), dp(4), dp(2))
             background = null
         }
-        root.addView(statusView, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(3)
-        })
-
+        // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
         // 所有附加操作共用同一頂部操作列；執行按鈕固定在最右側並略大。
         toolbarActions.gravity = Gravity.CENTER_VERTICAL or Gravity.END
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(

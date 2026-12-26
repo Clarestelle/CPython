@@ -57,6 +57,10 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor.document-tabs")), 2_000L)
         )
         assertTrue(
+            "The old Editor status row must not reserve space above the editor.",
+            device.wait(Until.gone(By.desc("cpython.editor.status")), 2_000L)
+        )
+        assertTrue(
             "No individual history filename tabs may remain visible.",
             device.wait(Until.gone(By.desc("cpython.editor.tab.main.py")), 2_000L)
         )
@@ -165,6 +169,10 @@ class MainActivityUiInteractionTest {
         assertTrue(
             "Python stdout did not arrive in the Terminal output history.",
             terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
+        )
+        assertTrue(
+            "Execution completion and elapsed time must be shown in Terminal, not the Editor.",
+            terminalOutput.text.contains("執行完成") && terminalOutput.text.contains("耗時")
         )
         assertTrue(
             "Editor controls must not be attached to the independent Terminal screen.",

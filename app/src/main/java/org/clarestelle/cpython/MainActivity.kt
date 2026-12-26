@@ -376,6 +376,15 @@ class MainActivity : Activity() {
         terminal.start()
         terminal.appendPythonOutput(buildString {
             append("\n[Python 執行結果]\n")
+            // 將完成／取消／失敗與實際耗時寫入 Terminal 輸出歷史。
+            when {
+                result.wasCancelled ->
+                    append("執行取消 · 耗時 ${result.durationMillis} ms\n")
+                result.exitCode == 0 ->
+                    append("執行完成 · 耗時 ${result.durationMillis} ms\n")
+                else ->
+                    append("執行失敗 · Exit code ${result.exitCode} · 耗時 ${result.durationMillis} ms\n")
+            }
             if (result.standardOutput.isNotEmpty()) append(result.standardOutput)
             if (result.standardError.isNotEmpty()) {
                 if (result.standardOutput.isNotEmpty()) append("\n")
