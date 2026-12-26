@@ -48,8 +48,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 android.R.drawable.ic_menu_preferences,
                 "cpython.open-settings",
                 "設定",
-                onOpenSettings,
-                primary = true
+                primary = true,
+                action = onOpenSettings
             ), LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(android.view.View(activity), LinearLayout.LayoutParams(0, 1, 1f))
         }
@@ -94,7 +94,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             android.R.drawable.ic_menu_view,
             "cpython.open-terminal",
             "終端機",
-            onOpenTerminal
+            action = onOpenTerminal
         ), LinearLayout.LayoutParams(dp(48), dp(48)))
         primaryActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
             gravity = Gravity.END
