@@ -62,7 +62,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 android.R.drawable.ic_menu_preferences,
                 "cpython.open-settings",
                 "設定",
-                primary = true,
                 action = onOpenSettings
             )), LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -135,7 +134,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tooltip: String,
-        primary: Boolean = false,
         action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
