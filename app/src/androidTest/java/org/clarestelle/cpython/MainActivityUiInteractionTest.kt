@@ -146,9 +146,9 @@ class MainActivityUiInteractionTest {
         ) { "Save-file action was not found." }
         val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
         val expectedGapPx = (16f * context.resources.displayMetrics.density).toInt()
-        val expectedRowHeightPx = (20f * context.resources.displayMetrics.density).toInt()
+        val expectedRowHeightPx = (24f * context.resources.displayMetrics.density).toInt()
         assertTrue(
-            "The lower toolbar row must be compacted to 20dp.",
+            "The lower toolbar row must retain the full 24dp tool height.",
             kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedRowHeightPx) <= 2
         )
         listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
