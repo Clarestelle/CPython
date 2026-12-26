@@ -43,6 +43,23 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
         ) { "Active document name was not shown beside Settings." }
         assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
+        val editorSurface = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.surface")), 10_000L)
+        ) { "Editor surface was not found." }
+        val documentTabs = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.document-tabs")), 10_000L)
+        ) { "Document tabs were not embedded in the Editor surface." }
+        assertTrue(
+            "Document tabs must be contained within the Editor surface, not a separate history panel.",
+            documentTabs.visibleBounds.left >= editorSurface.visibleBounds.left &&
+                documentTabs.visibleBounds.right <= editorSurface.visibleBounds.right &&
+                documentTabs.visibleBounds.top >= editorSurface.visibleBounds.top &&
+                documentTabs.visibleBounds.bottom <= editorSurface.visibleBounds.bottom
+        )
+        assertTrue(
+            "The active main.py document must appear as an Editor tab.",
+            device.wait(Until.hasObject(By.desc("cpython.editor.tab.main.py")), 5_000L)
+        )
         assertTrue(
             "New document must be placed in the secondary action row.",
             newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY()
@@ -69,6 +86,27 @@ class MainActivityUiInteractionTest {
         assertTrue(
             "The active filename must update after creating a document.",
             device.wait(Until.hasObject(By.text("dialog_sample.py")), 5_000L)
+        )
+        val createdDocumentTab = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.tab.dialog_sample.py")), 5_000L)
+        ) { "The newly created document was not added to the Editor tabs." }
+        val mainDocumentTab = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.tab.main.py")), 5_000L)
+        ) { "The previous main.py document was not retained as an Editor tab." }
+        editor.setText("print('TAB_CONTENT_RESTORED')")
+        mainDocumentTab.click()
+        assertTrue(
+            "Selecting the previous document must update the active filename.",
+            activeDocument.text == "main.py"
+        )
+        createdDocumentTab.click()
+        assertTrue(
+            "Selecting the created document must restore its active filename.",
+            activeDocument.text == "dialog_sample.py"
+        )
+        assertTrue(
+            "Switching tabs must restore the document's own editor content.",
+            editor.text == "print('TAB_CONTENT_RESTORED')"
         )
         newDocument.click()
         val duplicateNameInput = requireNotNull(
