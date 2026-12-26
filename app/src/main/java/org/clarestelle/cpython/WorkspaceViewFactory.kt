@@ -95,9 +95,16 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val runButton = editorViews.runButton
         val installWheelButton = editorViews.installWheelButton
 
+        // 舊版共用工作區仍使用同一個 Application-scoped Terminal 狀態來源。
+        // 日誌與畫面輸出分開清空，避免日誌操作意外抹除 Terminal 結果。
+        val terminalCoordinator =
+            (activity.application as? CpythonApplication)?.terminalSessionCoordinator
         // 終端機 UI 由獨立 Factory 建立；Activity 僅持有介面供生命週期協調。
         val terminalViews = TerminalWorkspaceViewFactory(activity).create(
             onTerminalCommand = onTerminalCommand,
+            onClearOutput = { terminalCoordinator?.clearOutput() },
+            onReadLog = { terminalCoordinator?.currentLog().orEmpty() },
+            onClearLog = { terminalCoordinator?.clearLog() },
             onRunPython = onRunClick
         )
         val outputSection = terminalViews.panel
