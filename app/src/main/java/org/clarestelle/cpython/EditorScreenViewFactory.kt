@@ -105,7 +105,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             action = onOpenTerminal
         ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
             // 與其他次列按鈕保持一致的 8dp 水平間距。
-            marginStart = dp(16)
+            marginStart = dp(8)
         })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
