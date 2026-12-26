@@ -72,10 +72,10 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             clipToPadding = false
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(22)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(20)))
         }
-        // 主列 48dp、工具列 22dp；四個 24dp 觸控框上下各溢出 1dp，節省的 2dp 交還編輯區。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(70)))
+        // 主列 48dp、工具列 20dp；四個 24dp 觸控框上下各溢出 2dp，節省的 4dp 交還編輯區。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(68)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -88,7 +88,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = null
         }
         // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 下列工具縮為 24dp，整組靠右排列；節省的高度由編輯器取得。
+        // 下列工具維持 24dp 並以 16dp 間距靠右排列；節省的高度由編輯器取得。
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
         ))
@@ -98,8 +98,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             "終端機",
             action = onOpenTerminal
         ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            // 與 Save 圖示保持相同的 8dp 水平間距。
-            marginStart = dp(8)
+            // 與 Save 圖示保持相同的 16dp 水平間距。
+            marginStart = dp(16)
         })
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
