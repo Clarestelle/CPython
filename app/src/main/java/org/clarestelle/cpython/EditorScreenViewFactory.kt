@@ -124,8 +124,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             tooltipText = tooltip
         }
-        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        // 設定按鈕維持 48dp；終端機按鈕依下列工具尺寸縮為 24dp。
+        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+        // 次列圖示取消內距，讓圖示在 24dp 觸控框內置中。
         val buttonSize = if (primary) 48 else 24
         val contentPadding = if (primary) 14 else 0
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))

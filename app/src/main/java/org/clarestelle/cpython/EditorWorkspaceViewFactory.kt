@@ -271,9 +271,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
-        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        // 檔案工具使用 24dp 尺寸；Run 呼叫端會覆寫 padding 並維持 48dp。
-        setPadding(dp(2), dp(2), dp(2), dp(2))
+        scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+        // 檔案圖示以完整內容區置中；Run 呼叫端仍覆寫 padding 並維持 48dp。
+        setPadding(0, 0, 0, 0)
         minimumWidth = dp(24)
         minimumHeight = dp(24)
         val selectableBackground = android.util.TypedValue()
