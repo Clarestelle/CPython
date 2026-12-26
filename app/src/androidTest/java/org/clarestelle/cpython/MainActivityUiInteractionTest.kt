@@ -97,12 +97,18 @@ class MainActivityUiInteractionTest {
         val saveAction = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
         ) { "Save-file action was not found." }
+        val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        assertTrue(
+            "The lower toolbar row must be 24dp high.",
+            kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedToolSizePx) <= 2
+        )
         listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
             assertTrue(
-                "Every lower-row tool must retain its full 48dp touch target inside the lower row.",
+                "Every lower-row tool, including Terminal, must remain visible with a 24dp touch target.",
                 action.visibleBounds.top >= secondaryRow.visibleBounds.top &&
                     action.visibleBounds.bottom <= secondaryRow.visibleBounds.bottom &&
-                    action.visibleBounds.height() >= secondaryRow.visibleBounds.height() - 2
+                    kotlin.math.abs(action.visibleBounds.height() - expectedToolSizePx) <= 2 &&
+                    kotlin.math.abs(action.visibleBounds.width() - expectedToolSizePx) <= 2
             )
         }
         assertTrue(

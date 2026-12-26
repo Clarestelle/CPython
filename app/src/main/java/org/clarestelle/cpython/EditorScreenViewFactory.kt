@@ -68,10 +68,10 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(247, 244, 239))
             addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
         }
-        // 保留兩列 96dp 高度；工具列不再上移，編輯器使用其餘空間。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(96)))
+        // 主列 48dp、工具列 24dp；縮短的 24dp 全數交還下方編輯區。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(72)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -84,16 +84,16 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = null
         }
         // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 第二列工具保持 48dp 觸控尺寸並整組靠右，執行按鈕位於最右側。
+        // 下列工具縮為 24dp，整組靠右排列；節省的高度由編輯器取得。
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
         ))
         toolbarActions.addView(toolbarIcon(
             android.R.drawable.ic_menu_view,
             "cpython.open-terminal",
             "終端機",
             action = onOpenTerminal
-        ), LinearLayout.LayoutParams(dp(48), dp(48)))
+        ), LinearLayout.LayoutParams(dp(24), dp(24)))
         root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
 
         // 保留舊 Activity 狀態介面相容性；輸出由 TerminalSessionCoordinator 統一持有。
@@ -125,16 +125,12 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        // 下列四個工具圖示上移 14dp；ImageButton 本身仍保留 48dp 觸控範圍。
-        val contentLift = if (primary) 0 else 14
-        setPadding(
-            dp(if (primary) 14 else 16),
-            dp(16 - contentLift),
-            dp(if (primary) 14 else 16),
-            dp(16 + contentLift)
-        )
-        minimumWidth = dp(48)
-        minimumHeight = dp(48)
+        // 設定按鈕維持 48dp；終端機按鈕依下列工具尺寸縮為 24dp。
+        val buttonSize = if (primary) 48 else 24
+        val contentPadding = if (primary) 14 else 2
+        setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
+        minimumWidth = dp(buttonSize)
+        minimumHeight = dp(buttonSize)
         val selectableBackground = android.util.TypedValue()
         if (activity.theme.resolveAttribute(
                 android.R.attr.selectableItemBackgroundBorderless,

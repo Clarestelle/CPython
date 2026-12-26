@@ -172,11 +172,11 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             text = "+"
             contentDescription = "cpython.editor.new-document"
             isAllCaps = false
-            minWidth = dp(48)
-            minHeight = dp(48)
-            // 新建符號同步上移 14dp；按鈕本身仍維持完整 48dp 觸控高度。
+            minWidth = dp(24)
+            minHeight = dp(24)
+            // 新建按鈕縮為 24dp，符號維持置中。
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(28))
+            setPadding(0, 0, 0, 0)
             setTextColor(ACCENT_COLOR)
             background = null
             setOnClickListener {
@@ -224,22 +224,20 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(newDocumentButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)))
             addView(iconButton(
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
-                MUTED_COLOR,
-                raiseContentByDp = 14
-            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                MUTED_COLOR
+            ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(24), dp(24)))
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
                 "cpython.file.save",
-                MUTED_COLOR,
-                raiseContentByDp = 14
+                MUTED_COLOR
             ) {
                 documents[activeDocument] = sourceEditor.text.toString()
                 onSaveFileClick()
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(dp(24), dp(24)))
         }
 
         val panel = LinearLayout(activity).apply {
@@ -264,7 +262,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tint: Int,
-        raiseContentByDp: Int = 0,
         action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
@@ -274,15 +271,10 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             tooltipText = description.substringAfterLast('.').replace('-', ' ')
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        // 非零時只調整圖示繪製區的上下留白，不移動 48dp 點擊範圍。
-        setPadding(
-            dp(16),
-            dp(16 - raiseContentByDp),
-            dp(16),
-            dp(16 + raiseContentByDp)
-        )
-        minimumWidth = dp(48)
-        minimumHeight = dp(48)
+        // 檔案工具使用 24dp 尺寸；Run 呼叫端會覆寫 padding 並維持 48dp。
+        setPadding(dp(2), dp(2), dp(2), dp(2))
+        minimumWidth = dp(24)
+        minimumHeight = dp(24)
         val selectableBackground = android.util.TypedValue()
         if (activity.theme.resolveAttribute(
                 android.R.attr.selectableItemBackgroundBorderless,
