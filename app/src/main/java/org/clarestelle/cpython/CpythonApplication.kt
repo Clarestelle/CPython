@@ -61,7 +61,7 @@ class CpythonApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        // Application 啟動時先恢復診斷日誌，再讓各模組寫入同一個日誌入口。
+        // Application 啟動時建立共用診斷入口，並讓各模組寫入同一份日誌。
         val logger = diagnosticsLogger
         val terminal = terminalSessionCoordinator
         logger.setSink(terminal::appendDiagnosticLog)
