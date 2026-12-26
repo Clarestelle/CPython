@@ -277,10 +277,15 @@ class MainActivityUiInteractionTest {
         val terminalLog = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.log")), 10_000L)
         ) { "Terminal log action was not found." }
+        val terminalClear = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.clear")), 10_000L)
+        ) { "Terminal clear-output action was not restored." }
         assertTrue(
-            "Python Runtime status and Terminal tools must move below the new Run row.",
+            "Python Runtime status, log, and clear tools must share the lower toolbar row.",
             terminalStatus.visibleBounds.centerY() == terminalLog.visibleBounds.centerY() &&
+                terminalLog.visibleBounds.centerY() == terminalClear.visibleBounds.centerY() &&
                 terminalStatus.visibleBounds.right < terminalLog.visibleBounds.left &&
+                terminalLog.visibleBounds.right <= terminalClear.visibleBounds.left &&
                 terminalStatus.visibleBounds.top >= terminalRun.visibleBounds.bottom
         )
         val outputDeadline = SystemClock.uptimeMillis() + 15_000L
@@ -396,6 +401,17 @@ class MainActivityUiInteractionTest {
         assertTrue(
             "Shell output was not appended to the same Terminal output view.",
             terminalOutput.text.contains("CPYTHON_SHELL_OUTPUT_OK")
+        )
+
+        // 工具列清空必須在不開啟日誌視窗的情況下清除同一份輸出歷史。
+        terminalClear.click()
+        val toolbarClearDeadline = SystemClock.uptimeMillis() + 5_000L
+        while (!terminalOutput.text.isEmpty() && SystemClock.uptimeMillis() < toolbarClearDeadline) {
+            SystemClock.sleep(50L)
+        }
+        assertTrue(
+            "The restored toolbar clear action must empty the Terminal output history.",
+            terminalOutput.text.isEmpty()
         )
 
         assertTrue(

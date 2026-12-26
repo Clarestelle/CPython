@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.FrameLayout
 import android.view.ViewGroup
@@ -187,6 +188,14 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             ) {
                 showLogDialog(outputView, onClearOutput)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            // 保留獨立的清空輸出入口；不必先打開日誌對話框。
+            addView(iconButton(
+                android.R.drawable.ic_menu_delete,
+                "cpython.terminal.clear"
+            ) {
+                if (onClearOutput != null) onClearOutput.invoke()
+                else outputView.clearTerminal()
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -217,7 +226,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         )
     }
 
-    /** 顯示目前 Terminal 輸出；清空會同步清除共用歷史，複製則複製完整日誌。 */
+    /** 日誌視窗即時同步 Terminal 輸出；清空與複製共用同一份完整歷史。 */
     private fun showLogDialog(
         outputView: TerminalTextView,
         onClearOutput: (() -> Unit)?
@@ -240,16 +249,32 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        val clearButton = Button(activity).apply {
-            text = "清空"
-            contentDescription = "cpython.terminal.log.clear"
+
+        // 使用明確的底色、描邊與 Ripple，避免系統主題把按鈕渲染成無框文字。
+        fun createActionButton(label: String, description: String) = Button(activity).apply {
+            text = label
+            contentDescription = description
             isAllCaps = false
+            gravity = Gravity.CENTER
+            setTextColor(OUTPUT_TEXT_COLOR)
+            setPadding(dp(18), 0, dp(18), 0)
+            minWidth = dp(88)
+            minHeight = dp(48)
+            val surface = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(Color.rgb(43, 57, 73))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.rgb(91, 112, 135))
+            }
+            background = android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Color.argb(42, 255, 255, 255)),
+                surface,
+                null
+            )
         }
-        val copyButton = Button(activity).apply {
-            text = "複製"
-            contentDescription = "cpython.terminal.log.copy"
-            isAllCaps = false
-        }
+
+        val clearButton = createActionButton("清空", "cpython.terminal.log.clear")
+        val copyButton = createActionButton("複製", "cpython.terminal.log.copy")
         val actions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -268,7 +293,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(320)
             ))
             addView(actions, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
             ))
         }
         val dialog = AlertDialog.Builder(activity)
@@ -276,10 +301,27 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             .setView(content)
             .create()
 
+        // 對話框開啟期間持續追蹤新輸出；使用者已往上翻閱時不強制拉回底部。
+        val outputWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val followOutput = logScroll.height == 0 ||
+                    logScroll.scrollY + logScroll.height >= logContent.height - dp(24)
+                logContent.text = s?.toString().orEmpty()
+                if (followOutput) {
+                    logScroll.post { logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
+                }
+            }
+
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        }
+
         clearButton.setOnClickListener {
             if (onClearOutput != null) onClearOutput.invoke()
             else outputView.clearTerminal()
-            logContent.text = ""
+            // 以實際 Terminal 狀態回填，避免 callback 未清空時造成畫面假清空。
+            logContent.text = outputView.text.toString()
         }
         copyButton.setOnClickListener {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -288,7 +330,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             )
             dialog.dismiss()
         }
+        dialog.setOnDismissListener {
+            outputView.removeTextChangedListener(outputWatcher)
+        }
+        outputView.addTextChangedListener(outputWatcher)
         dialog.show()
+        logScroll.post { logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
     }
 
     private fun iconButton(
