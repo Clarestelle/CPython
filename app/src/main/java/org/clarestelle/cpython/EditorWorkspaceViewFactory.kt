@@ -24,6 +24,7 @@ internal data class EditorWorkspaceViews(
     val runButton: ImageButton,
     val installWheelButton: Button,
     val fileActions: LinearLayout,
+    val symbolToggleButton: ImageButton,
     val documentNameView: TextView
 )
 
@@ -246,12 +247,87 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             }, LinearLayout.LayoutParams(dp(24), dp(24)))
         }
 
+        // 常用符號面板獨立放在編輯器底部；水平捲動不會改變文字編輯器的輸入狀態。
+        val symbolPanel = android.widget.HorizontalScrollView(activity).apply {
+            contentDescription = "cpython.editor.symbols.scroll"
+            visibility = android.view.View.GONE
+            isHorizontalScrollBarEnabled = false
+            isFillViewport = false
+            overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setBackgroundColor(Color.rgb(239, 235, 230))
+        }
+        val symbolRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+        }
+        val commonSymbols = listOf(
+            ":", "=", "()", "[]", "{}", "''", "\"\"",
+            "#", ",", ".", "_", "->", "==", "!=", "<=", ">=",
+            "+=", "-=", "*=", "//", "**", "%", "@", "\\"
+        )
+        commonSymbols.forEach { symbol ->
+            val symbolButton = TextView(activity).apply {
+                text = symbol
+                contentDescription = "cpython.editor.symbol.\${symbol.hashCode()}"
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                textSize = 16f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ACCENT_COLOR)
+                minWidth = dp(40)
+                minHeight = dp(36)
+                setPadding(dp(6), 0, dp(6), 0)
+                isClickable = true
+                isFocusable = true
+                val selectable = android.util.TypedValue()
+                if (activity.theme.resolveAttribute(
+                        android.R.attr.selectableItemBackground,
+                        selectable,
+                        true
+                    )
+                ) setBackgroundResource(selectable.resourceId)
+                setOnClickListener {
+                    // 依照選取範圍的起訖位置替換；沒有選取時就在游標處插入。
+                    val editable = sourceEditor.text
+                    val selectionStart = sourceEditor.selectionStart.coerceIn(0, editable.length)
+                    val selectionEnd = sourceEditor.selectionEnd.coerceIn(0, editable.length)
+                    val start = minOf(selectionStart, selectionEnd)
+                    val end = maxOf(selectionStart, selectionEnd)
+                    editable.replace(start, end, symbol)
+                    sourceEditor.setSelection(start + symbol.length)
+                    sourceEditor.requestFocus()
+                }
+            }
+            symbolRow.addView(symbolButton, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)
+            ).apply { marginEnd = dp(4) })
+        }
+        symbolPanel.addView(symbolRow, android.widget.HorizontalScrollView.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, -1
+        ))
+
+        lateinit var symbolToggleButton: ImageButton
+        symbolToggleButton = iconButton(
+            android.R.drawable.ic_menu_edit,
+            "cpython.editor.symbols.toggle",
+            MUTED_COLOR
+        ) {
+            val showing = symbolPanel.visibility != android.view.View.VISIBLE
+            symbolPanel.visibility = if (showing) android.view.View.VISIBLE else android.view.View.GONE
+            symbolToggleButton.isSelected = showing
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                symbolToggleButton.stateDescription = if (showing) "常用符號已展開" else "常用符號已收起"
+            }
+        }
+
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2), 0, dp(2), 0)
             // 工作區透明並沿用 Activity 根背景；整頁只保留一張背景表面。
             background = null
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(symbolPanel, LinearLayout.LayoutParams(-1, dp(44)))
         }
 
         return EditorWorkspaceViews(
@@ -260,6 +336,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             runButton = runButton,
             installWheelButton = installWheelButton,
             fileActions = fileActions,
+            symbolToggleButton = symbolToggleButton,
             documentNameView = documentNameView
         )
     }

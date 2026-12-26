@@ -44,6 +44,52 @@ class MainActivityUiInteractionTest {
         ) { "Active document name was not shown beside Settings." }
         assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
         val initialEditorContent = editor.text
+        val symbolsToggle = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.symbols.toggle")), 10_000L)
+        ) { "Common symbols toggle was not found in the editor toolbar." }
+        assertTrue(
+            "The common symbols panel must start collapsed.",
+            device.wait(Until.gone(By.desc("cpython.editor.symbols.scroll")), 2_000L)
+        )
+        symbolsToggle.click()
+        val symbolsPanel = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.symbols.scroll")), 5_000L)
+        ) { "Common symbols panel did not expand at the bottom of the Editor." }
+        assertTrue(
+            "The common symbols panel must be below the source editor.",
+            symbolsPanel.visibleBounds.top > editor.visibleBounds.top &&
+                symbolsPanel.visibleBounds.bottom > editor.visibleBounds.bottom
+        )
+        editor.click()
+        editor.setText("value")
+        symbolsToggle.click()
+        assertTrue(
+            "Toggling symbols closed must hide the horizontal symbol panel.",
+            device.wait(Until.gone(By.desc("cpython.editor.symbols.scroll")), 2_000L)
+        )
+        symbolsToggle.click()
+        val equalsSymbol = requireNotNull(
+            device.wait(Until.findObject(By.text("=")), 5_000L)
+        ) { "Equals symbol was not available in the horizontal symbol row." }
+        equalsSymbol.click()
+        assertTrue(
+            "Tapping a symbol must insert it at the current editor cursor.",
+            editor.text == "value="
+        )
+        val symbolsScrollBounds = symbolsPanel.visibleBounds
+        device.swipe(
+            symbolsScrollBounds.right - 8,
+            symbolsScrollBounds.centerY(),
+            symbolsScrollBounds.left + 8,
+            symbolsScrollBounds.centerY(),
+            12
+        )
+        assertTrue(
+            "Horizontal swiping must leave the symbol panel available and visible.",
+            symbolsPanel.visibleBounds.height() > 0
+        )
+        symbolsToggle.click()
+        editor.setText(initialEditorContent)
         val editorSurface = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.surface")), 10_000L)
         ) { "Editor surface was not found." }

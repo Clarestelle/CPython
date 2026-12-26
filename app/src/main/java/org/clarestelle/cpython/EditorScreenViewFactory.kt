@@ -92,6 +92,10 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
         ))
+        // 常用符號開關與檔案操作同列；面板內容仍屬編輯器，不會進入 Terminal。
+        toolbarActions.addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            marginStart = dp(16)
+        })
         toolbarActions.addView(toolbarIcon(
             android.R.drawable.ic_menu_view,
             "cpython.open-terminal",
