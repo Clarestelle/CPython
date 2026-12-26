@@ -272,12 +272,12 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 contentDescription = "cpython.editor.symbol." + symbol.hashCode()
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                textSize = 16f
+                textSize = 14f
                 typeface = Typeface.MONOSPACE
                 setTextColor(ACCENT_COLOR)
-                minWidth = dp(40)
-                minHeight = dp(36)
-                setPadding(dp(6), 0, dp(6), 0)
+                minWidth = dp(36)
+                minHeight = dp(32)
+                setPadding(dp(4), 0, dp(4), 0)
                 isClickable = true
                 isFocusable = true
                 val selectable = android.util.TypedValue()
@@ -300,8 +300,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 }
             }
             symbolRow.addView(symbolButton, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)
-            ).apply { marginEnd = dp(4) })
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+            ).apply { marginEnd = dp(2) })
         }
         symbolPanel.addView(symbolRow, android.widget.FrameLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, -1
