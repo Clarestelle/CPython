@@ -259,7 +259,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val symbolRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(3), dp(4), dp(3))
+            setPadding(dp(4), 0, dp(4), 0)
         }
         val commonSymbols = listOf(
             ":", "=", "()", "[]", "{}", "''", "\"\"",
@@ -272,12 +272,12 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 contentDescription = "cpython.editor.symbol." + symbol.hashCode()
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                textSize = 14f
+                textSize = 12f
                 typeface = Typeface.MONOSPACE
                 setTextColor(ACCENT_COLOR)
-                minWidth = dp(36)
-                minHeight = dp(32)
-                setPadding(dp(4), 0, dp(4), 0)
+                minWidth = dp(28)
+                minHeight = dp(28)
+                setPadding(dp(3), 0, dp(3), 0)
                 isClickable = true
                 isFocusable = true
                 val selectable = android.util.TypedValue()
@@ -300,7 +300,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 }
             }
             symbolRow.addView(symbolButton, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(28)
             ).apply { marginEnd = dp(2) })
         }
         symbolPanel.addView(symbolRow, android.widget.FrameLayout.LayoutParams(
@@ -327,7 +327,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             // 工作區透明並沿用 Activity 根背景；整頁只保留一張背景表面。
             background = null
             addView(editorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(symbolPanel, LinearLayout.LayoutParams(-1, dp(44)))
+            addView(symbolPanel, LinearLayout.LayoutParams(-1, dp(36)))
         }
 
         return EditorWorkspaceViews(
