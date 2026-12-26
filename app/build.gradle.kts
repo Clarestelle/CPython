@@ -3,27 +3,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-val localBuildCounterFile = rootProject.file(".local-build-number")
-val buildNumberProvider = providers.gradleProperty("buildNumber")
-    .map { rawValue ->
-        rawValue.toIntOrNull()
-            ?.takeIf { it in 1..2_100_000_000 }
-            ?: throw GradleException("buildNumber must be an integer between 1 and 2100000000.")
-    }
-    .orElse(providers.provider {
-        // 本機建置使用忽略追蹤的計數檔；首次從既有 Build 2 接續。
-        val previousBuildNumber = if (localBuildCounterFile.isFile) {
-            localBuildCounterFile.readText().trim().toIntOrNull()
-                ?: throw GradleException("Invalid local build counter: ${localBuildCounterFile.absolutePath}")
-        } else {
-            2
-        }
-        if (previousBuildNumber !in 0 until 2_100_000_000) {
-            throw GradleException("Local build counter is outside the supported Android versionCode range.")
-        }
-        previousBuildNumber + 1
-    })
-
 val releaseStoreFile = providers.environmentVariable("CPYTHON_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
 val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
@@ -43,7 +22,7 @@ android {
         applicationId = "org.clarestelle.cpython"
         minSdk = 24
         targetSdk = 36
-        versionCode = buildNumberProvider.get()
+        versionCode = 1
         versionName = "0.1.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // 只限制最終 App APK 的打包 ABI；Runtime library 仍保留 ARM64 與 x86-64 支援。
@@ -107,19 +86,6 @@ dependencies {
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
 
-// 只有 APK 建置任務成功後才更新本機計數；CI 由 Workflow Run Number + Attempt 傳入 buildNumber。
-val recordLocalBuildNumber = tasks.register("recordLocalBuildNumber") {
-    onlyIf {
-        val successfulApkAssembly = listOf("assembleDebug", "assembleRelease").any { taskName ->
-            tasks.findByName(taskName)?.let { it.state.executed && it.state.failure == null } == true
-        }
-        !providers.gradleProperty("buildNumber").isPresent && successfulApkAssembly
-    }
-    doLast {
-        localBuildCounterFile.writeText("${buildNumberProvider.get()}\n")
-    }
-}
-
 // Release 必須使用既有正式 Keystore；不允許無 Secrets 時產生 Debug-signed Release APK。
 tasks.matching { it.name == "assembleRelease" || it.name == "validateSigningRelease" }.configureEach {
     doFirst {
@@ -131,9 +97,4 @@ tasks.matching { it.name == "assembleRelease" || it.name == "validateSigningRele
             "Official CPython release Keystore is missing or empty: " + (releaseStoreFile ?: "<unset>")
         }
     }
-}
-
-// Android Gradle Plugin 會延後註冊 Variant 任務，因此使用 matching/configureEach。
-tasks.matching { it.name == "assembleDebug" || it.name == "assembleRelease" }.configureEach {
-    finalizedBy(recordLocalBuildNumber)
 }
