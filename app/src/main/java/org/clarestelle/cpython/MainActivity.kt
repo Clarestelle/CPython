@@ -225,17 +225,9 @@ class MainActivity : Activity() {
                 val project = client.getProject(name)
                 app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "entry=editor, package=$name")
                 val requirement = org.clarestelle.cpython.packages.PythonRequirementParser.parse(name)
-                val abi = android.os.Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
-                val target = org.clarestelle.cpython.packages.AndroidWheelTarget(
-                    pythonVersion = "3.15.3",
-                    abi = abi,
-                    minAndroidApi = android.os.Build.VERSION.SDK_INT,
-                    runtimeHome = java.io.File(filesDir, "runtime"),
-                    sitePackages = java.io.File(filesDir, "runtime/lib/python3.15/site-packages")
-                )
                 phase = "wheel.select"
-                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "package=$name, abi=$abi")
-                val file = org.clarestelle.cpython.packages.PyPiWheelSelector(target).select(project, requirement)
+                app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.started", "package=$name")
+                val file = app.packageService.selectWheel(project, requirement)
                 app.diagnosticsLogger.record(RuntimeDiagnosticLevel.INFO, "pypi-installer", "$phase.completed", "filename=${file.filename}, expectedBytes=${file.size}")
                 val dest = java.io.File(cacheDir, file.filename)
                 phase = "wheel.download"
