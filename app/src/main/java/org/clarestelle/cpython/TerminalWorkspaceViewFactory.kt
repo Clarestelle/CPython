@@ -128,7 +128,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
 
-        // Runtime 狀態與終端機工具共用同一列；狀態靠左、工具靠右。
+        // Python Runtime 狀態與 Terminal 工具位於執行入口下方。
         val statusView = TextView(activity).apply {
             text = "正在初始化 Python…"
             contentDescription = "cpython.terminal.status"
@@ -201,7 +201,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(4))
+            // 外層 Activity 已提供 8dp 邊界；此處不再加內距，讓 Run 座標與 Editor 完全一致。
+            setPadding(0, 0, 0, dp(4))
             // 終端機工作區透明，背景由 Activity 根視圖統一提供。
             background = null
             addView(header, LinearLayout.LayoutParams(-1, -2))
@@ -225,10 +226,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tint: Int = MUTED_TEXT_COLOR,
-        action: () -> Unit,
         buttonSize: Int = 48,
         contentPadding: Int = 16,
-        showFeedback: Boolean = true
+        showFeedback: Boolean = true,
+        action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
         imageTintList = android.content.res.ColorStateList.valueOf(tint)

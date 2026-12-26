@@ -92,7 +92,10 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val installWheelButton = editorViews.installWheelButton
 
         // 終端機 UI 由獨立 Factory 建立；Activity 僅持有介面供生命週期協調。
-        val terminalViews = TerminalWorkspaceViewFactory(activity).create(onTerminalCommand)
+        val terminalViews = TerminalWorkspaceViewFactory(activity).create(
+            onTerminalCommand = onTerminalCommand,
+            onRunPython = onRunClick
+        )
         val outputSection = terminalViews.panel
         val outputView = terminalViews.outputView
         val terminalCommandInput = terminalViews.terminalCommandInput

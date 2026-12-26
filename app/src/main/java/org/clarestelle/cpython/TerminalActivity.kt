@@ -69,7 +69,8 @@ class TerminalActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // 縮減頁面外圍空白，讓終端輸出取得更多垂直與水平空間。
-            // 與 Editor 使用相同 8dp 左右邊界，確保右上角執行鍵水平對齊。\n            setPadding(dp(8), 0, dp(8), dp(2))
+            // 與 Editor 使用相同 8dp 左右邊界，確保右上角執行鍵水平對齊。
+            setPadding(dp(8), 0, dp(8), dp(2))
             // 整個 Terminal 共用同一張工作背景；子區域不再另畫卡片。
             setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
         }

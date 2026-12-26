@@ -164,7 +164,9 @@ class MainActivity : Activity() {
                 if (activityDestroyed) return@post
                 executionRunning = false
                 updateActionButtons()
-                result.onSuccess(::renderExecutionResult).onFailure { failure ->
+                result.onSuccess { execution ->
+                    renderExecutionResult(execution, source)
+                }.onFailure { failure ->
                     Log.e(TAG, "Python source execution failed.", failure)
                     updateRuntimeStatus(getString(R.string.runtime_ready))
                     (application as CpythonApplication).terminalSessionCoordinator.apply {
@@ -363,7 +365,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun renderExecutionResult(result: PythonExecutionResult) {
+    private fun renderExecutionResult(result: PythonExecutionResult, source: String) {
         // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
         updateRuntimeStatus(getString(R.string.runtime_ready))
 
@@ -371,7 +373,7 @@ class MainActivity : Activity() {
         val terminal = (application as CpythonApplication).terminalSessionCoordinator
         terminal.start()
         terminal.appendPythonExecutionResult(result, this)
-        openTerminalWithSource(sourceEditor.text.toString())
+        openTerminalWithSource(source)
     }
 
     /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
