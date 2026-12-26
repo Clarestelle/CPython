@@ -65,32 +65,7 @@ class TerminalActivity : Activity() {
             // 整個 Terminal 共用同一張工作背景；子區域不再另畫卡片。
             setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
         }
-        // Terminal 使用獨立原生 Toolbar；返回動作結束本頁，不重建或關閉 PTY。
-        val toolbar = android.widget.Toolbar(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
-            contentInsetStartWithNavigation = 0
-            // 返回鍵與其他附加按鈕統一 16dp 圖示與 48dp 觸控區。
-            addView(ImageButton(this@TerminalActivity).apply {
-                setImageResource(android.R.drawable.ic_media_previous)
-                imageTintList = android.content.res.ColorStateList.valueOf(
-                    android.graphics.Color.rgb(220, 230, 240)
-                )
-                contentDescription = "cpython.workspace.editor"
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                minimumWidth = dp(48)
-                minimumHeight = dp(48)
-                val selectableBackground = android.util.TypedValue()
-                if (theme.resolveAttribute(
-                        android.R.attr.selectableItemBackgroundBorderless,
-                        selectableBackground,
-                        true
-                    )
-                ) setBackgroundResource(selectableBackground.resourceId)
-                setOnClickListener { finish() }
-            }, android.widget.Toolbar.LayoutParams(dp(48), dp(48), Gravity.START))
-        }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(48)))
+        // 不建立頁內返回列；使用 Android 系統返回導覽，48dp 高度完整還給終端機。
 
         statusView = TextView(this).apply {
             text = "正在啟動互動式 Shell…"
