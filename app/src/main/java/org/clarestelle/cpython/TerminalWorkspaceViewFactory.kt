@@ -35,6 +35,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onTerminalCommand: (String) -> Boolean,
         onClearOutput: (() -> Unit)? = null,
+        onReadLog: () -> String,
+        onClearLog: () -> Unit,
         onRunPython: () -> Unit
     ): TerminalWorkspaceViews {
         val outputView = TerminalTextView(activity).apply {
@@ -186,7 +188,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 android.R.drawable.ic_menu_recent_history,
                 "cpython.terminal.log"
             ) {
-                showLogDialog(outputView, onClearOutput)
+                showLogDialog(outputView, onReadLog, onClearLog)
             }, LinearLayout.LayoutParams(dp(48), dp(48)))
             // 保留獨立的清空輸出入口；不必先打開日誌對話框。
             addView(iconButton(
@@ -226,10 +228,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         )
     }
 
-    /** 日誌視窗即時同步 Terminal 輸出；清空與複製共用同一份完整歷史。 */
+    /** 日誌視窗顯示獨立日誌記錄；不讀寫 Terminal 輸出清空狀態。 */
     private fun showLogDialog(
         outputView: TerminalTextView,
-        onClearOutput: (() -> Unit)?
+        onReadLog: () -> String,
+        onClearLog: () -> Unit
     ) {
         val logContent = TextView(activity).apply {
             contentDescription = "cpython.terminal.log.content"
@@ -239,7 +242,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
             hint = "目前沒有日誌"
-            text = outputView.text.toString()
+            text = onReadLog()
         }
         val logScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -301,14 +304,14 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             .setView(content)
             .create()
 
-        // 對話框開啟期間持續追蹤新輸出；使用者已往上翻閱時不強制拉回底部。
+        // Terminal 輸出更新時同步讀取獨立日誌；使用者已往上翻閱時不強制拉回底部。
         val outputWatcher = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
 
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val followOutput = logScroll.height == 0 ||
                     logScroll.scrollY + logScroll.height >= logContent.height - dp(24)
-                logContent.text = s?.toString().orEmpty()
+                logContent.text = onReadLog()
                 if (followOutput) {
                     logScroll.post { logScroll.fullScroll(android.view.View.FOCUS_DOWN) }
                 }
@@ -318,15 +321,14 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         }
 
         clearButton.setOnClickListener {
-            if (onClearOutput != null) onClearOutput.invoke()
-            else outputView.clearTerminal()
-            // 以實際 Terminal 狀態回填，避免 callback 未清空時造成畫面假清空。
-            logContent.text = outputView.text.toString()
+            // 只清除獨立日誌；Terminal 輸出視圖與歷史完全不動。
+            onClearLog()
+            logContent.text = onReadLog()
         }
         copyButton.setOnClickListener {
             val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(
-                ClipData.newPlainText("Terminal log", outputView.text.toString())
+                ClipData.newPlainText("Terminal log", onReadLog())
             )
             dialog.dismiss()
         }

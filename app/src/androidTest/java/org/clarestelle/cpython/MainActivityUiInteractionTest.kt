@@ -352,16 +352,12 @@ class MainActivityUiInteractionTest {
         ) { "Terminal log clear action was not found." }
         clearLog.click()
         assertTrue(
-            "Clear must empty the log dialog without dismissing it.",
+            "Log clear must empty only the log dialog without dismissing it.",
             clearDialogContent.text.isEmpty()
         )
-        val clearDeadline = SystemClock.uptimeMillis() + 5_000L
-        while (!terminalOutput.text.isEmpty() && SystemClock.uptimeMillis() < clearDeadline) {
-            SystemClock.sleep(50L)
-        }
         assertTrue(
-            "Clear must also empty the shared Terminal output history.",
-            terminalOutput.text.isEmpty()
+            "Clearing log history must not clear the Terminal execution result.",
+            terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
         )
         device.pressBack()
 
@@ -413,6 +409,16 @@ class MainActivityUiInteractionTest {
             "The restored toolbar clear action must empty the Terminal output history.",
             terminalOutput.text.isEmpty()
         )
+        // 清除 Terminal 結果後，獨立日誌仍須保留剛才的 Shell 記錄。
+        terminalLog.click()
+        val retainedLogContent = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
+        ) { "Terminal log content was not available after clearing Terminal output." }
+        assertTrue(
+            "Clearing Terminal output must not clear independent log history.",
+            retainedLogContent.text.contains("CPYTHON_SHELL_OUTPUT_OK")
+        )
+        device.pressBack()
 
         assertTrue(
             "Terminal must not display a redundant in-page back button.",

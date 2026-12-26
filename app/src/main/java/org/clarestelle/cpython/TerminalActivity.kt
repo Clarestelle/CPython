@@ -18,6 +18,9 @@ class TerminalActivity : Activity() {
     private val terminalStateStore by lazy {
         ActivityStateStore(filesDir, TERMINAL_STATE_FILE)
     }
+    private val terminalLogStateStore by lazy {
+        ActivityStateStore(filesDir, TERMINAL_LOG_STATE_FILE)
+    }
     private var destroyed = false
     private var terminalSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
@@ -44,8 +47,16 @@ class TerminalActivity : Activity() {
                     }
                 }
                 .onFailure { failure ->
-                    Log.e(TAG, "Unable to restore Terminal history.", failure)
+                    Log.e(TAG, "Unable to restore Terminal output.", failure)
                     runCatching { terminalStateStore.clear() }
+                }
+            runCatching { terminalLogStateStore.restore() }
+                .onSuccess { snapshot ->
+                    if (snapshot != null) terminalCoordinator.restoreLog(snapshot.output)
+                }
+                .onFailure { failure ->
+                    Log.e(TAG, "Unable to restore Terminal log history.", failure)
+                    runCatching { terminalLogStateStore.clear() }
                 }
         }
         terminalSubscription = terminalCoordinator.observe { snapshot ->
@@ -86,6 +97,8 @@ class TerminalActivity : Activity() {
                 sent
             },
             onClearOutput = terminalCoordinator::clearOutput,
+            onReadLog = terminalCoordinator::currentLog,
+            onClearLog = ::clearTerminalLog,
             onRunPython = {
                 if (executionRunning) cancelPythonSource() else executeEditorSource()
             }
@@ -183,6 +196,16 @@ class TerminalActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    /** 日誌清空立即保存獨立狀態，不影響 Terminal 畫面結果。 */
+    private fun clearTerminalLog() {
+        terminalCoordinator.clearLog()
+        try {
+            terminalLogStateStore.save(source = "", output = "", status = "")
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to persist cleared Terminal log history.", failure)
+        }
+    }
+
     private fun persistTerminalState() {
         if (!::outputView.isInitialized || !::statusView.isInitialized) return
         val snapshot = terminalCoordinator.currentSnapshot()
@@ -193,7 +216,16 @@ class TerminalActivity : Activity() {
                 status = snapshot.status
             )
         } catch (failure: Exception) {
-            Log.e(TAG, "Unable to persist Terminal history.", failure)
+            Log.e(TAG, "Unable to persist Terminal output.", failure)
+        }
+        try {
+            terminalLogStateStore.save(
+                source = "",
+                output = snapshot.log,
+                status = ""
+            )
+        } catch (failure: Exception) {
+            Log.e(TAG, "Unable to persist Terminal log history.", failure)
         }
     }
 
@@ -213,6 +245,7 @@ class TerminalActivity : Activity() {
         const val EXTRA_WORKING_DIRECTORY = "org.clarestelle.cpython.extra.WORKING_DIRECTORY"
         private const val TAG = "CPythonTerminalUI"
         const val TERMINAL_STATE_FILE = "terminal-state-v1.bin"
+        const val TERMINAL_LOG_STATE_FILE = "terminal-log-state-v1.bin"
         const val STATE_FILE_SAVED = "terminal_state_file_saved"
     }
 }

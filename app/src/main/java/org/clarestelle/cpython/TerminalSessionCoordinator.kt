@@ -11,6 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 internal data class TerminalSessionSnapshot(
     val output: String,
+    val log: String,
     val ready: Boolean,
     val status: String
 )
@@ -21,6 +22,8 @@ internal class TerminalSessionCoordinator {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val observers = CopyOnWriteArrayList<(TerminalSessionSnapshot) -> Unit>()
     private val output = StringBuilder()
+    // 日誌與 Terminal 顯示結果分開保存，兩者可獨立清空。
+    private val log = StringBuilder()
     private val decoder = Utf8StreamDecoder()
     private var started = false
     private var ready = false
@@ -135,18 +138,35 @@ internal class TerminalSessionCoordinator {
         appendOutput(value)
     }
 
+    /** 只清除 Terminal 畫面結果，不動日誌記錄。 */
     fun clearOutput() {
         synchronized(lock) { output.setLength(0) }
         publish()
     }
 
-    /** Process recreation restores history only when this live Application has no output yet. */
+    /** 只清除日誌記錄，不動 Terminal 畫面結果。 */
+    fun clearLog() {
+        synchronized(lock) { log.setLength(0) }
+        publish()
+    }
+
+    fun currentLog(): String = synchronized(lock) { log.toString() }
+
+    /** Process recreation restores Terminal output only when this live Application has no output yet. */
     fun restoreOutput(restoredOutput: String, restoredStatus: String) {
         synchronized(lock) {
             if (output.isEmpty() && !started) {
                 output.append(restoredOutput)
                 if (restoredStatus.isNotBlank()) status = restoredStatus
             }
+        }
+        publish()
+    }
+
+    /** 日誌獨立還原；不受 Terminal 結果是否已清空影響。 */
+    fun restoreLog(restoredLog: String) {
+        synchronized(lock) {
+            if (log.isEmpty() && !started) log.append(restoredLog)
         }
         publish()
     }
@@ -162,6 +182,10 @@ internal class TerminalSessionCoordinator {
         if (output.length > MAX_OUTPUT_CHARS) {
             output.delete(0, output.length - MAX_OUTPUT_CHARS)
         }
+        log.append(value)
+        if (log.length > MAX_LOG_CHARS) {
+            log.delete(0, log.length - MAX_LOG_CHARS)
+        }
     }
 
     /** Python Runtime 狀態列的唯一資料來源；Shell ready 不覆蓋此狀態。 */
@@ -173,7 +197,7 @@ internal class TerminalSessionCoordinator {
     fun currentSnapshot(): TerminalSessionSnapshot = snapshot()
 
     private fun snapshot(): TerminalSessionSnapshot = synchronized(lock) {
-        TerminalSessionSnapshot(output.toString(), ready, status)
+        TerminalSessionSnapshot(output.toString(), log.toString(), ready, status)
     }
 
     private fun publish() {
@@ -189,5 +213,6 @@ internal class TerminalSessionCoordinator {
     private companion object {
         const val TAG = "CPythonTerminalSession"
         const val MAX_OUTPUT_CHARS = 12_000_000
+        const val MAX_LOG_CHARS = 12_000_000
     }
 }
