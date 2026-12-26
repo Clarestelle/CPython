@@ -187,7 +187,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
                 val nameInput = EditText(activity).apply {
                     contentDescription = "cpython.editor.new-document.name"
-                    singleLine = true
+                    isSingleLine = true
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     setText("untitled.py")
                     setSelection(text.length)
