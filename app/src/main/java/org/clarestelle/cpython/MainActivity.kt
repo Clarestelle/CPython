@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private var activityDestroyed = false
     private var runtimeReady = false
     private var executionRunning = false
+    private var runtimeId = "Official CPython"
     private var wheelInstallSubscription: AutoCloseable? = null
     private var activityStateRestored = false
     private lateinit var statusView: TextView
@@ -110,6 +111,11 @@ class MainActivity : Activity() {
         setContentView(views.root)
     }
 
+    private fun updateRuntimeStatus(message: String) {
+        statusView.text = message
+        (application as CpythonApplication).terminalSessionCoordinator.setRuntimeStatus(message)
+    }
+
     private fun initializeRuntime() {
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
@@ -117,16 +123,16 @@ class MainActivity : Activity() {
             mainHandler.post {
                 if (activityDestroyed) return@post
                 result.onSuccess { snapshot ->
-                    val runtimeId = snapshot.runtimeId ?: "Official CPython"
+                    runtimeId = snapshot.runtimeId ?: "Official CPython"
                     runtimeReady = true
-                    statusView.text = getString(R.string.runtime_ready, runtimeId)
+                    updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
                     updateActionButtons()
                 }.onFailure { failure ->
                     Log.e(TAG, "Official CPython Runtime initialization failed.", failure)
-                    statusView.text = getString(
+                    updateRuntimeStatus(getString(
                         R.string.runtime_initialization_failed,
                         failure.message ?: failure.javaClass.simpleName
-                    )
+                    ))
                     runtimeReady = false
                     updateActionButtons()
                 }
@@ -137,9 +143,9 @@ class MainActivity : Activity() {
     private fun cancelSource() {
         val app = application as CpythonApplication
         if (app.cancelPythonExecution()) {
-            statusView.text = getString(R.string.runtime_cancel_requested)
+            updateRuntimeStatus(getString(R.string.runtime_cancel_requested))
         } else {
-            statusView.text = getString(R.string.runtime_cancel_unavailable)
+            updateRuntimeStatus(getString(R.string.runtime_cancel_unavailable))
         }
     }
 
@@ -152,7 +158,7 @@ class MainActivity : Activity() {
 
         executionRunning = true
         updateActionButtons()
-        statusView.text = getString(R.string.runtime_executing)
+        updateRuntimeStatus(getString(R.string.runtime_executing))
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
             val result = runCatching { app.executePython(source) }
@@ -162,10 +168,7 @@ class MainActivity : Activity() {
                 updateActionButtons()
                 result.onSuccess(::renderExecutionResult).onFailure { failure ->
                     Log.e(TAG, "Python source execution failed.", failure)
-                    statusView.text = getString(
-                        R.string.runtime_execution_failed,
-                        failure.message ?: failure.javaClass.simpleName
-                    )
+                    updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
                     (application as CpythonApplication).terminalSessionCoordinator.apply {
                         start()
                         appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
@@ -363,13 +366,8 @@ class MainActivity : Activity() {
     }
 
     private fun renderExecutionResult(result: PythonExecutionResult) {
-        statusView.text = if (result.wasCancelled) {
-            getString(R.string.runtime_execution_cancelled, result.durationMillis)
-        } else if (result.exitCode == 0) {
-            getString(R.string.runtime_execution_succeeded, result.durationMillis)
-        } else {
-            getString(R.string.runtime_execution_failed, result.exitCode.toString())
-        }
+        // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
+        updateRuntimeStatus(getString(R.string.runtime_ready, runtimeId))
 
         // Python stdout/stderr 與例外進入同一個 Terminal Session，不再建立 Editor Output 面板。
         val terminal = (application as CpythonApplication).terminalSessionCoordinator

@@ -57,7 +57,7 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor.document-tabs")), 2_000L)
         )
         assertTrue(
-            "The old Editor status row must not reserve space above the editor.",
+            "Python Runtime status must not occupy the Editor screen.",
             device.wait(Until.gone(By.desc("cpython.editor.status")), 2_000L)
         )
         assertTrue(
@@ -159,6 +159,14 @@ class MainActivityUiInteractionTest {
         val terminalOutput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.output")), 45_000L)
         ) { "Run did not navigate to the independent Terminal screen." }
+        val terminalStatus = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.status")), 10_000L)
+        ) { "Python Runtime status was not shown in the Terminal status position." }
+        assertTrue(
+            "Terminal status must show the connected Python Runtime, not Shell readiness.",
+            terminalStatus.text.contains("Python 已連接") &&
+                !terminalStatus.text.contains("Shell 已就緒")
+        )
         val outputDeadline = SystemClock.uptimeMillis() + 15_000L
         while (
             !terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL") &&
@@ -199,6 +207,11 @@ class MainActivityUiInteractionTest {
             SystemClock.sleep(100L)
         }
         assertTrue("Terminal Shell did not become ready.", send.isEnabled)
+        assertTrue(
+            "Shell startup must not replace the Python Runtime status.",
+            terminalStatus.text.contains("Python 已連接") &&
+                !terminalStatus.text.contains("Shell 已就緒")
+        )
         send.click()
 
         val shellOutputDeadline = SystemClock.uptimeMillis() + 15_000L

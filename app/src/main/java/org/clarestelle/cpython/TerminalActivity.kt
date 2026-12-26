@@ -84,7 +84,7 @@ class TerminalActivity : Activity() {
         val views = TerminalWorkspaceViewFactory(this).create(
             onTerminalCommand = { command ->
                 val sent = terminalCoordinator.sendCommand(command)
-                if (!sent) statusView.text = "Shell 尚未就緒，命令未送出。"
+                if (!sent) terminalCoordinator.appendPythonOutput("\n[Shell] 尚未就緒，命令未送出。\n")
                 sent
             },
             onClearOutput = terminalCoordinator::clearOutput

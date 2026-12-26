@@ -22,13 +22,13 @@ internal class TerminalSessionCoordinator {
     private val decoder = Utf8StreamDecoder()
     private var started = false
     private var ready = false
-    private var status = "正在啟動互動式 Shell…"
+    private var status = "正在初始化官方 CPython 3.15.3…"
 
     private val controller = TerminalSessionController(object : TerminalSessionController.Listener {
         override fun onStarted(processId: Int) {
             synchronized(lock) {
                 ready = true
-                status = "Shell 已就緒 · PID $processId"
+                // Shell 可用性只供命令控制；狀態列專門顯示 Python Runtime。
             }
             publish()
         }
@@ -41,7 +41,7 @@ internal class TerminalSessionCoordinator {
             appendOutput(decoder.finish())
             synchronized(lock) {
                 ready = false
-                status = "Shell 已結束：${exitCode ?: "unknown"}"
+                appendLocked("\n[Shell 已結束] Exit code: ${exitCode ?: "unknown"}\n")
             }
             publish()
         }
@@ -50,7 +50,6 @@ internal class TerminalSessionCoordinator {
             Log.e(TAG, "Terminal PTY operation failed.", failure)
             synchronized(lock) {
                 ready = false
-                status = "Terminal 錯誤：${failure.message ?: failure.javaClass.simpleName}"
                 appendLocked("\n[Terminal 錯誤] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             publish()
@@ -67,7 +66,6 @@ internal class TerminalSessionCoordinator {
         val shouldStart = synchronized(lock) {
             if (started) false else {
                 started = true
-                status = "正在啟動互動式 Shell…"
                 true
             }
         }
@@ -80,8 +78,7 @@ internal class TerminalSessionCoordinator {
         } catch (failure: Exception) {
             synchronized(lock) {
                 ready = false
-                status = "Terminal 啟動失敗：${failure.message ?: failure.javaClass.simpleName}"
-                appendLocked("\n${status}\n")
+                appendLocked("\n[Terminal 啟動失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             Log.e(TAG, "Unable to start Terminal PTY session.", failure)
             publish()
@@ -96,7 +93,7 @@ internal class TerminalSessionCoordinator {
             true
         }.onFailure { failure ->
             synchronized(lock) {
-                status = "Terminal 命令送出失敗：${failure.message ?: failure.javaClass.simpleName}"
+                appendLocked("\n[Terminal 命令送出失敗] ${failure.message ?: failure.javaClass.simpleName}\n")
             }
             Log.e(TAG, "Unable to send command to Terminal.", failure)
             publish()
@@ -136,6 +133,12 @@ internal class TerminalSessionCoordinator {
         if (output.length > MAX_OUTPUT_CHARS) {
             output.delete(0, output.length - MAX_OUTPUT_CHARS)
         }
+    }
+
+    /** Python Runtime 狀態列的唯一資料來源；Shell ready 不覆蓋此狀態。 */
+    fun setRuntimeStatus(value: String) {
+        synchronized(lock) { status = value }
+        publish()
     }
 
     fun currentSnapshot(): TerminalSessionSnapshot = snapshot()
