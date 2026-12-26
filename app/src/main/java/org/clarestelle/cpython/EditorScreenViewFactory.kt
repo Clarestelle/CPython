@@ -33,7 +33,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // 減少外圍留白，把可用高度留給編輯器。
-            setPadding(dp(8), 0, dp(8), dp(4))
+            setPadding(dp(8), 0, dp(8), 0)
             setBackgroundColor(Color.rgb(247, 244, 239))
         }
         val editor = EditorWorkspaceViewFactory(activity).create(
@@ -45,7 +45,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         )
         // 第二列專放編輯工具，靠右排列，避免擠壓設定與檔名。
         val toolbarActions = LinearLayout(activity).apply {
-            // 子按鈕限制在工具列範圍內，避免 Ripple／圖示向上下溢出。
+            // 限制圖示繪製在工具列範圍內，避免上下溢出。
             clipChildren = true
             clipToPadding = true
             orientation = LinearLayout.HORIZONTAL
@@ -57,28 +57,28 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.editor.primary-actions"
-            // 48dp 位置槽保留版面；實際按鈕與觸控區縮為 24dp。
+            // 主列高度縮為 40dp；實際按鈕與觸控區維持 24dp。
             addView(primaryActionSlot(toolbarIcon(
                 android.R.drawable.ic_menu_preferences,
                 "cpython.open-settings",
                 "設定",
                 action = onOpenSettings
-            )), LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(48), 1f))
+            )), LinearLayout.LayoutParams(dp(40), dp(40)))
+            addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(40), 1f))
             // 執行按鈕與設定同列，固定在上列最右側。
             addView(primaryActionSlot(editor.runButton), LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         val toolbar = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            // 次列高度與工具按鈕同為 24dp，不額外佔用編輯器高度。
+            // 次列維持 24dp，確保工具按鈕完整顯示。
             clipChildren = true
             clipToPadding = true
             setBackgroundColor(Color.rgb(247, 244, 239))
-            addView(primaryActions, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(primaryActions, LinearLayout.LayoutParams(-1, dp(40)))
             addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
         }
-        // 主列 48dp、次列 24dp；比原本 80dp 工具列少 8dp，空間交還編輯區。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(72)))
+        // 主列 40dp、次列 24dp；工具列總高 64dp，底部留白交還編輯區。
+        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(64)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
@@ -91,7 +91,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             background = null
         }
         // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 次列按鈕與觸控範圍同為 24dp；保留原有 16dp 工具間距。
+        // 次列按鈕維持 24dp；保留原有 16dp 工具間距。
         toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
         ))
@@ -126,7 +126,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
     }
 
     private fun primaryActionSlot(button: ImageButton) = FrameLayout(activity).apply {
-        // 保留主列 48dp 佈局空間，但點擊只由置中的 24dp 按鈕接收。
+        // 40dp 主列槽內置中 24dp 按鈕，避免多餘高度。
         addView(button, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
     }
 
@@ -143,40 +143,15 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        // 主次列按鈕均以 24dp 本體作為實際觸控範圍。
+        // 主次列按鈕均維持 24dp 本體與觸控範圍。
         val buttonSize = 24
         val contentPadding = 2
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
         minimumWidth = dp(buttonSize)
         minimumHeight = dp(buttonSize)
-        // Ripple 使用 24dp 遮罩，按壓回饋不延伸到外層 48dp 位置槽。
-        background = bounded24dpRipple()
+        // 不顯示按壓動畫，保留原本點擊事件。
+        background = null
         setOnClickListener { action() }
-    }
-
-    private fun bounded24dpRipple(): android.graphics.drawable.Drawable {
-        val highlight = android.util.TypedValue()
-        val highlightColor = if (activity.theme.resolveAttribute(
-                android.R.attr.colorControlHighlight,
-                highlight,
-                true
-            )
-        ) {
-            if (highlight.resourceId != 0) {
-                activity.getColorStateList(highlight.resourceId)
-            } else {
-                android.content.res.ColorStateList.valueOf(highlight.data)
-            }
-        } else {
-            android.content.res.ColorStateList.valueOf(Color.argb(48, 75, 67, 79))
-        }
-        // 遮罩尺寸跟隨按鈕本體；圓角只影響回饋外觀，不擴大觸控範圍。
-        val mask = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(Color.WHITE)
-            cornerRadius = dp(4).toFloat()
-        }
-        return android.graphics.drawable.RippleDrawable(highlightColor, null, mask)
     }
 
     private fun roundedSurface(fillColor: Int, radius: Int) =
