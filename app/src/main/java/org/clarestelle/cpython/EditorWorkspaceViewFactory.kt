@@ -25,7 +25,9 @@ internal data class EditorWorkspaceViews(
     val sourceEditor: EditText,
     val runButton: ImageButton,
     val installWheelButton: Button,
-    val fileActions: LinearLayout
+    val fileActions: LinearLayout,
+    val newDocumentButton: Button,
+    val documentNameView: TextView
 )
 
 /** Rebuilt code workspace: document tabs, a spacious source editor, and a compact action bar. */
@@ -96,6 +98,18 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
 
         val documents = linkedMapOf("main.py" to sourceEditor.text.toString())
         var activeDocument = "main.py"
+        // 活動文件名稱顯示在左上工具列；多文件分頁仍保留在編輯器內切換。
+        val documentNameView = TextView(activity).apply {
+            text = activeDocument
+            contentDescription = "cpython.editor.active-document"
+            textSize = 14f
+            setTextColor(ACCENT_COLOR)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, dp(8), 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
         val tabRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -115,29 +129,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     setOnClickListener {
                         documents[activeDocument] = sourceEditor.text.toString()
                         activeDocument = name
+                        documentNameView.text = name
                         sourceEditor.setText(documents[name].orEmpty())
                         sourceEditor.setSelection(sourceEditor.text.length)
                         renderTabs()
                     }
                 }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
             }
-            tabRow.addView(Button(activity).apply {
-                text = "+"
-                contentDescription = "cpython.editor.new-document"
-                isAllCaps = false
-                minWidth = dp(40)
-                minHeight = dp(40)
-                background = null
-                setOnClickListener {
-                    documents[activeDocument] = sourceEditor.text.toString()
-                    var index = documents.size + 1
-                    while (documents.containsKey("script$index.py")) index++
-                    activeDocument = "script$index.py"
-                    documents[activeDocument] = ""
-                    sourceEditor.setText("")
-                    renderTabs()
-                }
-            }, LinearLayout.LayoutParams(-2, -2))
         }
         renderTabs()
         sourceEditor.addTextChangedListener(object : TextWatcher {
@@ -177,8 +175,32 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
         }
 
-        // 檔案操作與文件分頁留在編輯器內；執行操作統一置於頂部右側。
+        // 新建檔案與開啟／儲存同屬附加操作，集中交由右側工具列呈現。
+        val newDocumentButton = Button(activity).apply {
+            text = "+"
+            contentDescription = "cpython.editor.new-document"
+            isAllCaps = false
+            minWidth = dp(48)
+            minHeight = dp(48)
+            setTextColor(ACCENT_COLOR)
+            background = null
+            setOnClickListener {
+                documents[activeDocument] = sourceEditor.text.toString()
+                var index = documents.size + 1
+                while (documents.containsKey("script$index.py")) index++
+                activeDocument = "script$index.py"
+                documents[activeDocument] = ""
+                documentNameView.text = activeDocument
+                sourceEditor.setText("")
+                sourceEditor.setSelection(0)
+                renderTabs()
+            }
+        }
+        // 檔案操作與新建入口集中放在附加功能區；文件分頁本身仍保留。
         val fileActions = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(newDocumentButton, LinearLayout.LayoutParams(dp(48), dp(48)))
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(iconButton(
@@ -213,7 +235,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             sourceEditor = sourceEditor,
             runButton = runButton,
             installWheelButton = installWheelButton,
-            fileActions = fileActions
+            fileActions = fileActions,
+            newDocumentButton = newDocumentButton,
+            documentNameView = documentNameView
         )
     }
 
