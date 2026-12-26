@@ -224,7 +224,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          gradle --no-daemon -PbuildNumber="$BUILD_NUMBER" :app:assembleRelease
+          gradle --no-daemon :app:assembleRelease
 
           source_apk="app/build/outputs/apk/release/app-release.apk"
           mapping="app/build/outputs/mapping/release/mapping.txt"
@@ -361,8 +361,8 @@ jobs:
             exit 1
           fi
           badging="$("$aapt" dump badging "$source_apk")"
-          printf '%s\n' "$badging" | grep -Eq "versionCode='$BUILD_NUMBER'([[:space:]]|$)" || {
-            echo "::error::R8 APK versionCode does not match $BUILD_NUMBER."
+          printf '%s\\n' "$badging" | grep -Eq "versionCode='1'([[:space:]]|$)" || {
+            echo "::error::R8 APK versionCode does not match fixed internal versionCode 1."
             exit 1
           }
           printf '%s\n' "$badging" | grep -Fq "versionName='0.1.0-alpha'" || {
