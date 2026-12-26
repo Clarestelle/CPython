@@ -11,10 +11,8 @@ import android.text.Spannable
 import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -29,7 +27,7 @@ internal data class EditorWorkspaceViews(
     val documentNameView: TextView
 )
 
-/** Rebuilt code workspace: document tabs, a spacious source editor, and a compact action bar. */
+/** Rebuilt code workspace: a full-height source editor and a compact action bar. */
 internal class EditorWorkspaceViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
@@ -109,34 +107,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        val tabRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        fun renderTabs() {
-            tabRow.removeAllViews()
-            documents.keys.forEach { name ->
-                tabRow.addView(Button(activity).apply {
-                    text = if (name == activeDocument) "● $name" else name
-                    contentDescription = "cpython.editor.tab.$name"
-                    isAllCaps = false
-                    minHeight = dp(36)
-                    setTextColor(if (name == activeDocument) ACCENT_COLOR else MUTED_COLOR)
-                    // 分頁保留選取文字提示，不再建立獨立色塊表面。
-                    backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-                    background = null
-                    setOnClickListener {
-                        documents[activeDocument] = sourceEditor.text.toString()
-                        activeDocument = name
-                        documentNameView.text = name
-                        sourceEditor.setText(documents[name].orEmpty())
-                        sourceEditor.setSelection(sourceEditor.text.length)
-                        renderTabs()
-                    }
-                }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
-            }
-        }
-        renderTabs()
+        // 文件清單不再佔用編輯器高度；從頂部目前檔名開啟切換對話框。
         sourceEditor.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -145,11 +116,29 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             }
         })
 
-        val tabScroll = HorizontalScrollView(activity).apply {
-            contentDescription = "cpython.editor.document-tabs"
-            isHorizontalScrollBarEnabled = false
-            addView(tabRow, ViewGroup.LayoutParams(-2, -2))
+        documentNameView.apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                // 切換前先保存目前內容；選取後還原目標文件。
+                documents[activeDocument] = sourceEditor.text.toString()
+                val names = documents.keys.toTypedArray()
+                val selectedIndex = names.indexOf(activeDocument).coerceAtLeast(0)
+                android.app.AlertDialog.Builder(activity)
+                    .setTitle("切換 Python 文件")
+                    .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
+                        val selectedName = names[which]
+                        activeDocument = selectedName
+                        text = selectedName
+                        sourceEditor.setText(documents[selectedName].orEmpty())
+                        sourceEditor.setSelection(sourceEditor.text.length)
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            }
         }
+
         val lineNumbers = TextView(activity).apply {
             typeface = Typeface.MONOSPACE
             textSize = sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity
@@ -167,22 +156,16 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             }
         })
 
-        // 文件分頁直接嵌入編輯器表面，不再佔用獨立的歷史檔案清單區域。
+        // 編輯器直接填滿工作區；不再建立歷史檔案分頁列或額外佔用高度。
         val codeEditorSurface = LinearLayout(activity).apply {
+            contentDescription = "cpython.editor.surface"
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
             background = null
             addView(lineNumbers, LinearLayout.LayoutParams(dp(42), -1))
             addView(sourceEditor, LinearLayout.LayoutParams(0, -1, 1f))
         }
-        val editorSurface = LinearLayout(activity).apply {
-            contentDescription = "cpython.editor.surface"
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), 0, dp(2), dp(2))
-            background = null
-            addView(tabScroll, LinearLayout.LayoutParams(-1, dp(38)))
-            addView(codeEditorSurface, LinearLayout.LayoutParams(-1, 0, 1f))
-        }
+        val editorSurface = codeEditorSurface
 
         // 新建檔案與開啟／儲存同屬附加操作，集中交由右側工具列呈現。
         val newDocumentButton = Button(activity).apply {
@@ -226,7 +209,6 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                                 documentNameView.text = activeDocument
                                 sourceEditor.setText("")
                                 sourceEditor.setSelection(0)
-                                renderTabs()
                                 dialog.dismiss()
                             }
                         }
@@ -235,7 +217,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 dialog.show()
             }
         }
-        // 檔案操作與新建入口集中放在附加功能區；文件分頁本身仍保留。
+        // 檔案操作與新建入口集中放在附加功能區；文件切換由目前檔名對話框負責。
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
