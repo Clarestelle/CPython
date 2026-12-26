@@ -227,7 +227,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         val fileActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            // 24dp 按鈕之間統一保留 8dp 空隙，觸控範圍不額外放大。
+            // 24dp 按鈕之間統一保留 16dp 空隙，觸控範圍不額外放大。
             addView(newDocumentButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
                 marginEnd = dp(16)
             })
