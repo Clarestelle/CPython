@@ -109,7 +109,6 @@ CONFIGURE_ARGS=(
   "--disable-debug"
   "--disable-autodetect"
   "--disable-avdevice"
-  "--disable-postproc"
   "--enable-pic"
   "--extra-cflags=-fPIC"
   "--extra-ldflags=-Wl,-z,max-page-size=16384"

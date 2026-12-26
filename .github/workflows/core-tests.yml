@@ -72,7 +72,7 @@ jobs:
             echo "::error::Expected six FFmpeg shared libraries, found $library_count."
             exit 1
           fi
-          find "$output_dir" -maxdepth 1 -type f -name '*.so.*' -print0 | while IFS= read -r -d '' library; do
+          find "$output_dir" -maxdepth 1 -type f -name '*.so' -print0 | while IFS= read -r -d '' library; do
             test -s "$library" || { echo "::error::FFmpeg library is empty: $library"; exit 1; }
             readelf -h "$library" | grep -Fq 'AArch64' || { echo "::error::FFmpeg library is not ARM64: $library"; exit 1; }
           done
