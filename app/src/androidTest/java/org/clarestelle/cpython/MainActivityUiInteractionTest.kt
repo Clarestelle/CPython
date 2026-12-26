@@ -105,6 +105,12 @@ class MainActivityUiInteractionTest {
                     action.visibleBounds.height() >= secondaryRow.visibleBounds.height() - 2
             )
         }
+        assertTrue(
+            "New, Open, Save, and Terminal must all remain visible in that order on the lower row.",
+            newDocument.visibleBounds.right <= openAction.visibleBounds.left &&
+                openAction.visibleBounds.right <= saveAction.visibleBounds.left &&
+                saveAction.visibleBounds.right <= terminalAction.visibleBounds.left
+        )
         newDocument.click()
         val nameInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.new-document.name")), 5_000L)

@@ -174,9 +174,9 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             isAllCaps = false
             minWidth = dp(48)
             minHeight = dp(48)
-            // 新建符號上移 10dp；按鈕本身仍維持完整 48dp 觸控高度。
+            // 新建符號同步上移 14dp；按鈕本身仍維持完整 48dp 觸控高度。
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(20))
+            setPadding(0, 0, 0, dp(28))
             setTextColor(ACCENT_COLOR)
             background = null
             setOnClickListener {
@@ -229,13 +229,13 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 android.R.drawable.ic_menu_upload,
                 "cpython.file.open",
                 MUTED_COLOR,
-                raiseContentByDp = 10
+                raiseContentByDp = 14
             ) { onOpenFileClick() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(iconButton(
                 android.R.drawable.ic_menu_save,
                 "cpython.file.save",
                 MUTED_COLOR,
-                raiseContentByDp = 10
+                raiseContentByDp = 14
             ) {
                 documents[activeDocument] = sourceEditor.text.toString()
                 onSaveFileClick()
