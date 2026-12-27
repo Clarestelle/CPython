@@ -271,15 +271,19 @@ jobs:
           fi
 
           # DEX 字串只作診斷，不以單一字串存在與否判定 bytecode 過期。
-          python - "$source_apk" "$GITHUB_STEP_SUMMARY" <<'PY'
+          python - "$source_apk" "$GITHUB_STEP_SUMMARY" "$mapping" <<'PY'
+          import re
           import sys
           import zipfile
           from pathlib import Path
 
           apk = Path(sys.argv[1])
           summary = Path(sys.argv[2])
+          mapping_path = Path(sys.argv[3])
           if not apk.is_file() or apk.stat().st_size <= 0:
               raise SystemExit(f"Release APK is missing or empty: {apk}")
+          if not mapping_path.is_file() or mapping_path.stat().st_size <= 0:
+              raise SystemExit(f"R8 mapping is missing or empty: {mapping_path}")
           with zipfile.ZipFile(apk) as archive:
               dex_files = sorted(
                   name for name in archive.namelist()
@@ -300,10 +304,35 @@ jobs:
                   for marker in markers:
                       if marker in dex:
                           findings.append(f"{dex_name}: {marker.decode('ascii')}")
+
+          # 10162 APK 的 DEX 解析已定位到 r.i0；只輸出該類別與相關方法的映射，
+          # 不上傳或公開完整 mapping.txt，避免削弱 Release 混淆保護。
+          mapping_lines = mapping_path.read_text(encoding="utf-8").splitlines()
+          target_class = "r.i0"
+          class_index = next(
+              (
+                  index for index, line in enumerate(mapping_lines)
+                  if re.fullmatch(r"[^\\s].*?\\s+->\\s+" + re.escape(target_class) + r":", line)
+              ),
+              None,
+          )
+          class_mapping = []
+          if class_index is not None:
+              class_mapping.append(mapping_lines[class_index])
+              for line in mapping_lines[class_index + 1:]:
+                  if line and not line[0].isspace():
+                      break
+                  if line.strip().endswith((" -> a", " -> run")):
+                      class_mapping.append(line)
+          else:
+              class_mapping.append(f"No R8 class mapping found for {target_class}.")
+
           report = [
               f"DEX files inspected: {len(dex_files)}",
               "Installer marker findings:",
               *(findings or ["none"]),
+              f"10162 DEX marker class mapping ({target_class}):",
+              *class_mapping,
           ]
           print("\\n".join(report))
           with summary.open("a", encoding="utf-8") as output:
