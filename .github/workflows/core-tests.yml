@@ -312,7 +312,7 @@ jobs:
           class_index = next(
               (
                   index for index, line in enumerate(mapping_lines)
-                  if re.fullmatch(r"[^\\s].*?\\s+->\\s+" + re.escape(target_class) + r":", line)
+                  if re.fullmatch(r"[^\s].*?\s+->\s+" + re.escape(target_class) + r":", line)
               ),
               None,
           )
