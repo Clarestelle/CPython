@@ -179,6 +179,7 @@ jobs:
                   path.relative_to(root).as_posix(): path
                   for path in root.rglob("*")
                   if path.is_file()
+                  and path.relative_to(root).as_posix() != "build-details.json"
               }
               for abi, root in roots.items()
           }
