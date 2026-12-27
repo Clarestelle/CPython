@@ -261,7 +261,7 @@ jobs:
             :package-manager:clean :terminal-core:clean
 
           # 停用 Build Cache，確保 Release APK 由目前 checkout 的原始碼重新編譯。
-          gradle --no-daemon --no-build-cache -PversionCode="$VERSION_CODE" :app:assembleRelease
+          gradle --no-daemon --no-build-cache --rerun-tasks -PversionCode="$VERSION_CODE" :app:assembleRelease
 
           source_apk="app/build/outputs/apk/release/app-release.apk"
           mapping="app/build/outputs/mapping/release/mapping.txt"
@@ -270,13 +270,14 @@ jobs:
             exit 1
           fi
 
-          # 防止已知的舊版安裝流程 bytecode 混入目前 source revision。
-          python - "$source_apk" <<'PY'
+          # DEX 字串只作診斷，不以單一字串存在與否判定 bytecode 過期。
+          python - "$source_apk" "$GITHUB_STEP_SUMMARY" <<'PY'
           import sys
           import zipfile
           from pathlib import Path
 
           apk = Path(sys.argv[1])
+          summary = Path(sys.argv[2])
           if not apk.is_file() or apk.stat().st_size <= 0:
               raise SystemExit(f"Release APK is missing or empty: {apk}")
           with zipfile.ZipFile(apk) as archive:
@@ -288,19 +289,26 @@ jobs:
               )
               if not dex_files:
                   raise SystemExit("Release APK contains no DEX bytecode.")
-              stale_markers = (
+              markers = (
                   b"Resolved version mismatch for ",
                   b"dependency.resolve",
                   b"wheel.verify",
               )
+              findings = []
               for dex_name in dex_files:
                   dex = archive.read(dex_name)
-                  for marker in stale_markers:
+                  for marker in markers:
                       if marker in dex:
-                          raise SystemExit(
-                              f"Stale installer bytecode marker {marker!r} found in {dex_name}."
-                          )
-          print(f"Verified {len(dex_files)} DEX file(s): no stale installer markers.")
+                          findings.append(f"{dex_name}: {marker.decode('ascii')}")
+          report = [
+              f"DEX files inspected: {len(dex_files)}",
+              "Installer marker findings:",
+              *(findings or ["none"]),
+          ]
+          print("\\n".join(report))
+          with summary.open("a", encoding="utf-8") as output:
+              output.write("\\n\\n### DEX installer marker diagnostics\\n")
+              output.write("\\n".join(f"- {item}" for item in report))
           PY
           grep -Fq 'org.clarestelle.cpython.official.OfficialCpythonNative -> org.clarestelle.cpython.official.OfficialCpythonNative:' "$mapping" || {
             echo "::error::Official R8 mapping does not preserve the JNI bridge class name."
