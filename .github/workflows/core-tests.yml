@@ -164,6 +164,48 @@ jobs:
             echo "Verified CPython 3.15.3 $abi: $library_count ELF shared libraries"
             sha256sum "$archive"
           done
+
+          # 同一路徑若兩套官方 prefix 都有檔案，必須逐位元組一致才可共用。
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          roots = {
+              "arm64-v8a": Path("build/official-cpython/extracted/arm64-v8a/prefix/lib/python3.15"),
+              "x86_64": Path("build/official-cpython/extracted/x86_64/prefix/lib/python3.15"),
+          }
+          files = {
+              abi: {
+                  path.relative_to(root).as_posix(): path
+                  for path in root.rglob("*")
+                  if path.is_file()
+              }
+              for abi, root in roots.items()
+          }
+          for abi, root in roots.items():
+              if not root.is_dir() or not files[abi]:
+                  raise SystemExit(f"ERROR: CPython {abi} standard-library tree is missing or empty: {root}")
+
+          shared_paths = sorted(files["arm64-v8a"].keys() & files["x86_64"].keys())
+          if not shared_paths:
+              raise SystemExit("ERROR: No shared relative paths found between CPython ABI prefixes.")
+
+          for relative in shared_paths:
+              digests = {
+                  abi: hashlib.sha256(files[abi][relative].read_bytes()).hexdigest()
+                  for abi in roots
+              }
+              if len(set(digests.values())) != 1:
+                  raise SystemExit(
+                      f"ERROR: Shared CPython asset differs between ABI prefixes: {relative}; "
+                      f"arm64-v8a={digests['arm64-v8a']}, x86_64={digests['x86_64']}"
+                  )
+
+          print(
+              f"Verified {len(shared_paths)} shared CPython standard-library paths "
+              "are byte-identical across ARM64 and x86_64 prefixes."
+          )
+          PY
       - name: Allocate unique APK build number
         id: build_number
         shell: bash
@@ -261,7 +303,8 @@ jobs:
             :package-manager:clean :terminal-core:clean
 
           # 停用 Build Cache，確保 Release APK 由目前 checkout 的原始碼重新編譯。
-          gradle --no-daemon --no-build-cache --rerun-tasks -PversionCode="$VERSION_CODE" :app:assembleRelease
+          gradle --no-daemon --no-build-cache --rerun-tasks \
+            -PversionCode="$VERSION_CODE" -PcpythonTargetAbi=arm64-v8a :app:assembleRelease
 
           source_apk="app/build/outputs/apk/release/app-release.apk"
           mapping="app/build/outputs/mapping/release/mapping.txt"
@@ -502,6 +545,59 @@ jobs:
           sha256sum "$apk_path" "$mapping"
           echo "path=$apk_path" >> "$GITHUB_OUTPUT"
           echo "certificate_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Verify selected CPython ABI assets in signed APK
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        shell: bash
+        env:
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          import zipfile
+
+          apk_path = os.environ.get("OFFICIAL_RELEASE_APK", "").strip()
+          if not apk_path or not os.path.isfile(apk_path) or os.path.getsize(apk_path) <= 0:
+              raise SystemExit(f"ERROR: Signed APK is missing or empty: {apk_path or '<unset>'}")
+
+          with zipfile.ZipFile(apk_path) as apk:
+              names = [entry.filename for entry in apk.infolist()]
+              x86_only = [
+                  name for name in names
+                  if "x86_64-linux-android" in name
+                  or "config-3.15-x86_64-linux-android" in name
+              ]
+              if x86_only:
+                  raise SystemExit(
+                      "ERROR: ARM64 APK contains x86_64-only CPython assets: "
+                      + ", ".join(x86_only[:20])
+                  )
+
+              arm64_modules = [
+                  name for name in names
+                  if name.startswith("assets/python/lib/python3.15/")
+                  and name.endswith("aarch64-linux-android.so")
+              ]
+              arm64_sysconfig = [
+                  name for name in names
+                  if name.startswith("assets/python/lib/python3.15/")
+                  and "_sysconfigdata_" in name
+                  and "aarch64-linux-android" in name
+              ]
+              if len(arm64_modules) != 67:
+                  raise SystemExit(
+                      f"ERROR: Expected 67 ARM64 CPython extension modules, found {len(arm64_modules)}."
+                  )
+              if not arm64_sysconfig:
+                  raise SystemExit("ERROR: ARM64 CPython sysconfigdata is missing from the APK.")
+
+          print(
+              f"Verified ARM64 CPython APK assets: {len(arm64_modules)} extension modules, "
+              f"{len(arm64_sysconfig)} sysconfigdata file(s), no x86_64-only assets; "
+              f"APK size={os.path.getsize(apk_path)} bytes."
+          )
+          PY
 
       - name: Verify 16 KB native library compatibility in signed Official CPython release APK
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)

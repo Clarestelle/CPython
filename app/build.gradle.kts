@@ -7,6 +7,12 @@ val internalVersionCode = providers.gradleProperty("versionCode").orNull?.toIntO
 require(internalVersionCode in 1..2100000000) {
     "Android versionCode must be between 1 and 2100000000."
 }
+val cpythonTargetAbi = providers.gradleProperty("cpythonTargetAbi")
+    .orElse("arm64-v8a")
+    .get()
+require(cpythonTargetAbi in setOf("arm64-v8a", "x86_64")) {
+    "Unsupported cpythonTargetAbi '$cpythonTargetAbi'; expected arm64-v8a or x86_64."
+}
 
 val releaseStoreFile = providers.environmentVariable("CPYTHON_RELEASE_STORE_FILE").orNull
 val releaseStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
@@ -35,9 +41,9 @@ android {
         versionCode = internalVersionCode
         versionName = "0.1.0-alpha"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // 只限制最終 App APK 的打包 ABI；Runtime library 仍保留 ARM64 與 x86-64 支援。
+        // 最終 APK 只封裝指定 ABI；Runtime library 仍保留 ARM64 與 x86-64 支援。
         ndk {
-            abiFilters += "arm64-v8a"
+            abiFilters += cpythonTargetAbi
         }
     }
 

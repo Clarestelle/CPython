@@ -17,23 +17,28 @@ if (missingPrefixes.isNotEmpty()) {
     )
 }
 
+val cpythonTargetAbi = providers.gradleProperty("cpythonTargetAbi")
+    .orElse("arm64-v8a")
+    .get()
+require(cpythonTargetAbi in prefixes.keys) {
+    "Unsupported cpythonTargetAbi '$cpythonTargetAbi'; expected one of: ${prefixes.keys.joinToString()}."
+}
+
 val generatedAssets = layout.buildDirectory.dir("generated/cpythonAssets/main")
 val generatedJniLibs = layout.buildDirectory.dir("generated/cpythonJniLibs/main")
 
 val generateCpythonAssets = tasks.register<Sync>("generateCpythonAssets") {
     into(generatedAssets)
-    for (prefix in prefixes.values) {
-        from(File(prefix, "lib/python3.15")) {
-            into("python/lib/python3.15")
-            eachFile {
-                // 避免 Android 資產打包器自動解壓 .gz；執行時會還原原檔名。
-                if (name.endsWith(".gz") || name.endsWith("-")) {
-                    name = "$name-"
-                }
+    // 最終 APK 只封裝目標 ABI 的標準庫；另一套 prefix 與 JNI 支援仍完整保留。
+    from(File(prefixes.getValue(cpythonTargetAbi), "lib/python3.15")) {
+        into("python/lib/python3.15")
+        eachFile {
+            // 避免 Android 資產打包器自動解壓 .gz；執行時會還原原檔名。
+            if (name.endsWith(".gz") || name.endsWith("-")) {
+                name = "$name-"
             }
         }
     }
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     exclude("**/__pycache__/**")
 }
 
