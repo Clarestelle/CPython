@@ -7,8 +7,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: read
-  actions: write
+  contents: write
 
 concurrency:
   group: cpython-android-apk-build
@@ -224,46 +223,32 @@ jobs:
           echo "Allocated Official CPython APK build: $build_number"
       - name: Select next successful Android versionCode
         id: version_code
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const { owner, repo } = context.repo;
-            const variableName = "CPYTHON_LAST_SUCCESSFUL_VERSION_CODE";
-            let current;
-
-            // Repository Variable 保存成功版本；version-code.txt 僅作首次初始化基準。
-            try {
-              const response = await github.rest.actions.getRepoVariable({
-                owner,
-                repo,
-                name: variableName
-              });
-              current = String(response.data.value).trim();
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              const response = await github.rest.repos.getContent({
-                owner,
-                repo,
-                path: "version-code.txt",
-                ref: "main"
-              });
-              if (Array.isArray(response.data) || !response.data.content) {
-                throw new Error("Initial versionCode baseline is not a readable file.");
-              }
-              current = Buffer.from(response.data.content, "base64").toString("utf8").trim();
-              core.info("Repository Variable is not initialized; using version-code.txt as the bootstrap baseline.");
-            }
-
-            if (!/^\d+$/.test(current)) {
-              throw new Error(`Stored successful versionCode is not a non-negative integer: ${current}`);
-            }
-            const last = Number(current);
-            if (!Number.isSafeInteger(last) || last >= 2100000000) {
-              throw new Error("Android versionCode limit reached or stored value is unsafe.");
-            }
-            const next = last + 1;
-            core.setOutput("value", String(next));
-            core.info(`Next candidate Android versionCode: ${next}`);
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_file="version-code.txt"
+          # 讀取最新 main，避免排隊中的前一輪成功建置造成版本號重複。
+          git fetch --no-tags origin main
+          if ! git show "origin/main:$version_file" > "$RUNNER_TEMP/latest-version-code.txt"; then
+            echo "::error::Unable to read $version_file from the latest origin/main commit."
+            exit 1
+          fi
+          if [[ ! -s "$RUNNER_TEMP/latest-version-code.txt" ]]; then
+            echo "::error::Latest main versionCode state is missing or empty."
+            exit 1
+          fi
+          last_version_code="$(tr -d '[:space:]' < "$RUNNER_TEMP/latest-version-code.txt")"
+          if [[ ! "$last_version_code" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid latest main versionCode in $version_file: $last_version_code"
+            exit 1
+          fi
+          if (( last_version_code >= 2100000000 )); then
+            echo "::error::Android versionCode limit reached."
+            exit 1
+          fi
+          next_version_code=$((last_version_code + 1))
+          echo "value=$next_version_code" >> "$GITHUB_OUTPUT"
+          echo "Next candidate Android versionCode: $next_version_code"
       - name: Test runtime and app modules
         run: gradle --no-daemon :runtime-api:test :runtime-manager:test :package-manager:test :app:testDebugUnitTest
       - name: Verify complete project checks
@@ -834,7 +819,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f "$RUNNER_TEMP/cpython-release-keystore.jks"
-      - name: Persist successful Android versionCode without a Git commit
+      - name: Record successful Android versionCode
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/github-script@v7
         env:
@@ -842,27 +827,48 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const name = "CPYTHON_LAST_SUCCESSFUL_VERSION_CODE";
+            const path = "version-code.txt";
             const next = Number(process.env.VERSION_CODE);
             if (!Number.isSafeInteger(next) || next < 1 || next > 2100000000) {
               throw new Error(`Invalid candidate Android versionCode: ${process.env.VERSION_CODE}`);
             }
 
-            // workflow concurrency 會序列化正式 CI，避免兩次成功建置覆寫同一版本狀態。
-            try {
-              const response = await github.rest.actions.getRepoVariable({ owner, repo, name });
-              const currentText = String(response.data.value).trim();
-              if (!/^\d+$/.test(currentText)) {
-                throw new Error(`Stored successful versionCode is invalid: ${currentText}`);
-              }
-              const current = Number(currentText);
-              if (!Number.isSafeInteger(current) || next !== current + 1) {
-                throw new Error(`VersionCode state changed unexpectedly: stored=${currentText}, candidate=${next}`);
-              }
-              await github.rest.actions.updateRepoVariable({ owner, repo, name, value: String(next) });
-            } catch (error) {
-              if (error.status !== 404) throw error;
-              // 第一次成功時建立變數；不修改 Git 工作樹，也不建立版本記錄 commit。
-              await github.rest.actions.createRepoVariable({ owner, repo, name, value: String(next) });
+            // 以最新 main 檔案為基準，並確認候選值恰好遞增一。
+            const response = await github.rest.repos.getContent({
+              owner,
+              repo,
+              path,
+              ref: "main"
+            });
+            if (Array.isArray(response.data) || !response.data.content || !response.data.sha) {
+              throw new Error("Successful versionCode state file is not a readable non-empty file.");
             }
-            core.info(`Persisted successful Android versionCode ${next} in GitHub Actions Repository Variables; no Git commit created.`);
+            const currentText = Buffer.from(response.data.content, "base64").toString("utf8").trim();
+            if (!/^\\d+$/.test(currentText)) {
+              throw new Error(`Stored successful versionCode is invalid: ${currentText}`);
+            }
+            const current = Number(currentText);
+            if (!Number.isSafeInteger(current) || next !== current + 1 || next > 2100000000) {
+              throw new Error(`VersionCode state changed unexpectedly: stored=${currentText}, candidate=${next}`);
+            }
+
+            // 明確指定已驗證的帳號作者／提交者，避免 Contributors 顯示 github-actions[bot]。
+            const identity = {
+              name: "EstelleAlden",
+              email: "20414147+EstelleAlden@users.noreply.github.com"
+            };
+            const updated = await github.rest.repos.createOrUpdateFileContents({
+              owner,
+              repo,
+              path,
+              message: `Record successful Android versionCode ${next}`,
+              content: Buffer.from(`${next}\\n`, "utf8").toString("base64"),
+              sha: response.data.sha,
+              branch: "main",
+              author: identity,
+              committer: identity
+            });
+            if (!updated.data.content || !updated.data.content.sha || !updated.data.commit || !updated.data.commit.sha) {
+              throw new Error("GitHub did not confirm the versionCode file and commit update.");
+            }
+            core.info(`Recorded successful Android versionCode ${next} in commit ${updated.data.commit.sha} with EstelleAlden as author and committer.`);
