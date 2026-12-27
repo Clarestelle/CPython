@@ -232,7 +232,10 @@ class SettingsActivity : Activity() {
                         "Downloaded Wheel count does not match the resolved dependency count."
                     }
                     inspections.zip(plan.packages).forEach { (inspection, resolved) ->
-                        check(inspection.version == resolved.version) {
+                        check(
+                            org.clarestelle.cpython.packages.PythonVersion.parse(inspection.version) ==
+                                org.clarestelle.cpython.packages.PythonVersion.parse(resolved.version)
+                        ) {
                             "Resolved version mismatch for ${resolved.name}: expected ${resolved.version}, received ${inspection.version}."
                         }
                     }
