@@ -41,7 +41,9 @@ class PythonDependencyResolver(
     private val metadata: PyPiMetadataSource,
     private val environment: PythonMarkerEnvironment,
     private val maxPackages: Int = DEFAULT_MAX_PACKAGES,
-    private val maxResolutionAttempts: Int = DEFAULT_MAX_RESOLUTION_ATTEMPTS
+    private val maxResolutionAttempts: Int = DEFAULT_MAX_RESOLUTION_ATTEMPTS,
+    // App 可注入目標 wheel 相容性檢查；純 JVM 呼叫端預設維持原有版本解析行為。
+    private val candidateFilter: (PyPiProjectMetadata, List<PythonRequirement>) -> Boolean = { _, _ -> true }
 ) {
     init {
         require(maxPackages > 0) { "Maximum package count must be positive." }
@@ -186,6 +188,9 @@ class PythonDependencyResolver(
                     }
                 }
             }
+            // 先排除沒有目標平台安裝檔的版本，再進入依賴分支回溯。
+            if (!candidateFilter(release, requirements.toList())) continue
+
             val branch = state.deepCopy()
             branch.selected[unresolved] = release
             val resolved = resolveState(branch, context)
