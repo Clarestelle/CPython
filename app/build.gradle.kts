@@ -34,6 +34,13 @@ android {
         buildConfig = true
     }
 
+    sourceSets {
+        getByName("main") {
+            // 將上游完整授權文本封裝為 APK assets，避免只留在原始碼倉庫。
+            assets.srcDir(rootProject.file("third_party"))
+        }
+    }
+
     defaultConfig {
         applicationId = "org.clarestelle.cpython"
         minSdk = 24

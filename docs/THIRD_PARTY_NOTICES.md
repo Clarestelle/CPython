@@ -25,6 +25,10 @@ This document records the licensing baseline for upstream components currently k
 - Build enforcement: scripts/build-ffmpeg-android.sh requires all three files, explicitly disables GPL, version-3, and nonfree configuration, and checks the generated config.h confirms those features are disabled. The build also uploads the corresponding exact source archive and provenance.
 - FFmpeg's upstream legal guidance additionally calls for distribution of the exact corresponding source and build instructions, dynamic linking, and appropriate product-facing LGPL notices. The source/provenance artifact is produced by CI; product-facing notice placement and a stable public source-download location still require release integration.
 
+## Build-time SBOM tooling
+
+- CycloneDX Gradle plugin 3.6.1: Apache-2.0; upstream project: https://github.com/CycloneDX/cyclonedx-gradle-plugin. Its generated aggregate SBOM is retained as a CI artifact. The SBOM describes Gradle-resolved dependencies; it does not by itself inventory native CPython/FFmpeg archives or prove license compliance.
+
 ## Direct Gradle dependencies currently declared
 
 | Component | Version | License status |

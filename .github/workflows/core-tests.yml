@@ -259,8 +259,48 @@ jobs:
       - name: Verify complete project checks
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
+      - name: Generate and verify Gradle dependency SBOM
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon cyclonedxBom
+          sbom="build/reports/cyclonedx/bom.json"
+          if [[ ! -s "$sbom" ]]; then
+            echo "::error::CycloneDX SBOM is missing or empty: $sbom"
+            exit 1
+          fi
+          python - "$sbom" <<'PY'
+          import json
+          import os
+          import sys
+
+          path = sys.argv[1]
+          if not os.path.isfile(path) or os.path.getsize(path) <= 0:
+              raise SystemExit(f"SBOM file is missing or empty: {path}")
+          with open(path, encoding="utf-8") as stream:
+              bom = json.load(stream)
+          if bom.get("bomFormat") != "CycloneDX":
+              raise SystemExit("Generated document is not a CycloneDX SBOM.")
+          components = bom.get("components")
+          if not isinstance(components, list) or not components:
+              raise SystemExit("CycloneDX SBOM contains no resolved components.")
+          missing_licenses = [
+              component.get("name", "<unnamed>")
+              for component in components
+              if not component.get("licenses")
+          ]
+          print(
+              f"Verified CycloneDX SBOM: {len(components)} components, "
+              f"{len(missing_licenses)} components without license metadata, "
+              f"{os.path.getsize(path)} bytes."
+          )
+          if missing_licenses:
+              print("::warning::Some resolved components have no license metadata in their published dependency metadata.")
+              for name in missing_licenses:
+                  print(f"  - {name}")
+          PY
       - name: Prepare Official CPython release signing key
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -290,7 +330,7 @@ jobs:
           echo "CPYTHON_RELEASE_STORE_FILE=$keystore_path" >> "$GITHUB_ENV"
           echo "Verified the configured Official CPython release Keystore and alias."
       - name: Build and verify R8-minified Official CPython release APK
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: release_apk
         shell: bash
         env:
@@ -551,8 +591,39 @@ jobs:
           echo "path=$apk_path" >> "$GITHUB_OUTPUT"
           echo "certificate_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
 
+      - name: Verify third-party license texts are packaged in the signed APK
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - "$OFFICIAL_RELEASE_APK" <<'PY'
+          import os
+          import sys
+          import zipfile
+
+          apk = sys.argv[1]
+          if not os.path.isfile(apk) or os.path.getsize(apk) <= 0:
+              raise SystemExit(f"Signed APK is missing or empty: {apk}")
+          required = (
+              "assets/licenses/cpython-3.15.3/LICENSE",
+              "assets/licenses/ffmpeg-9.1/LICENSE.md",
+              "assets/licenses/ffmpeg-9.1/COPYING.LGPLv2.1",
+              "assets/licenses/ffmpeg-9.1/CREDITS",
+          )
+          with zipfile.ZipFile(apk) as archive:
+              names = set(archive.namelist())
+              missing = [name for name in required if name not in names]
+              if missing:
+                  raise SystemExit("Signed APK is missing required license assets: " + ", ".join(missing))
+              for name in required:
+                  if not archive.read(name).strip():
+                      raise SystemExit(f"License asset is empty in signed APK: {name}")
+          print(f"Verified {len(required)} non-empty upstream license assets in {apk} ({os.path.getsize(apk)} bytes).")
+          PY
       - name: Verify selected CPython ABI assets in signed APK
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
@@ -640,7 +711,7 @@ jobs:
           print(f"Verified {len(apk_files)} APK file(s); no x86_64 APK contents found.")
           PY
       - name: Verify 16 KB native library compatibility in signed Official CPython release APK
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
@@ -784,8 +855,16 @@ jobs:
             build/ffmpeg/configure-args.txt
           if-no-files-found: error
           retention-days: 90
+      - name: Upload CycloneDX Gradle dependency SBOM
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cpython-gradle-sbom-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/reports/cyclonedx/bom.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Upload signed Official CPython release APK artifact
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cpython-android-release-${{ steps.build_number.outputs.build }}
