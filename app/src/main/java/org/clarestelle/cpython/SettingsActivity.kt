@@ -116,6 +116,12 @@ class SettingsActivity : Activity() {
             }
         })
 
+        // 法律資訊獨立收納，不改動既有設定操作。
+        root.addView(sectionTitle("法律與授權", "檢視 CPython 專案與隨附開源元件的授權條款。"))
+        root.addView(actionButton("查看開源授權", "cpython.settings.license") {
+            startActivity(Intent(this@SettingsActivity, LicenseActivity::class.java))
+        })
+
         status = TextView(this).apply {
             contentDescription = "cpython.settings.status"
             text = "進階功能不會移除既有能力；操作結果會顯示在這裡。"
