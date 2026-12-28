@@ -125,9 +125,11 @@ if (( terminal_test_status != 0 )); then
   exit "$terminal_test_status"
 fi
 
+# Emulator 為 x86_64；測試 APK 的 CPython 標準庫擴充模組必須使用相同 ABI。
+# 此參數只作用於 Debug instrumentation，不改變前面已建置的 ARM64 Release APK。
 # 先驗證 Runtime 模組本身；外層 timeout 防止 Instrumentation／Gradle 永久等待。
 set +e
-timeout --signal=TERM --kill-after=30s 480s gradle --parallel --build-cache :official-cpython-runtime:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 480s gradle --parallel --build-cache -PcpythonTargetAbi=x86_64 :official-cpython-runtime:connectedDebugAndroidTest
 runtime_test_status=$?
 set -e
 if (( runtime_test_status != 0 )); then
@@ -204,9 +206,10 @@ if (( runtime_test_status != 0 )); then
   exit "$runtime_test_status"
 fi
 
+# App instrumentation 同樣使用 x86_64 CPython assets；正式 Release APK 仍維持 ARM64。
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
-timeout --signal=TERM --kill-after=30s 900s gradle --parallel --build-cache :app:connectedDebugAndroidTest
+timeout --signal=TERM --kill-after=30s 900s gradle --parallel --build-cache -PcpythonTargetAbi=x86_64 :app:connectedDebugAndroidTest
 app_test_status=$?
 set -e
 if (( app_test_status != 0 )); then
