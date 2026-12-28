@@ -88,6 +88,65 @@ class CpythonPackageService(
         }
     }
 
+
+    /**
+     * Resolves the complete PyPI dependency graph and installs only after every wheel is verified.
+     * Must be called from the app's runtimeExecutor, never from the UI thread.
+     */
+    fun installRequirement(
+        requirementText: String,
+        onProgress: (org.clarestelle.cpython.packages.PythonPackageInstallProgress) -> Unit = {}
+    ): org.clarestelle.cpython.packages.PythonPackageInstallResult {
+        check(Looper.myLooper() != Looper.getMainLooper()) {
+            "PyPI dependency installation must run on a background thread."
+        }
+        application.ensureRuntime()
+
+        // 由實際 Official CPython 回報 PEP 508 markers，不以 Android Build 常數猜測。
+        val markerSource = """
+            import json
+            import os
+            import platform
+            import sys
+            implementation_version = ".".join(str(part) for part in sys.implementation.version[:3])
+            print(json.dumps({
+                "implementation_name": sys.implementation.name,
+                "implementation_version": implementation_version,
+                "os_name": os.name,
+                "platform_machine": platform.machine(),
+                "platform_python_implementation": platform.python_implementation(),
+                "platform_release": platform.release(),
+                "platform_system": platform.system(),
+                "platform_version": platform.version(),
+                "python_full_version": platform.python_version(),
+                "python_version": f"{sys.version_info.major}.{sys.version_info.minor}",
+                "sys_platform": sys.platform,
+                "extra": ""
+            }))
+        """.trimIndent()
+        val markerExecution = application.executePython(markerSource)
+        check(markerExecution.exitCode == 0) {
+            "Unable to inspect Official CPython marker environment: exitCode=${markerExecution.exitCode}, stderr=${markerExecution.standardError}"
+        }
+        val markerJson = org.json.JSONObject(markerExecution.standardOutput.trim())
+        val markerValues = org.clarestelle.cpython.packages.PythonMarkerEnvironment.SUPPORTED_VARIABLES
+            .associateWith { key ->
+                check(markerJson.has(key)) { "Official CPython marker output is missing '$key'." }
+                markerJson.getString(key)
+            }
+        val environment = org.clarestelle.cpython.packages.PythonMarkerEnvironment(markerValues)
+
+        val packageInstaller = org.clarestelle.cpython.packages.PythonPackageInstaller(
+            metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(
+                org.clarestelle.cpython.packages.PyPiJsonClient()
+            ),
+            target = target,
+            cacheRoot = application.cacheDir,
+            installWheel = installer::install
+        )
+        return packageInstaller.install(requirementText, environment, onProgress)
+    }
+
     companion object {
         private const val TAG = "CPythonPackages"
         private const val PYTHON_VERSION = "3.15.3"
