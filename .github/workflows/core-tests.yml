@@ -607,6 +607,7 @@ jobs:
           if not os.path.isfile(apk) or os.path.getsize(apk) <= 0:
               raise SystemExit(f"Signed APK is missing or empty: {apk}")
           required = (
+              "assets/licenses/project/LICENSE",
               "assets/licenses/cpython-3.15.3/LICENSE",
               "assets/licenses/ffmpeg-9.1/LICENSE.md",
               "assets/licenses/ffmpeg-9.1/COPYING.LGPLv2.1",

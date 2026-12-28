@@ -46,7 +46,10 @@ This list is only the directly declared set found in the Gradle build files and 
 
 ## Project-owned code license
 
-No root-level project license has been selected or published in this repository. Do not infer that the PSF or LGPL licenses apply to project-authored Kotlin, C, Gradle, UI, or documentation code. A project-wide license must be explicitly selected by the project owner before a root LICENSE file is added.
+- Original project-authored source code is licensed under **GNU GPL-3.0-or-later**; see the repository root [LICENSE](../LICENSE).
+- The full GPLv3 text is also packaged in the Android APK at `assets/licenses/project/LICENSE`.
+- The project license does not replace third-party licenses. PSF-2.0, LGPL-2.1-or-later, Apache-2.0, AndroidX, and all other upstream terms remain applicable to their respective components.
+- Project-wide licensing does not by itself complete product-facing legal notices or corresponding-source delivery obligations. Those remain release-acceptance items below.
 
 ## Release acceptance still required
 

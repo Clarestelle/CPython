@@ -44,6 +44,12 @@ The exact archive sources, SHA-256 values, toolchain baseline, ABI requirements,
 
 Keep modules independently testable. A change to one responsibility should not require unrelated modules to be rewritten.
 
+## Project license
+
+Unless a source file states otherwise, original project-authored source code in this repository is licensed under **GNU GPL-3.0-or-later**. The complete license text is available in [LICENSE](LICENSE) and is bundled in the Android APK at `assets/licenses/project/LICENSE`.
+
+This project license does not replace or relicense third-party components. Official CPython, FFmpeg, Gradle plugins, AndroidX libraries, and all other external components remain under their respective licenses and notices listed in [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). Their compatibility and redistribution obligations must be assessed independently.
+
 ## Third-party components and licensing
 
 The repository's upstream license texts and current component-level licensing baseline are tracked in [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). This inventory is intentionally marked partial until all transitive Gradle artifacts and every bundled native/shared-library component have been enumerated and verified.
