@@ -75,7 +75,7 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
             throw IllegalStateException("Unable to create standard-library parent: $standardLibraryParent")
         }
 
-        extractStandardLibrary(standardLibrary)
+        extractStandardLibraryIfNeeded(standardLibrary)
         if (!sitePackages.exists() && !sitePackages.mkdirs()) {
             throw IllegalStateException("Unable to create site-packages directory: $sitePackages")
         }
@@ -129,6 +129,72 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
         OfficialCpythonNative.shutdown()
         initialized = false
         finalized = true
+    }
+
+    /**
+     * 標準庫資產在同一個 App 版本內不會改變；有效標記可避免每次啟動重複解壓數千個檔案。
+     * 標記先失效、成功解壓後再原子發布，避免中斷後誤判為完整。
+     */
+    private fun extractStandardLibraryIfNeeded(destination: File) {
+        val parent = destination.parentFile
+            ?: throw IllegalArgumentException("Standard library path has no parent directory.")
+        val marker = File(parent, "${destination.name}.extracted-version")
+        val markerTemp = File(parent, "${marker.name}.tmp")
+        val expected = standardLibraryAssetVersion()
+        val requiredFiles = listOf(
+            "os.py",
+            "codecs.py",
+            "site.py",
+            "encodings/__init__.py",
+            "importlib/__init__.py"
+        )
+        val upToDate = marker.isFile &&
+            runCatching { marker.readText() }.getOrNull() == expected &&
+            requiredFiles.all { relativePath ->
+                File(destination, relativePath).let { it.isFile && it.length() > 0L }
+            }
+
+        if (upToDate) return
+
+        if (marker.exists() && !marker.delete()) {
+            throw IllegalStateException("Unable to clear stale standard-library marker: $marker")
+        }
+        if (markerTemp.exists() && !markerTemp.delete()) {
+            throw IllegalStateException("Unable to clear temporary standard-library marker: $markerTemp")
+        }
+
+        try {
+            extractStandardLibrary(destination)
+            requiredFiles.forEach { relativePath ->
+                requireNonEmpty(File(destination, relativePath))
+            }
+
+            markerTemp.writeText(expected)
+            check(markerTemp.isFile && markerTemp.length() > 0L) {
+                "Standard-library version marker was not written: $markerTemp"
+            }
+            check(markerTemp.readText() == expected) {
+                "Standard-library version marker verification failed: $markerTemp"
+            }
+            if (!markerTemp.renameTo(marker)) {
+                throw IllegalStateException("Unable to publish standard-library version marker: $marker")
+            }
+        } catch (failure: Exception) {
+            markerTemp.delete()
+            throw failure
+        }
+    }
+
+    /** App 更新後 versionCode 或 lastUpdateTime 改變時，強制重新解壓標準庫。 */
+    @Suppress("DEPRECATION")
+    private fun standardLibraryAssetVersion(): String {
+        val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+        return "3.15.3:$code:${info.lastUpdateTime}"
     }
 
     private fun extractStandardLibrary(destination: File) {
