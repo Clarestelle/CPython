@@ -86,7 +86,9 @@ gpg --batch --verify "$SIGNATURE" "$ARCHIVE" || fail "FFmpeg upstream PGP signat
 rm -rf "$SOURCE_DIR" "$INSTALL_DIR"
 mkdir -p "$SOURCE_DIR" "$INSTALL_DIR"
 tar --extract --xz --file "$ARCHIVE" --directory "$SOURCE_DIR" --strip-components=1 --no-same-owner --no-same-permissions
-[[ -s "$SOURCE_DIR/configure" && -s "$SOURCE_DIR/LICENSE.md" ]] || fail "Extracted FFmpeg source is incomplete."
+for required_source_file in configure LICENSE.md COPYING.LGPLv2.1 CREDITS; do
+  require_nonempty_file "$SOURCE_DIR/$required_source_file"
+done
 
 pushd "$SOURCE_DIR" >/dev/null
 CONFIGURE_ARGS=(
@@ -108,6 +110,9 @@ CONFIGURE_ARGS=(
   "--disable-doc"
   "--disable-debug"
   "--disable-autodetect"
+  "--disable-gpl"
+  "--disable-version3"
+  "--disable-nonfree"
   "--disable-avdevice"
   "--enable-pic"
   "--extra-cflags=-fPIC"
@@ -115,6 +120,13 @@ CONFIGURE_ARGS=(
 )
 printf '%s\n' "${CONFIGURE_ARGS[@]}" > "$BUILD_ROOT/configure-args.txt"
 ./configure "${CONFIGURE_ARGS[@]}" 2>&1 | tee "$BUILD_ROOT/configure.log"
+CONFIG_HEADER="$SOURCE_DIR/config.h"
+require_nonempty_file "$CONFIG_HEADER"
+for disabled_feature in GPL VERSION3 NONFREE; do
+  if ! grep -Eq "^#define CONFIG_${disabled_feature} 0$" "$CONFIG_HEADER"; then
+    fail "FFmpeg configure did not disable CONFIG_${disabled_feature}; refusing a non-LGPL-only build."
+  fi
+done
 make -j"$(nproc)" 2>&1 | tee "$BUILD_ROOT/build.log"
 make install 2>&1 | tee "$BUILD_ROOT/install.log"
 popd >/dev/null
@@ -159,11 +171,10 @@ done
 
 mkdir -p "$BUILD_ROOT/notices"
 for notice in LICENSE.md COPYING.LGPLv2.1 CREDITS; do
-  if [[ -s "$SOURCE_DIR/$notice" ]]; then
-    install -m 0644 "$SOURCE_DIR/$notice" "$BUILD_ROOT/notices/$notice"
-  fi
+  require_nonempty_file "$SOURCE_DIR/$notice"
+  install -m 0644 "$SOURCE_DIR/$notice" "$BUILD_ROOT/notices/$notice"
+  require_nonempty_file "$BUILD_ROOT/notices/$notice"
 done
-require_nonempty_file "$BUILD_ROOT/notices/LICENSE.md"
 cp "$ARCHIVE" "$BUILD_ROOT/ffmpeg-source-$FFMPEG_VERSION.tar.xz"
 printf 'version=%s\nsource_sha256=%s\nlicense_profile=%s\nabi=%s\nandroid_api=%s\n' \
   "$FFMPEG_VERSION" "$SOURCE_SHA256" "$LICENSE_PROFILE" "$TARGET_ABI" "$ANDROID_API" > "$BUILD_ROOT/provenance.properties"

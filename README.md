@@ -46,6 +46,8 @@ Keep modules independently testable. A change to one responsibility should not r
 
 ## Third-party components and licensing
 
+The repository's upstream license texts and current component-level licensing baseline are tracked in [docs/THIRD_PARTY_NOTICES.md](docs/THIRD_PARTY_NOTICES.md). This inventory is intentionally marked partial until all transitive Gradle artifacts and every bundled native/shared-library component have been enumerated and verified.
+
 Official CPython is distributed under the Python Software Foundation License Version 2, with separate license review required for bundled components and native dependencies.
 
 For every external source or binary retained in the product, record its exact origin, version, checksum where applicable, license, redistribution conditions, and compatibility with the Official CPython ABI and supported Android ABIs.
