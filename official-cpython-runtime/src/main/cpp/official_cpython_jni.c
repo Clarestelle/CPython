@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include "python_exception_status.h"
 #include "python_host_bridge.h"
 
 static int g_python_initialized = 0;
@@ -362,8 +363,8 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
             atomic_compare_exchange_strong(&g_cancel_requested_id, &pending_id, 0);
         }
         if (execution == NULL) {
-            exit_code = was_cancelled ? 130 : 1;
-            PyErr_Print();
+            /* SystemExit must not reach PyErr_Print(): it would call exit() and kill the app. */
+            exit_code = cpython_consume_exception(was_cancelled);
         }
         Py_XDECREF(execution);
         Py_XDECREF(compiled);

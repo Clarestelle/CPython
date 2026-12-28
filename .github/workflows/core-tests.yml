@@ -249,6 +249,11 @@ jobs:
           next_version_code=$((last_version_code + 1))
           echo "value=$next_version_code" >> "$GITHUB_OUTPUT"
           echo "Next candidate Android versionCode: $next_version_code"
+      - name: Run native host tests for the CPython JNI helpers
+        run: |
+          set -euo pipefail
+          sudo apt-get install --yes python3-dev
+          scripts/run-native-host-tests.sh
       - name: Test runtime and app modules
         run: gradle --no-daemon :runtime-api:test :runtime-manager:test :package-manager:test :app:testDebugUnitTest
       - name: Verify complete project checks

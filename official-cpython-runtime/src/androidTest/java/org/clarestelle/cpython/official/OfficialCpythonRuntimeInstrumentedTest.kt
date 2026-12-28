@@ -235,6 +235,23 @@ class OfficialCpythonRuntimeInstrumentedTest {
             assertEquals(1, expectedFailure.exitCode)
             assertTrue(expectedFailure.standardError, expectedFailure.standardError.contains("ValueError: EXPECTED_TRACEBACK"))
 
+            // sys.exit() 只能結束這次執行，不能結束整個 Android 行程。
+            val scriptExit = executeOnInterpreter(
+                PythonExecutionRequest("import sys\\nprint('BEFORE_EXIT')\\nsys.exit(3)\\nprint('NEVER_PRINTED')")
+            )
+            assertEquals("sys.exit(3) must become exit code 3.", 3, scriptExit.exitCode)
+            assertTrue(scriptExit.standardOutput, scriptExit.standardOutput.contains("BEFORE_EXIT"))
+            assertTrue(scriptExit.standardOutput, !scriptExit.standardOutput.contains("NEVER_PRINTED"))
+            val messageExit = executeOnInterpreter(PythonExecutionRequest("raise SystemExit('EXIT_MESSAGE')"))
+            assertEquals(1, messageExit.exitCode)
+            assertTrue(messageExit.standardError, messageExit.standardError.contains("EXIT_MESSAGE"))
+
+            val afterSystemExit = executeOnInterpreter(
+                PythonExecutionRequest("print('AFTER_SYSTEM_EXIT_OK')")
+            )
+            assertEquals("Runtime must remain usable after SystemExit.", 0, afterSystemExit.exitCode)
+            assertTrue(afterSystemExit.standardOutput, afterSystemExit.standardOutput.contains("AFTER_SYSTEM_EXIT_OK"))
+
             val afterFailure = executeOnInterpreter(
                 PythonExecutionRequest("print('AFTER_EXCEPTION_OK')")
             )
