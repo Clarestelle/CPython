@@ -54,11 +54,11 @@ class LicenseActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setPadding(dp(16), dp(16), dp(16), dp(24))
             gravity = Gravity.TOP or Gravity.START
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, android.view.ViewGroup.LayoutParams(-1, -2))
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
