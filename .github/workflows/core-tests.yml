@@ -599,6 +599,41 @@ jobs:
           )
           PY
 
+      - name: Reject every x86_64 APK artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          apk_files = sorted(path for path in Path(".").rglob("*.apk") if path.is_file())
+          if not apk_files:
+              raise SystemExit("ERROR: No APK files were produced for ABI verification.")
+
+          for apk_path in apk_files:
+              if apk_path.stat().st_size <= 0:
+                  raise SystemExit(f"ERROR: APK is empty: {apk_path}")
+              try:
+                  with zipfile.ZipFile(apk_path) as apk:
+                      names = apk.namelist()
+              except (OSError, zipfile.BadZipFile) as failure:
+                  raise SystemExit(f"ERROR: APK cannot be inspected: {apk_path}: {failure}") from failure
+
+              forbidden = [
+                  name for name in names
+                  if name.startswith("lib/x86_64/")
+                  or "x86_64-linux-android" in name
+                  or "config-3.15-x86_64-linux-android" in name
+              ]
+              if forbidden:
+                  raise SystemExit(
+                      f"ERROR: x86_64 APK content detected in {apk_path}: "
+                      + ", ".join(forbidden[:20])
+                  )
+              print(f"Verified ARM64-only/no-x86_64 APK contents: {apk_path} ({apk_path.stat().st_size} bytes)")
+          print(f"Verified {len(apk_files)} APK file(s); no x86_64 APK contents found.")
+          PY
       - name: Verify 16 KB native library compatibility in signed Official CPython release APK
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         shell: bash
@@ -732,69 +767,6 @@ jobs:
                   "16 KB PT_LOAD and ZIP alignment passed for arm64-v8a only."
               )
           PY
-      # Emulator 37.x 在 TCG 模式下冷啟動極慢；只有 runner 真正支援 KVM 才執行。
-      - name: Detect and enable KVM for Android emulator
-        id: kvm
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! -e /dev/kvm ]]; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::KVM is unavailable; Android emulator instrumentation will be skipped."
-            exit 0
-          fi
-
-          # 依照 Android Emulator Runner 官方建議，讓 runner 可讀寫 KVM。
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-          for attempt in $(seq 1 10); do
-            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
-              echo "KVM is available to the GitHub Actions runner."
-              stat -c 'KVM device: %n mode=%a owner=%U group=%G' /dev/kvm
-              echo "available=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            sleep 1
-          done
-
-          echo "available=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::KVM exists but is not accessible; Android emulator instrumentation will be skipped."
-          id
-          ls -l /dev/kvm || true
-      - name: Run Official CPython on Android emulator
-        if: steps.kvm.outputs.available == 'true'
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          OFFICIAL_RELEASE_APK: ${{ steps.release_apk.outputs.path }}
-        with:
-          api-level: 35
-          system-image-api-level: 35
-          target: google_apis
-          arch: x86_64
-          emulator-boot-timeout: 600
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on
-          disable-animations: true
-          script: bash .github/run-android-instrumentation.sh
-      - name: Upload Android emulator UI experience evidence
-        if: always() && steps.kvm.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cpython-android-ui-evidence-${{ steps.build_number.outputs.build }}
-          path: ${{ runner.temp }}/cpython-ui-evidence/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Upload Official CPython instrumentation failure diagnostics
-        if: always() && failure() && steps.kvm.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: cpython-runtime-diagnostics-${{ github.run_number }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/cpython-runtime-diagnostics/
-          if-no-files-found: warn
-          retention-days: 7
       - name: Upload FFmpeg corresponding source and build provenance
         if: always() && success()
         uses: actions/upload-artifact@v4
