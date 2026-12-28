@@ -206,6 +206,24 @@ if (( runtime_test_status != 0 )); then
   exit "$runtime_test_status"
 fi
 
+# 首次啟動會要求 MANAGE_EXTERNAL_STORAGE；UI 測試需先授權，避免系統權限對話框遮住 App。
+# 先建置並安裝與 x86_64 Emulator 相同 ABI 的 Debug App，再設定並讀回 AppOps。
+app_application_id="org.clarestelle.cpython"
+app_debug_apk="app/build/outputs/apk/debug/app-debug.apk"
+gradle --parallel --build-cache -PcpythonTargetAbi=x86_64 :app:assembleDebug
+if [[ ! -s "$app_debug_apk" ]]; then
+  echo "::error::x86_64 Debug APK is missing or empty: $app_debug_apk"
+  exit 1
+fi
+adb -s "$emulator_id" install -r "$app_debug_apk"
+adb -s "$emulator_id" shell appops set "$app_application_id" MANAGE_EXTERNAL_STORAGE allow
+permission_state="$(adb -s "$emulator_id" shell appops get "$app_application_id" MANAGE_EXTERNAL_STORAGE)"
+printf 'Verified test App storage permission state: %s\\n' "$permission_state"
+if ! grep -Eq 'MANAGE_EXTERNAL_STORAGE:[[:space:]]*allow([[:space:]]|$)' <<< "$permission_state"; then
+  echo "::error::Emulator did not grant MANAGE_EXTERNAL_STORAGE to $app_application_id."
+  exit 1
+fi
+
 # App instrumentation 同樣使用 x86_64 CPython assets；正式 Release APK 仍維持 ARM64。
 # App 測試失敗時保留裝置端崩潰資訊，避免只剩 Gradle 的 Process crashed 摘要。
 set +e
