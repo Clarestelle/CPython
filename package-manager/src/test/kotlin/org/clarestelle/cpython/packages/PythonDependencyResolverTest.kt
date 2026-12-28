@@ -73,6 +73,27 @@ class PythonDependencyResolverTest {
     }
 
     @Test
+    fun skipsNewestCandidateWhenTargetHasNoCompatibleWheel() {
+        val source = FakeMetadata(
+            project(
+                "demo",
+                mapOf(
+                    "2.0.0" to emptyList(),
+                    "1.0.0" to emptyList()
+                )
+            )
+        )
+
+        val plan = PythonDependencyResolver(
+            metadata = source,
+            environment = target,
+            candidateFilter = { release, _ -> release.info.version != "2.0.0" }
+        ).resolve("demo")
+
+        assertEquals("1.0.0", plan.packages.single().version)
+    }
+
+    @Test
     fun detectsUnsatisfiableVersionConstraints() {
         val source = FakeMetadata(
             project("demo", mapOf("1.0.0" to listOf("left", "right"))),
