@@ -61,7 +61,7 @@ static int run(const char *source, int cancelled, char *stderr_text, size_t stde
     Py_DECREF(string_io);
     Py_DECREF(io);
     if (PyErr_Occurred()) {
-        fprintf(stderr, "FAIL: error indicator left set after %s\\n", source);
+        fprintf(stderr, "FAIL: error indicator left set after %s\n", source);
         PyErr_Clear();
         failures++;
     }
@@ -73,10 +73,10 @@ static void expect(const char *source, int cancelled, int want_code, const char 
     int code = run(source, cancelled, text, sizeof(text));
     int ok = code == want_code &&
              (want_stderr_contains == NULL || strstr(text, want_stderr_contains) != NULL);
-    printf("%s  %-46s exit=%d (want %d)\\n", ok ? "ok  " : "FAIL", source, code, want_code);
+    printf("%s  %-46s exit=%d (want %d)\n", ok ? "ok  " : "FAIL", source, code, want_code);
     if (!ok) {
         failures++;
-        printf("      stderr was: %s\\n", text);
+        printf("      stderr was: %s\n", text);
     }
 }
 
@@ -94,10 +94,10 @@ int main(void) {
     expect("raise SystemExit(2147483647)", 0, 2147483647, NULL);
     expect("raise SystemExit(2147483648)", 0, (int)2147483648L, NULL);
     expect("raise SystemExit(-2147483649)", 0, (int)-2147483649L, NULL);
-    expect("raise SystemExit('bye')", 0, 1, "bye\\n");
+    expect("raise SystemExit('bye')", 0, 1, "bye\n");
     expect("raise SystemExit(('a', 2))", 0, 1, "('a', 2)");
     expect("exit(4)", 0, 4, NULL);
-    expect("import os\\ntry:\\n    raise SystemExit(7)\\nfinally:\\n    pass", 0, 7, NULL);
+    expect("import os\ntry:\n    raise SystemExit(7)\nfinally:\n    pass", 0, 7, NULL);
     expect("1/0", 0, 1, "ZeroDivisionError");
     expect("def f(:", 0, 1, "SyntaxError");
     expect("raise KeyboardInterrupt", 1, 130, "KeyboardInterrupt");
@@ -107,15 +107,15 @@ int main(void) {
     char text[256];
     int code = run("x = 40 + 2", 0, text, sizeof(text));
     if (code != 0) {
-        printf("FAIL interpreter unusable after SystemExit cases\\n");
+        printf("FAIL interpreter unusable after SystemExit cases\n");
         failures++;
     }
 
     if (Py_FinalizeEx() < 0) failures++;
     if (failures != 0) {
-        printf("%d FAILED\\n", failures);
+        printf("%d FAILED\n", failures);
         return 1;
     }
-    printf("ALL PASSED\\n");
+    printf("ALL PASSED\n");
     return 0;
 }

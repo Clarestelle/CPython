@@ -237,7 +237,7 @@ class OfficialCpythonRuntimeInstrumentedTest {
 
             // sys.exit() 只能結束這次執行，不能結束整個 Android 行程。
             val scriptExit = executeOnInterpreter(
-                PythonExecutionRequest("import sys\\nprint('BEFORE_EXIT')\\nsys.exit(3)\\nprint('NEVER_PRINTED')")
+                PythonExecutionRequest("import sys\nprint('BEFORE_EXIT')\nsys.exit(3)\nprint('NEVER_PRINTED')")
             )
             assertEquals("sys.exit(3) must become exit code 3.", 3, scriptExit.exitCode)
             assertTrue(scriptExit.standardOutput, scriptExit.standardOutput.contains("BEFORE_EXIT"))

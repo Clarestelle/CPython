@@ -11,10 +11,10 @@ mkdir -p "$build_dir"
 read -r -a cflags <<< "$("$python_config" --includes)"
 read -r -a ldflags <<< "$("$python_config" --embed --ldflags)"
 
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -D_GNU_SOURCE \\
-    "${cflags[@]}" \\
-    official-cpython-runtime/src/test/c/exception_status_test.c \\
-    -o "$build_dir/exception_status_test" \\
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -D_GNU_SOURCE \
+    "${cflags[@]}" \
+    official-cpython-runtime/src/test/c/exception_status_test.c \
+    -o "$build_dir/exception_status_test" \
     "${ldflags[@]}"
 
 if [[ ! -x "$build_dir/exception_status_test" || ! -s "$build_dir/exception_status_test" ]]; then
@@ -22,5 +22,5 @@ if [[ ! -x "$build_dir/exception_status_test" || ! -s "$build_dir/exception_stat
     exit 1
 fi
 
-LD_LIBRARY_PATH="$("$python_config" --prefix)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \\
+LD_LIBRARY_PATH="$("$python_config" --prefix)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     "$build_dir/exception_status_test"

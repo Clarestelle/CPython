@@ -44,7 +44,7 @@ static int cpython_consume_exception(int was_cancelled) {
         PyObject *err = PySys_GetObject("stderr"); /* borrowed */
         if (err != NULL && err != Py_None) {
             if (PyFile_WriteObject(code, err, Py_PRINT_RAW) != 0 ||
-                PyFile_WriteString("\\n", err) != 0) {
+                PyFile_WriteString("\n", err) != 0) {
                 PyErr_Clear();
             }
         }
