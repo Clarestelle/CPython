@@ -111,7 +111,7 @@ The module follows the upstream CPython 3.15.3 Android Testbed packaging model:
 
 The native interpreter is process-scoped. `Py_FinalizeEx` is irreversible for this adapter, so after `shutdown()` the Official CPython backend cannot be initialized again in the same Android process; the app process must be restarted. This constraint is explicit rather than silently pretending that a finalized interpreter can be restarted.
 
-The initial adapter intentionally rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. PyPI network resolution, dependency solving, package upgrades/removal, interactive stdin/REPL, and full application UI integration are not included in the current runtime step.
+The adapter currently rejects non-empty environment overrides and non-isolated configuration until their process-wide Android semantics are implemented and tested. PyPI resolution and dependency installation are implemented by the separate `package-manager` module and app package service; they are not capabilities of the runtime adapter itself. Package upgrades/removal, source-distribution builds, interactive stdin/REPL, and full application UI integration remain incomplete.
 
 Before distributing the bundled upstream libraries, complete a per-file license inventory for all `lib*_python.so` dependencies and ship the required notices. A successful native build is not evidence that all third-party redistribution obligations have been met.
 
@@ -119,14 +119,16 @@ Before distributing the bundled upstream libraries, complete a per-file license 
 
 Implemented: Official CPython 3.15.3 Android library module, ABI-specific JNI library/asset packaging, C11 JNI initialization and source execution bridge, runtime contract adapter, and CI installation of the pinned NDK/CMake toolchain.
 
-Still requiring runtime validation: emulator/device loading of both ABIs, interpreter initialization, stdout/stderr capture, repeated execution, error propagation, shutdown behavior, and 16 KB page-size behavior on supported devices. These are not claimed as passed by a successful compile or APK packaging check.
+Still requiring runtime validation: physical-device loading and execution on supported Android ARM64 devices, standard-library cache behavior across cold starts and app upgrades, stdout/stderr capture, repeated execution, error propagation, shutdown behavior, and 16 KB page-size behavior on supported devices. The distributable APK is ARM64-only; CI explicitly rejects x86_64 APK contents. These are not claimed as passed by a successful compile or APK packaging check.
+
+`OfficialCpythonRuntimeInstrumentedTest` exercises actual Android Instrumentation code for process initialization and competing initialization, standard/native module imports (`sqlite3`, `ssl`, `zlib`, `hashlib`), stdout output including Unicode and NUL characters, Kotlin host callbacks (including callbacks from a Python-created thread and callback failures), serialized concurrent execution with working-directory isolation, Python exceptions, `sys.exit()` handling and continued interpreter use, and cooperative cancellation. The CI workflow compiles the instrumentation APK with `:app:assembleDebugAndroidTest` but does not run it on an emulator or device; these test cases are therefore coverage in source, not passing runtime evidence. The pure-C exception-status helper is separately exercised on the CI host by `scripts/run-native-host-tests.sh`.
 
 
 ## Android package-management foundation
 
 The `package-manager` module provides a project-owned wheel installation foundation for the embedded Official CPython environment. It recognizes universal Python 3 wheels and PEP 738 Android wheels for the selected CPython version, Android ABI, and app minimum API level. Before installation it checks wheel metadata, filename tags, every listed file's SHA-256 and size in `RECORD`, ZIP path traversal, duplicate paths, and archive size limits. Installation stages files under the app-private runtime home and rolls back files created by a failed transaction.
 
-The initial installer accepts already-downloaded wheel files only. It does not yet resolve PyPI dependencies, download packages, upgrade or uninstall existing distributions, or build source distributions. These are separate stages; source builds must be supplied as compatible Android wheels rather than relying on unsupported Android subprocess workflows.
+The module also contains a PyPI JSON client, wheel selector, PEP 508 requirement and marker parsers, PEP 440 specifier handling, a dependency resolver, a wheel downloader with an archive cache, and `PythonPackageInstaller`. The app's `CpythonPackageService.installRequirement()` uses these components to resolve, download, verify, and install compatible wheels from PyPI. The package-manager stages have JVM unit tests, but CI does not exercise the live PyPI index or a real Android device; live network behavior and end-to-end device installation remain unvalidated. Existing-distribution upgrades and uninstall, and source-distribution builds, are not implemented. Source builds must be supplied as compatible Android wheels rather than relying on unsupported Android subprocess workflows.
 
 
 ## Independently versioned FFmpeg native component

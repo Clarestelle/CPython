@@ -19,7 +19,7 @@ The app owns runtime setup and lifecycle, Python execution, environment manageme
 | runtime-api | Runtime-neutral descriptors, configuration, execution contracts, and capabilities. |
 | runtime-manager | Runtime lifecycle coordination without native implementation details. |
 | official-cpython-runtime | Official CPython 3.15.3 embedding, standard-library deployment, and JNI bridge. |
-| package-manager | Android wheel compatibility validation and transactional local wheel installation. |
+| package-manager | Android wheel compatibility validation, PyPI dependency resolution, wheel download, and transactional installation. |
 | app | Android application host and integration boundary. |
 
 The product build has one application variant and one embedded Python interpreter. There is no parallel Python runtime module or runtime-specific APK flavor.
@@ -28,8 +28,7 @@ The product build has one application variant and one embedded Python interprete
 
 The Official CPython integration targets Android embedded mode and currently packages the upstream CPython 3.15.3 Android distributions for:
 
-- `arm64-v8a`
-- `x86_64`
+- `arm64-v8a` (the only ABI included in distributable APKs; CI rejects x86_64 APK contents)
 
 The Android app packages the required native libraries and standard-library assets. Native initialization and execution cross the Kotlin/C boundary through JNI. A desktop-style system Python executable or system-wide pip installation is not assumed.
 
@@ -41,7 +40,7 @@ The exact archive sources, SHA-256 values, toolchain baseline, ABI requirements,
 - `runtime-manager` coordinates lifecycle through those contracts.
 - `official-cpython-runtime` owns CPython initialization, native execution, output/error capture, and shutdown behavior.
 - Android-facing code depends on stable module interfaces rather than CPython implementation details.
-- `package-manager` validates Android wheel tags and wheel integrity before installing into the app-private runtime home; PyPI resolution and dependency solving remain separate follow-up work.
+- `package-manager` validates Android wheel tags and wheel integrity, resolves PyPI dependencies, downloads compatible wheels, and installs them transactionally into the app-private runtime home (JVM-tested; live PyPI/device installation not yet validated). Upgrade, uninstall, and source-distribution builds remain follow-up work.
 
 Keep modules independently testable. A change to one responsibility should not require unrelated modules to be rewritten.
 
