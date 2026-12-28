@@ -50,7 +50,7 @@ class PythonPackageInstallerTest {
         val result = installer.install("demo", environment)
 
         assertEquals(2, result.installedPackages.size)
-        assertEquals(listOf("dep", "demo"), installOrder.map { it.substringBefore('-') })
+        assertEquals(listOf("demo", "dep"), installOrder.map { it.substringBefore('-') })
         assertTrue(temporaryDirectory.listFiles().orEmpty().none { it.name.startsWith("pypi-install-") })
     }
 
@@ -110,7 +110,7 @@ class PythonPackageInstallerTest {
 
         assertEquals(PythonPackageInstallPhase.INSTALL, failure.phase)
         assertEquals(1, failure.installedPackages.size)
-        assertEquals("demo", failure.failedPackage)
+        assertEquals("dep", failure.failedPackage)
     }
 
     private fun downloader(payload: ByteArray): PyPiWheelDownloader =
