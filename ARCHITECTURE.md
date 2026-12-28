@@ -122,6 +122,15 @@ Implemented: Official CPython 3.15.3 Android library module, ABI-specific JNI li
 Still requiring runtime validation: physical-device loading and execution on supported Android ARM64 devices, standard-library cache behavior across cold starts and app upgrades, stdout/stderr capture, repeated execution, error propagation, shutdown behavior, and 16 KB page-size behavior on supported devices. The distributable APK is ARM64-only; CI explicitly rejects x86_64 APK contents. These are not claimed as passed by a successful compile or APK packaging check.
 
 `OfficialCpythonRuntimeInstrumentedTest` exercises actual Android Instrumentation code for process initialization and competing initialization, standard/native module imports (`sqlite3`, `ssl`, `zlib`, `hashlib`), stdout output including Unicode and NUL characters, Kotlin host callbacks (including callbacks from a Python-created thread and callback failures), serialized concurrent execution with working-directory isolation, Python exceptions, `sys.exit()` handling and continued interpreter use, and cooperative cancellation. The CI workflow compiles the instrumentation APK with `:app:assembleDebugAndroidTest` but does not run it on an emulator or device; these test cases are therefore coverage in source, not passing runtime evidence. The pure-C exception-status helper is separately exercised on the CI host by `scripts/run-native-host-tests.sh`.
+### Known execution-model limitations
+
+These describe the current adapter and are not product guarantees:
+
+- **Buffered output and no stdin:** `sys.stdout` and `sys.stderr` are replaced with in-memory `StringIO` objects for the entire interpreter. Output is returned only after the script finishes; live streaming and `input()` are not supported.
+- **Serialized execution:** a process-wide lock protects execution because stdout/stderr replacement and `chdir` affect process-global state. Concurrent scripts do not execute in parallel.
+- **Persistent namespace:** executions reuse the same `__main__` namespace. Variables and imported modules can persist between runs.
+- **Cooperative cancellation only:** cancellation raises `KeyboardInterrupt` at a Python bytecode boundary. A script blocked inside native code, such as `time.sleep`, socket I/O, or a native extension, cannot be interrupted until that call returns.
+- **Irreversible shutdown:** `shutdown()` waits for a running script and finalizes the interpreter. Reinitialization requires restarting the Android process.
 
 
 ## Android package-management foundation
