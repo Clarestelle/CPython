@@ -176,7 +176,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentDescription = "cpython.terminal.toolbar.status-tools"
             addView(statusView, LinearLayout.LayoutParams(0, dp(36), 1f))
             addView(iconButton(android.R.drawable.ic_menu_recent_history, "cpython.terminal.log") {
-                onReadLog()
+                showLogDialog(outputView, onReadLog, onClearLog)
             }, LinearLayout.LayoutParams(dp(36), dp(36)))
             addView(iconButton(android.R.drawable.ic_menu_delete, "cpython.terminal.clear") {
                 if (onClearOutput != null) onClearOutput.invoke() else outputView.clearTerminal()
