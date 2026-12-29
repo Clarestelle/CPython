@@ -294,6 +294,31 @@ jobs:
             --name cpython-arm64-api34 \
             --package "system-images;android-34;google_apis;arm64-v8a" \
             --device pixel_2
+
+          # 以 avdmanager 回報的實際位置為準，避免 Emulator 搜尋另一個預設目錄。
+          avd_listing="$(avdmanager list avd)"
+          printf '%s\n' "$avd_listing"
+          avd_path="$(printf '%s\n' "$avd_listing" | awk '
+            $1 == "Name:" && $2 == "cpython-arm64-api34" { selected = 1; next }
+            selected && $1 == "Path:" {
+              sub(/^Path:[[:space:]]*/, "")
+              print
+              exit
+            }
+          ')"
+          if [[ -z "$avd_path" || ! -d "$avd_path" ]]; then
+            echo "::error::Created ARM64 AVD path is missing or invalid: ${avd_path:-<empty>}"
+            exit 1
+          fi
+          avd_home="$(dirname "$avd_path")"
+          avd_config="$avd_home/cpython-arm64-api34.ini"
+          if [[ ! -s "$avd_config" ]]; then
+            echo "::error::Created ARM64 AVD configuration is missing or empty: $avd_config"
+            exit 1
+          fi
+          export ANDROID_AVD_HOME="$avd_home"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+
           emulator_bin="$sdk_root/emulator/emulator"
           if [[ ! -x "$emulator_bin" ]]; then
             echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
@@ -313,6 +338,12 @@ jobs:
         run: |
           set -euo pipefail
           sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          avd_home="${ANDROID_AVD_HOME:-}"
+          if [[ -z "$avd_home" || ! -d "$avd_home" || ! -s "$avd_home/cpython-arm64-api34.ini" ]]; then
+            echo "::error::ARM64 AVD home or configuration is missing: ${avd_home:-<empty>}"
+            exit 1
+          fi
+          export ANDROID_AVD_HOME="$avd_home"
           emulator_bin="$sdk_root/emulator/emulator"
           if [[ ! -x "$emulator_bin" ]]; then
             echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
