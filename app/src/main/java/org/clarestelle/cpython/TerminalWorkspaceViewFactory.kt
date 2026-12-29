@@ -149,6 +149,11 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentPadding = 8
         ).apply {
             isEnabled = false
+            background = T.rippleSurface(
+                Color.TRANSPARENT,
+                T.TerminalBorder,
+                dp(T.RADIUS_CONTROL_DP)
+            )
         }
         val runActionRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
