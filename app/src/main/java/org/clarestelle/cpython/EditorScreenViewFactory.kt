@@ -58,10 +58,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.editor.primary-actions"
         }
-        primaryActions.addView(
-            toolbarIcon(android.R.drawable.ic_menu_preferences, "cpython.open-settings", "設定", T.BrandAccent, T.BrandTint, 40, onOpenSettings),
-            LinearLayout.LayoutParams(dp(40), dp(40))
-        )
         editor.documentNameView.apply {
             contentDescription = "cpython.editor.active-document"
             setTextColor(T.BrandAccent)
@@ -97,7 +93,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         }
         val toolsScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
         val toolGroup = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -115,10 +110,6 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
                 marginStart = dp(4)
             })
-            addView(
-                toolbarIcon(android.R.drawable.ic_menu_view, "cpython.open-terminal", "終端機", T.InkToolbar, T.BrandTint, 36, onOpenTerminal),
-                LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(4) }
-            )
         }
         toolsScroll.addView(toolGroup)
         secondaryRow.addView(toolsScroll, LinearLayout.LayoutParams(-2, dp(36)))
