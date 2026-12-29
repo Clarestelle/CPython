@@ -3,10 +3,12 @@
 
 Fails when a workflow
   * uses a third-party action that is not pinned to a 40-hex commit SHA,
-  * uses a floating runner label (``*-latest``),
-  * has no top-level ``permissions:`` block.
+  * uses a floating runner label (\`\`*-latest\`\`),
+  * has no top-level \`\`permissions:\`\` block or uses \`\`permissions: write-all\`\`,
+  * triggers on \`\`pull_request_target\`\` (runs with secrets on untrusted code),
+  * pipes a download straight into a shell (\`\`curl ... | sh\`\`).
 
-Local actions (``./...``) and ``docker://...@sha256:`` references are allowed.
+Local actions (\`\`./...\`\`) and \`\`docker://...@sha256:\`\` references are allowed.
 Usage: check-workflow-pins.py [workflow.yml ...]   (default: .github/workflows/*.yml)
 """
 from __future__ import annotations
@@ -20,6 +22,9 @@ SHA = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
 DOCKER_DIGEST = re.compile(r"^docker://\S+@sha256:[0-9a-f]{64}$")
 RUNS_ON = re.compile(r"^\s*runs-on:\s*(?P<label>\S+)")
 TOP_PERMISSIONS = re.compile(r"^permissions:")
+WRITE_ALL = re.compile(r"^\s*permissions:\s*write-all\b")
+PR_TARGET = re.compile(r"^\s*(pull_request_target)\b")
+PIPE_TO_SHELL = re.compile(r"\b(curl|wget)\b[^\n|]*\|\s*(sudo\s+)?(ba|z|da)?sh\b")
 
 
 def check_text(name: str, text: str) -> list[str]:
@@ -29,6 +34,12 @@ def check_text(name: str, text: str) -> list[str]:
     for number, line in enumerate(text.splitlines(), start=1):
         if line.lstrip().startswith("#"):
             continue
+        if WRITE_ALL.match(line):
+            problems.append(f"{name}:{number}: 'permissions: write-all' is not allowed")
+        if PR_TARGET.match(line):
+            problems.append(f"{name}:{number}: pull_request_target trigger is not allowed")
+        if PIPE_TO_SHELL.search(line):
+            problems.append(f"{name}:{number}: download piped into a shell")
         match = USES.match(line)
         if match:
             ref = match.group("ref").strip("\"'")
@@ -55,7 +66,7 @@ def main(argv: list[str]) -> int:
     for problem in problems:
         print(f"ERROR: {problem}", file=sys.stderr)
     if not problems:
-        print(f"Verified {len(paths)} workflow file(s): SHA-pinned actions, fixed runners, permissions set.")
+        print(f"Verified {len(paths)} workflow file(s): SHA-pinned actions, fixed runners, permissions set, no risky triggers or curl|sh.")
     return 1 if problems else 0
 
 

