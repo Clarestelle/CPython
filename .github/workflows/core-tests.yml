@@ -294,12 +294,16 @@ jobs:
             --name cpython-arm64-api34 \
             --package "system-images;android-34;google_apis;arm64-v8a" \
             --device pixel_2
-          avd_config="$HOME/.android/avd/cpython-arm64-api34.avd/config.ini"
-          if [[ ! -s "$avd_config" ]]; then
-            echo "::error::ARM64 AVD configuration is missing or empty: $avd_config"
+          emulator_bin="$sdk_root/emulator/emulator"
+          if [[ ! -x "$emulator_bin" ]]; then
+            echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
             exit 1
           fi
-          emulator -list-avds | grep -Fxq cpython-arm64-api34
+          if ! "$emulator_bin" -list-avds | grep -Fxq cpython-arm64-api34; then
+            echo "::error::Android Emulator does not list the newly created ARM64 AVD."
+            avdmanager list avd
+            exit 1
+          fi
 
       - name: Run runtime and terminal instrumented tests on ARM64 emulator
         shell: bash
