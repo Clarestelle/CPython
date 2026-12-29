@@ -77,12 +77,12 @@ class LicenseActivity : Activity() {
         return text
     }
 
-    private fun loadThirdPartyNotices(): String = THIRD_PARTY_ASSETS.joinToString("\\n\\n") { (label, path) ->
+    private fun loadThirdPartyNotices(): String = THIRD_PARTY_ASSETS.joinToString("\n\n") { (label, path) ->
         val text = assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
         check(text.isNotBlank()) {
             "Bundled third-party notice asset is empty: $path"
         }
-        "$label\\n$text"
+        "$label\n$text"
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
