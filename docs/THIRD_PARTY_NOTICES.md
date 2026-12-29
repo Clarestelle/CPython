@@ -11,6 +11,22 @@ This document records the licensing baseline for upstream components currently k
 - Redistribution condition to track: retain the PSF license and copyright notice; if distributing a derivative work based on or incorporating Python, include the brief summary of changes to Python required by the license.
 - Important: the CPython source tree includes separately licensed incorporated components. The core PSF license is not a substitute for their individual notices. The full per-file/component inventory for the Android binary's lib*_python.so dependencies and standard-library payload remains a release-clearance task.
 
+## OpenSSL 3.5.10
+
+- Bundled binary evidence: `libcrypto_python.so` identifies itself as OpenSSL 3.5.10 (the binary reports build date 1 Dec 2026); `libssl_python.so` links to the same bundled crypto library.
+- Upstream source: https://github.com/openssl/openssl/tree/openssl-3.5.10
+- License: Apache License 2.0.
+- Full upstream license text: [LICENSE.txt](../third_party/licenses/openssl-3.5.10/LICENSE.txt).
+- The upstream tag is pinned to `openssl-3.5.10`; retain the Apache-2.0 license with the distributed binary.
+
+## SQLite core
+
+- Bundled binary evidence: `libsqlite3_python.so` is present in the official CPython 3.15.3 Android ARM64 distribution.
+- Upstream license statement: SQLite core source code is Public Domain; the upstream notice distinguishes BSD-style build/configuration scripts that do not form part of the SQLite database engine build product.
+- Pinned upstream notice source: https://github.com/sqlite/sqlite/blob/eb562fa8a74a3ab103dba49b5c0f923dc00ee350/LICENSE.md
+- Retained notice: [LICENSE.md](../third_party/licenses/sqlite/LICENSE.md).
+- The exact SQLite version embedded in this Android binary has not yet been independently established; no version is asserted here.
+
 ## FFmpeg 9.1
 
 - Upstream: https://ffmpeg.org/

@@ -42,10 +42,18 @@ class LicenseActivityInstrumentedTest {
         val pluginLicense = context.assets.open(CYCLONEDX_LICENSE_ASSET)
             .bufferedReader(Charsets.UTF_8)
             .use { it.readText() }
+        val opensslLicense = context.assets.open(OPENSSL_LICENSE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        val sqliteNotice = context.assets.open(SQLITE_NOTICE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
         assertTrue("CPython PSF license must be present.", cpythonLicense.contains("Python Software Foundation License Version 2", ignoreCase = true))
         assertTrue("FFmpeg license summary must be present.", ffmpegLicense.contains("GNU Lesser General Public License", ignoreCase = true))
         assertTrue("FFmpeg LGPL full text must be present.", ffmpegFullLicense.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
         assertTrue("CycloneDX Apache license must be present.", pluginLicense.contains("Apache License"))
+        assertTrue("OpenSSL Apache license must be present.", opensslLicense.contains("Apache License") && opensslLicense.contains("Version 2.0"))
+        assertTrue("SQLite Public Domain notice must be present.", sqliteNotice.contains("SQLite Is Public Domain") && sqliteNotice.contains("Public Domain"))
 
         val device = UiDevice.getInstance(instrumentation)
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
@@ -73,6 +81,8 @@ class LicenseActivityInstrumentedTest {
             assertTrue("Legal page must display the CPython PSF license.", displayedLicense.contains("Python Software Foundation License Version 2", ignoreCase = true))
             assertTrue("Legal page must display the FFmpeg LGPL license.", displayedLicense.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
             assertTrue("Legal page must display the CycloneDX Apache license.", displayedLicense.contains("Apache License"))
+            assertTrue("Legal page must display the OpenSSL Apache license.", displayedLicense.contains("OpenSSL 3.5.10") && displayedLicense.contains("Version 2.0"))
+            assertTrue("Legal page must display the SQLite Public Domain notice.", displayedLicense.contains("SQLite Is Public Domain"))
         }
     }
 
@@ -91,6 +101,8 @@ class LicenseActivityInstrumentedTest {
         const val FFMPEG_LICENSE_ASSET = "licenses/ffmpeg-9.1/LICENSE.md"
         const val FFMPEG_FULL_LICENSE_ASSET = "licenses/ffmpeg-9.1/COPYING.LGPLv2.1"
         const val CYCLONEDX_LICENSE_ASSET = "licenses/cyclonedx-gradle-plugin/LICENSE"
+        const val OPENSSL_LICENSE_ASSET = "licenses/openssl-3.5.10/LICENSE.txt"
+        const val SQLITE_NOTICE_ASSET = "licenses/sqlite/LICENSE.md"
         const val LICENSE_CONTENT_DESCRIPTION = "cpython.license.full-text"
     }
 }

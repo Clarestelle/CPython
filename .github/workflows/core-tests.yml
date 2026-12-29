@@ -612,6 +612,8 @@ jobs:
               "assets/licenses/ffmpeg-9.1/LICENSE.md",
               "assets/licenses/ffmpeg-9.1/COPYING.LGPLv2.1",
               "assets/licenses/ffmpeg-9.1/CREDITS",
+              "assets/licenses/openssl-3.5.10/LICENSE.txt",
+              "assets/licenses/sqlite/LICENSE.md",
           )
           with zipfile.ZipFile(apk) as archive:
               names = set(archive.namelist())

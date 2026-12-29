@@ -94,7 +94,9 @@ class LicenseActivity : Activity() {
             "FFmpeg 9.1 — LGPL-2.1-or-later license summary" to "licenses/ffmpeg-9.1/LICENSE.md",
             "FFmpeg 9.1 — GNU LGPL 2.1 full text" to "licenses/ffmpeg-9.1/COPYING.LGPLv2.1",
             "FFmpeg 9.1 — contributor notice" to "licenses/ffmpeg-9.1/CREDITS",
-            "CycloneDX Gradle Plugin 3.6.1 — Apache-2.0" to "licenses/cyclonedx-gradle-plugin/LICENSE"
+            "CycloneDX Gradle Plugin 3.6.1 — Apache-2.0" to "licenses/cyclonedx-gradle-plugin/LICENSE",
+            "OpenSSL 3.5.10 — Apache-2.0" to "licenses/openssl-3.5.10/LICENSE.txt",
+            "SQLite core — Public Domain notice (version not independently identified)" to "licenses/sqlite/LICENSE.md"
         )
     }
 }
