@@ -146,7 +146,6 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             "cpython.terminal.run",
             tint = PROMPT_COLOR,
             action = onRunPython,
-            buttonSize = 40,
             contentPadding = 8,
             showFeedback = true
         ).apply {
@@ -392,8 +391,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         icon: Int,
         description: String,
         tint: Int = MUTED_TEXT_COLOR,
-        buttonSize: Int = 48,
-        contentPadding: Int = 16,
+        contentPadding: Int = 0,
         showFeedback: Boolean = true,
         action: () -> Unit
     ) = ImageButton(activity).apply {
