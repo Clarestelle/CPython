@@ -7,15 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "python_exception_status.h"
+#include "python_execution.h"
 #include "python_host_bridge.h"
 
 static int g_python_initialized = 0;
 static int g_python_finalized = 0;
-static atomic_uint_fast64_t g_next_execution_id = 1;
-static atomic_uint_fast64_t g_active_execution_id = 0;
-static atomic_uint_fast64_t g_cancel_requested_id = 0;
-static atomic_ulong g_active_execution_thread_id = 0;
 
 static void throw_java(JNIEnv *env, const char *message) {
     jclass exception_class = (*env)->FindClass(env, "java/lang/IllegalStateException");
@@ -326,66 +322,13 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         }
         restore_cwd = 1;
     }
-    int exit_code = 0;
-    int was_cancelled = 0;
-    PyObject *io_module = PyImport_ImportModule("io");
-    PyObject *string_io = io_module != NULL ? PyObject_GetAttrString(io_module, "StringIO") : NULL;
-    PyObject *stdout_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
-    PyObject *stderr_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
-    PyObject *original_stdout = PySys_GetObject("stdout");
-    PyObject *original_stderr = PySys_GetObject("stderr");
-    Py_XINCREF(original_stdout);
-    Py_XINCREF(original_stderr);
+    cpython_run_result run;
+    cpython_run_source(code, filename, &run);
 
-    if (stdout_capture == NULL || stderr_capture == NULL ||
-        PySys_SetObject("stdout", stdout_capture) != 0 ||
-        PySys_SetObject("stderr", stderr_capture) != 0) {
-        PyErr_Print();
-        exit_code = 1;
-    } else {
-        PyObject *main_module = PyImport_AddModule("__main__");
-        PyObject *globals = main_module != NULL ? PyModule_GetDict(main_module) : NULL;
-        PyObject *compiled = globals != NULL ? Py_CompileString(code, filename, Py_file_input) : NULL;
-        PyObject *execution = NULL;
-        uint_fast64_t execution_id = 0;
-        if (compiled != NULL) {
-            execution_id = atomic_fetch_add(&g_next_execution_id, 1);
-            /* 記錄真正執行位元碼的執行緒，取消時才能精確投遞到該執行緒。 */
-            atomic_store(&g_active_execution_thread_id, PyThread_get_thread_ident());
-            atomic_store(&g_active_execution_id, execution_id);
-            execution = PyEval_EvalCode(compiled, globals, globals);
-            atomic_store(&g_active_execution_id, 0);
-            atomic_store(&g_active_execution_thread_id, 0);
-            was_cancelled = execution == NULL && execution_id != 0 &&
-                atomic_load(&g_cancel_requested_id) == execution_id &&
-                PyErr_ExceptionMatches(PyExc_KeyboardInterrupt);
-            uint_fast64_t pending_id = execution_id;
-            atomic_compare_exchange_strong(&g_cancel_requested_id, &pending_id, 0);
-        }
-        if (execution == NULL) {
-            /* SystemExit must not reach PyErr_Print(): it would call exit() and kill the app. */
-            exit_code = cpython_consume_exception(was_cancelled);
-        }
-        Py_XDECREF(execution);
-        Py_XDECREF(compiled);
-    }
+    jobjectArray result = create_execution_result(env, run.stdout_value, run.stderr_value, run.exit_code, run.was_cancelled);
 
-    PyObject *stdout_value = stdout_capture != NULL ? PyObject_CallMethod(stdout_capture, "getvalue", NULL) : NULL;
-    PyObject *stderr_value = stderr_capture != NULL ? PyObject_CallMethod(stderr_capture, "getvalue", NULL) : NULL;
-
-    if (original_stdout != NULL) PySys_SetObject("stdout", original_stdout);
-    if (original_stderr != NULL) PySys_SetObject("stderr", original_stderr);
-
-    jobjectArray result = create_execution_result(env, stdout_value, stderr_value, exit_code, was_cancelled);
-
-    Py_XDECREF(stdout_value);
-    Py_XDECREF(stderr_value);
-    Py_XDECREF(stdout_capture);
-    Py_XDECREF(stderr_capture);
-    Py_XDECREF(string_io);
-    Py_XDECREF(io_module);
-    Py_XDECREF(original_stdout);
-    Py_XDECREF(original_stderr);
+    Py_XDECREF(run.stdout_value);
+    Py_XDECREF(run.stderr_value);
     int restore_failed = restore_cwd && chdir(previous_cwd) != 0;
     PyGILState_Release(gil);
     free(code);
@@ -405,32 +348,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_cancelExecution(
     (void)env;
     (void)clazz;
     if (!g_python_initialized || g_python_finalized) return JNI_FALSE;
-    uint_fast64_t active_id = atomic_load(&g_active_execution_id);
-    unsigned long active_thread_id = atomic_load(&g_active_execution_thread_id);
-    if (active_id == 0 || active_thread_id == 0) return JNI_FALSE;
-
-    /* 取得 GIL 後重查，避免執行已結束卻把取消送到過期執行緒 ID。 */
-    PyGILState_STATE gil = PyGILState_Ensure();
-    if (atomic_load(&g_active_execution_id) != active_id ||
-        atomic_load(&g_active_execution_thread_id) != active_thread_id) {
-        PyGILState_Release(gil);
-        return JNI_FALSE;
-    }
-
-    int affected = PyThreadState_SetAsyncExc(active_thread_id, PyExc_KeyboardInterrupt);
-    if (affected == 1) {
-        /* 目標執行緒仍持有 GIL 前，不會先處理非同步例外。 */
-        atomic_store(&g_cancel_requested_id, active_id);
-        PyGILState_Release(gil);
-        return JNI_TRUE;
-    }
-
-    /* 多個執行緒狀態命中時依 CPython API 慣例回滾，避免誤傷其他執行緒。 */
-    if (affected > 1) {
-        (void)PyThreadState_SetAsyncExc(active_thread_id, NULL);
-    }
-    PyGILState_Release(gil);
-    return JNI_FALSE;
+    return cpython_request_cancel() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
