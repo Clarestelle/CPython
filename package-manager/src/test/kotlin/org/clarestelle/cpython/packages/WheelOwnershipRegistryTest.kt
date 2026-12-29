@@ -34,6 +34,20 @@ class WheelOwnershipRegistryTest {
     }
 
     @Test
+    fun persistsInstallTimeFileFingerprints() = withTempDirectory { home ->
+        val registry = WheelOwnershipRegistry(home.toFile())
+        val fingerprint = WheelFileFingerprint("a".repeat(64), 17L)
+        registry.register(
+            "demo==1.0",
+            setOf("site-packages/demo.py"),
+            emptySet(),
+            mapOf("site-packages/demo.py" to fingerprint)
+        )
+        val restored = registry.readAll().single()
+        assertEquals(fingerprint, restored.createdFileFingerprints.getValue("site-packages/demo.py"))
+    }
+
+    @Test
     fun keepsDifferentPackageManifestsSeparateAndReadable() = withTempDirectory { home ->
         val registry = WheelOwnershipRegistry(home.toFile())
         registry.register("first==1.0", setOf("site-packages/first.py"), emptySet())

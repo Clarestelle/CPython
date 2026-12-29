@@ -145,7 +145,14 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
             }
 
             val packageId = normalizeName(prepared.inspection.distribution) + "==" + prepared.inspection.version
-            WheelOwnershipRegistry(home).register(packageId, createdPaths, claimedPaths)
+            val fingerprints = createdPaths.associateWith { path ->
+                val file = resolveInside(home, path)
+                require(file.isFile && file.length() >= 0L) {
+                    "Newly installed wheel file is missing before ownership registration: $file"
+                }
+                WheelFileFingerprint(sha256(file), file.length())
+            }
+            WheelOwnershipRegistry(home).register(packageId, createdPaths, claimedPaths, fingerprints)
 
             return WheelInstallResult(
                 distribution = prepared.inspection.distribution,

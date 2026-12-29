@@ -7,10 +7,13 @@ import java.security.MessageDigest
 import java.util.Properties
 import java.util.UUID
 
+data class WheelFileFingerprint(val sha256: String, val sizeBytes: Long)
+
 data class WheelOwnershipManifest(
     val packageId: String,
     val createdPaths: Set<String>,
-    val claimedPaths: Set<String>
+    val claimedPaths: Set<String>,
+    val createdFileFingerprints: Map<String, WheelFileFingerprint> = emptyMap()
 )
 
 /**
@@ -28,7 +31,8 @@ class WheelOwnershipRegistry(runtimeHome: File) {
     fun register(
         packageId: String,
         createdPaths: Set<String>,
-        claimedPaths: Set<String>
+        claimedPaths: Set<String>,
+        createdFileFingerprints: Map<String, WheelFileFingerprint> = emptyMap()
     ) {
         require(packageId.isNotBlank()) { "Package identity must not be blank." }
         val created = createdPaths.toSet()
@@ -37,13 +41,22 @@ class WheelOwnershipRegistry(runtimeHome: File) {
             "Package ownership manifest contains too many paths."
         }
         (created + claimed).forEach(::validateRelativePath)
+        require(createdFileFingerprints.keys == created) {
+            "Install-time fingerprints must cover exactly the files created by this installation."
+        }
+        createdFileFingerprints.forEach { (path, fingerprint) ->
+            validateRelativePath(path)
+            require(fingerprint.sha256.matches(Regex("[0-9a-f]{64}")) && fingerprint.sizeBytes >= 0L) {
+                "Package ownership fingerprint is invalid: $path"
+            }
+        }
 
         ensureDirectory()
         val destination = manifestFile(packageId)
         val previous = if (destination.exists()) {
             readManifest(destination)
         } else {
-            WheelOwnershipManifest(packageId, emptySet(), emptySet())
+            WheelOwnershipManifest(packageId, emptySet(), emptySet(), emptyMap())
         }
         require(previous.packageId == packageId) {
             "Package ownership manifest identity mismatch: " + destination.absolutePath
@@ -51,10 +64,27 @@ class WheelOwnershipRegistry(runtimeHome: File) {
 
         val mergedCreated = previous.createdPaths + created
         val mergedClaimed = (previous.claimedPaths + claimed) - mergedCreated
+        val mergedFingerprints = previous.createdFileFingerprints + createdFileFingerprints
         saveManifest(
             destination,
-            WheelOwnershipManifest(packageId, mergedCreated, mergedClaimed)
+            WheelOwnershipManifest(packageId, mergedCreated, mergedClaimed, mergedFingerprints)
         )
+    }
+
+    @Synchronized
+    fun remove(packageId: String) {
+        require(packageId.isNotBlank()) { "Package identity must not be blank." }
+        if (!directory.exists()) return
+        ensureDirectory()
+        val manifest = manifestFile(packageId)
+        if (manifest.exists()) {
+            require(manifest.isFile && manifest.canonicalFile.parentFile == directory) {
+                "Package ownership manifest is not a regular file inside its directory: " + manifest.absolutePath
+            }
+            require(manifest.delete() && !manifest.exists()) {
+                "Unable to remove package ownership manifest: " + manifest.absolutePath
+            }
+        }
     }
 
     @Synchronized
@@ -98,6 +128,12 @@ class WheelOwnershipRegistry(runtimeHome: File) {
         properties.setProperty("claimed.count", manifest.claimedPaths.size.toString())
         manifest.claimedPaths.sorted().forEachIndexed { index, path ->
             properties.setProperty("claimed." + index, encodeHex(path))
+        }
+        properties.setProperty("fingerprint.count", manifest.createdFileFingerprints.size.toString())
+        manifest.createdFileFingerprints.toSortedMap().entries.forEachIndexed { index, entry ->
+            properties.setProperty("fingerprint." + index + ".path", encodeHex(entry.key))
+            properties.setProperty("fingerprint." + index + ".sha256", entry.value.sha256)
+            properties.setProperty("fingerprint." + index + ".size", entry.value.sizeBytes.toString())
         }
 
         val temporary = File(directory, destination.name + "." + UUID.randomUUID() + ".tmp")
@@ -155,7 +191,8 @@ class WheelOwnershipRegistry(runtimeHome: File) {
         }
         val properties = Properties()
         FileInputStream(file).use { input -> properties.load(input) }
-        require(properties.getProperty("format")?.toIntOrNull() == FORMAT_VERSION) {
+        val format = properties.getProperty("format")?.toIntOrNull()
+        require(format == LEGACY_FORMAT_VERSION || format == FORMAT_VERSION) {
             "Unsupported package ownership manifest format: " + file.absolutePath
         }
         val packageId = decodeHex(
@@ -170,7 +207,12 @@ class WheelOwnershipRegistry(runtimeHome: File) {
         require(created.intersect(claimed).isEmpty()) {
             "Package ownership manifest marks a path as both created and pre-existing: " + file.absolutePath
         }
-        return WheelOwnershipManifest(packageId, created, claimed)
+        val fingerprints = if (format == LEGACY_FORMAT_VERSION) {
+            emptyMap()
+        } else {
+            readFingerprints(properties, created)
+        }
+        return WheelOwnershipManifest(packageId, created, claimed, fingerprints)
     }
 
     private fun readPathSet(properties: Properties, prefix: String): Set<String> {
@@ -190,6 +232,33 @@ class WheelOwnershipRegistry(runtimeHome: File) {
             }
         }
         return paths
+    }
+
+    private fun readFingerprints(
+        properties: Properties,
+        createdPaths: Set<String>
+    ): Map<String, WheelFileFingerprint> {
+        val count = properties.getProperty("fingerprint.count")?.toIntOrNull()
+            ?: throw IllegalArgumentException("Package ownership manifest has an invalid fingerprint count.")
+        require(count in 0..MAX_PATHS) { "Package ownership manifest fingerprint count is out of range." }
+        val fingerprints = linkedMapOf<String, WheelFileFingerprint>()
+        repeat(count) { index ->
+            val path = decodeHex(properties.getProperty("fingerprint." + index + ".path")
+                ?: throw IllegalArgumentException("Package ownership manifest is missing fingerprint path $index."))
+            validateRelativePath(path)
+            require(path in createdPaths && !fingerprints.containsKey(path)) {
+                "Package ownership manifest has an unexpected or duplicate fingerprint path: $path"
+            }
+            val hash = properties.getProperty("fingerprint." + index + ".sha256")
+                ?: throw IllegalArgumentException("Package ownership manifest is missing fingerprint hash $index.")
+            val size = properties.getProperty("fingerprint." + index + ".size")?.toLongOrNull()
+                ?: throw IllegalArgumentException("Package ownership manifest has an invalid fingerprint size $index.")
+            require(hash.matches(Regex("[0-9a-f]{64}")) && size >= 0L) {
+                "Package ownership manifest contains an invalid fingerprint: $path"
+            }
+            fingerprints[path] = WheelFileFingerprint(hash, size)
+        }
+        return fingerprints
     }
 
     private fun validateRelativePath(path: String) {
@@ -242,7 +311,8 @@ class WheelOwnershipRegistry(runtimeHome: File) {
 
     companion object {
         const val INTERNAL_DIRECTORY_NAME = ".cpython-package-ownership"
-        private const val FORMAT_VERSION = 1
+        private const val LEGACY_FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
         private const val MAX_PATHS = 100_000
         private const val MAX_MANIFEST_BYTES = 16L * 1024 * 1024
     }
