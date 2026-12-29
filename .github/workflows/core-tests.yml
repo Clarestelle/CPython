@@ -301,7 +301,8 @@ jobs:
           avd_path="$(printf '%s\n' "$avd_listing" | awk '
             $1 == "Name:" && $2 == "cpython-arm64-api34" { selected = 1; next }
             selected && $1 == "Path:" {
-              sub(/^Path:[[:space:]]*/, "")
+              $1 = ""
+              sub(/^[[:space:]]+/, "")
               print
               exit
             }
