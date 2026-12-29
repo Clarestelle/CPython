@@ -26,10 +26,16 @@ typedef struct {
 
 /*
  * 執行 source。呼叫時必須持有 GIL。
- * 一定會還原 sys.stdout / sys.stderr 並清除 error indicator；
+ * isolated_globals 為 0 時沿用共用的 __main__（REPL 式，狀態跨次保留）；
+ * 非 0 時使用全新的 globals，不污染也不依賴先前的執行。
+ * 兩種模式都會設定 __file__（來源名稱以 '<' 開頭時除外，例如 "<embedded>"）。
+ * sys.stdin 在執行期間換成空的 StringIO，input() 會得到 EOFError。
+ * 一定會還原 sys.stdout / sys.stderr / sys.stdin 並清除 error indicator；
  * 呼叫端負責 Py_XDECREF result 內的兩個字串。
  */
-static void cpython_run_source(const char *code, const char *filename, cpython_run_result *result) {
+static void cpython_run_source(
+    const char *code, const char *filename, int isolated_globals, cpython_run_result *result
+) {
     result->stdout_value = NULL;
     result->stderr_value = NULL;
     result->exit_code = 0;
@@ -41,17 +47,43 @@ static void cpython_run_source(const char *code, const char *filename, cpython_r
     PyObject *stderr_capture = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
     PyObject *original_stdout = PySys_GetObject("stdout");
     PyObject *original_stderr = PySys_GetObject("stderr");
+    PyObject *original_stdin = PySys_GetObject("stdin");
+    PyObject *stdin_empty = string_io != NULL ? PyObject_CallNoArgs(string_io) : NULL;
     Py_XINCREF(original_stdout);
     Py_XINCREF(original_stderr);
+    Py_XINCREF(original_stdin);
 
     if (stdout_capture == NULL || stderr_capture == NULL ||
         PySys_SetObject("stdout", stdout_capture) != 0 ||
-        PySys_SetObject("stderr", stderr_capture) != 0) {
+        PySys_SetObject("stderr", stderr_capture) != 0 ||
+        stdin_empty == NULL || PySys_SetObject("stdin", stdin_empty) != 0) {
         PyErr_Print();
         result->exit_code = 1;
     } else {
-        PyObject *main_module = PyImport_AddModule("__main__");
-        PyObject *globals = main_module != NULL ? PyModule_GetDict(main_module) : NULL;
+        PyObject *owned_globals = NULL;
+        PyObject *globals = NULL;
+        if (isolated_globals) {
+            owned_globals = PyDict_New();
+            PyObject *name_value = PyUnicode_FromString("__main__");
+            if (owned_globals != NULL &&
+                (name_value == NULL ||
+                 PyDict_SetItemString(owned_globals, "__builtins__", PyEval_GetBuiltins()) != 0 ||
+                 PyDict_SetItemString(owned_globals, "__name__", name_value) != 0)) {
+                Py_CLEAR(owned_globals);
+            }
+            Py_XDECREF(name_value);
+            globals = owned_globals;
+        } else {
+            PyObject *main_module = PyImport_AddModule("__main__");
+            globals = main_module != NULL ? PyModule_GetDict(main_module) : NULL;
+        }
+        if (globals != NULL && filename[0] != '<') {
+            PyObject *file_value = PyUnicode_FromString(filename);
+            if (file_value == NULL || PyDict_SetItemString(globals, "__file__", file_value) != 0) {
+                PyErr_Clear();
+            }
+            Py_XDECREF(file_value);
+        }
         PyObject *compiled = globals != NULL ? Py_CompileString(code, filename, Py_file_input) : NULL;
         PyObject *execution = NULL;
         uint_fast64_t execution_id = 0;
@@ -75,6 +107,7 @@ static void cpython_run_source(const char *code, const char *filename, cpython_r
         }
         Py_XDECREF(execution);
         Py_XDECREF(compiled);
+        Py_XDECREF(owned_globals);
     }
 
     result->stdout_value = stdout_capture != NULL ? PyObject_CallMethod(stdout_capture, "getvalue", NULL) : NULL;
@@ -83,7 +116,11 @@ static void cpython_run_source(const char *code, const char *filename, cpython_r
 
     if (original_stdout != NULL) PySys_SetObject("stdout", original_stdout);
     if (original_stderr != NULL) PySys_SetObject("stderr", original_stderr);
+    /* NULL 代表原本沒有 stdin；PySys_SetObject(..., NULL) 會移除該屬性。 */
+    if (PySys_SetObject("stdin", original_stdin) != 0) PyErr_Clear();
 
+    Py_XDECREF(stdin_empty);
+    Py_XDECREF(original_stdin);
     Py_XDECREF(stdout_capture);
     Py_XDECREF(stderr_capture);
     Py_XDECREF(string_io);

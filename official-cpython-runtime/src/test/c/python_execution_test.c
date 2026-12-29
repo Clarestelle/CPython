@@ -22,7 +22,11 @@ static const char *text_of(PyObject *value) {
 }
 
 static void run(const char *code, cpython_run_result *out) {
-    cpython_run_source(code, "<test>", out);
+    cpython_run_source(code, "<test>", 0, out);
+}
+
+static void run_as(const char *code, const char *name, int isolated, cpython_run_result *out) {
+    cpython_run_source(code, name, isolated, out);
 }
 
 static void release(cpython_run_result *out) {
@@ -79,6 +83,47 @@ int main(void) {
     run("print(shared_value + 1)", &r);
     CHECK(strcmp(text_of(r.stdout_value), "42\n") == 0, "__main__ state persists across runs");
     release(&r);
+
+    run_as("print(__file__)", "/data/work/script.py", 0, &r);
+    CHECK(strcmp(text_of(r.stdout_value), "/data/work/script.py\n") == 0, "__file__ set for real file names");
+    release(&r);
+
+    run_as("print('__file__' in globals() and __file__)", "<embedded>", 0, &r);
+    CHECK(strcmp(text_of(r.stdout_value), "/data/work/script.py\n") == 0,
+          "<embedded> leaves __file__ untouched");
+    release(&r);
+
+    run_as("print(__name__)", "<embedded>", 1, &r);
+    CHECK(strcmp(text_of(r.stdout_value), "__main__\n") == 0, "isolated run has __name__ == __main__");
+    release(&r);
+
+    run_as("print('shared_value' in globals())", "<embedded>", 1, &r);
+    CHECK(strcmp(text_of(r.stdout_value), "False\n") == 0, "isolated globals do not see shared state");
+    release(&r);
+
+    run_as("leaked_from_isolated = 1", "<embedded>", 1, &r);
+    release(&r);
+    run("print('leaked_from_isolated' in globals())", &r);
+    CHECK(strcmp(text_of(r.stdout_value), "False\n") == 0, "isolated run does not pollute __main__");
+    release(&r);
+
+    run("input('? ')", &r);
+    CHECK(r.exit_code == 1 && strstr(text_of(r.stderr_value), "EOFError") != NULL, "input() raises EOFError");
+    release(&r);
+
+    PyObject *stdin_before = PySys_GetObject("stdin");
+    run("pass", &r);
+    CHECK(PySys_GetObject("stdin") == stdin_before, "sys.stdin restored");
+    release(&r);
+
+    /* sys.stdin 原本不存在時，執行後也必須維持不存在。 */
+    Py_INCREF(stdin_before);
+    CHECK(PySys_SetObject("stdin", NULL) == 0, "remove sys.stdin for restoration test");
+    run("pass", &r);
+    CHECK(PySys_GetObject("stdin") == NULL, "missing sys.stdin remains missing after execution");
+    release(&r);
+    CHECK(PySys_SetObject("stdin", stdin_before) == 0, "restore host test stdin");
+    Py_DECREF(stdin_before);
 
     CHECK(cpython_request_cancel() == 0, "cancel while idle is a no-op");
 

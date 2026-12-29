@@ -323,7 +323,7 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_execute(
         restore_cwd = 1;
     }
     cpython_run_result run;
-    cpython_run_source(code, filename, &run);
+    cpython_run_source(code, filename, /* isolated_globals */ 0, &run);
 
     jobjectArray result = create_execution_result(env, run.stdout_value, run.stderr_value, run.exit_code, run.was_cancelled);
 
