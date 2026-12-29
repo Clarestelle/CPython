@@ -45,6 +45,9 @@ class LicenseActivity : Activity() {
             append("以下為隨 APK 一併提供的完整 GNU GPL 第 3 版授權條文。第三方元件仍依各自原始授權條款授權。")
             append("\n\n")
             append(licenseText)
+            append("\n\n\n第三方元件授權與聲明")
+            append("\n\n")
+            append(loadThirdPartyNotices())
         }
         val content = TextView(this).apply {
             contentDescription = "cpython.license.full-text"
@@ -74,9 +77,24 @@ class LicenseActivity : Activity() {
         return text
     }
 
+    private fun loadThirdPartyNotices(): String = THIRD_PARTY_ASSETS.joinToString("\\n\\n") { (label, path) ->
+        val text = assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        check(text.isNotBlank()) {
+            "Bundled third-party notice asset is empty: $path"
+        }
+        "$label\\n$text"
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
         const val PROJECT_LICENSE_ASSET = "licenses/project/LICENSE"
+        private val THIRD_PARTY_ASSETS = listOf(
+            "Official CPython 3.15.3 — PSF-2.0" to "licenses/cpython-3.15.3/LICENSE",
+            "FFmpeg 9.1 — LGPL-2.1-or-later license summary" to "licenses/ffmpeg-9.1/LICENSE.md",
+            "FFmpeg 9.1 — GNU LGPL 2.1 full text" to "licenses/ffmpeg-9.1/COPYING.LGPLv2.1",
+            "FFmpeg 9.1 — contributor notice" to "licenses/ffmpeg-9.1/CREDITS",
+            "CycloneDX Gradle Plugin 3.6.1 — Apache-2.0" to "licenses/cyclonedx-gradle-plugin/LICENSE"
+        )
     }
 }

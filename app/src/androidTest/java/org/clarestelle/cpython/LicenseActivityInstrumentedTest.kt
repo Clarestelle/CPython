@@ -30,6 +30,22 @@ class LicenseActivityInstrumentedTest {
             licenseText.startsWith("GNU GENERAL PUBLIC LICENSE") &&
                 licenseText.contains("Version 3, 29 June 2007")
         )
+        val cpythonLicense = context.assets.open(CPYTHON_LICENSE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        val ffmpegLicense = context.assets.open(FFMPEG_LICENSE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        val ffmpegFullLicense = context.assets.open(FFMPEG_FULL_LICENSE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        val pluginLicense = context.assets.open(CYCLONEDX_LICENSE_ASSET)
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
+        assertTrue("CPython PSF license must be present.", cpythonLicense.contains("Python Software Foundation License Version 2", ignoreCase = true))
+        assertTrue("FFmpeg license summary must be present.", ffmpegLicense.contains("GNU Lesser General Public License", ignoreCase = true))
+        assertTrue("FFmpeg LGPL full text must be present.", ffmpegFullLicense.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
+        assertTrue("CycloneDX Apache license must be present.", pluginLicense.contains("Apache License"))
 
         val device = UiDevice.getInstance(instrumentation)
         ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
@@ -54,6 +70,9 @@ class LicenseActivityInstrumentedTest {
                     displayedLicense.contains("Version 3, 29 June 2007") &&
                     displayedLicense.contains("This program comes with ABSOLUTELY NO WARRANTY.")
             )
+            assertTrue("Legal page must display the CPython PSF license.", displayedLicense.contains("Python Software Foundation License Version 2", ignoreCase = true))
+            assertTrue("Legal page must display the FFmpeg LGPL license.", displayedLicense.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
+            assertTrue("Legal page must display the CycloneDX Apache license.", displayedLicense.contains("Apache License"))
         }
     }
 
@@ -68,6 +87,10 @@ class LicenseActivityInstrumentedTest {
 
     private companion object {
         const val PROJECT_LICENSE_ASSET = "licenses/project/LICENSE"
+        const val CPYTHON_LICENSE_ASSET = "licenses/cpython-3.15.3/LICENSE"
+        const val FFMPEG_LICENSE_ASSET = "licenses/ffmpeg-9.1/LICENSE.md"
+        const val FFMPEG_FULL_LICENSE_ASSET = "licenses/ffmpeg-9.1/COPYING.LGPLv2.1"
+        const val CYCLONEDX_LICENSE_ASSET = "licenses/cyclonedx-gradle-plugin/LICENSE"
         const val LICENSE_CONTENT_DESCRIPTION = "cpython.license.full-text"
     }
 }
