@@ -313,6 +313,19 @@ class MainActivityUiInteractionTest {
         val shellInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
         ) { "Terminal command input was not found." }
+        val historyUp = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.history-up")), 10_000L)
+        ) { "Terminal command history Up action was not found." }
+        val historyDown = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.history-down")), 10_000L)
+        ) { "Terminal command history Down action was not found." }
+        assertTrue(
+            "History Up and Down must remain beside the bottom command input.",
+            historyUp.visibleBounds.centerY() == shellInput.visibleBounds.centerY() &&
+                historyDown.visibleBounds.centerY() == shellInput.visibleBounds.centerY() &&
+                historyUp.visibleBounds.right <= historyDown.visibleBounds.left &&
+                historyDown.visibleBounds.right <= shellInput.visibleBounds.left
+        )
         assertTrue(
             "Terminal command input must retain usable width on the current screen.",
             shellInput.visibleBounds.width() >= device.displayWidth / 5
@@ -395,6 +408,13 @@ class MainActivityUiInteractionTest {
                 Until.hasObject(By.desc("cpython.settings.font-increase")),
                 5_000L
             )
+        )
+        val packageStatus = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.settings.status")), 5_000L)
+        ) { "Package installation status was not found inside Settings." }
+        assertTrue(
+            "Package installation status must be visible in the package management card.",
+            packageStatus.visibleBounds.height() > 0
         )
     }
 }
