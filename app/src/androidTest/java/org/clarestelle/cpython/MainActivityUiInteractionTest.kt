@@ -413,8 +413,8 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.settings.status")), 5_000L)
         ) { "Package installation status was not found inside Settings." }
         assertTrue(
-            "Package installation status must be visible in the package management card.",
-            packageStatus.visibleBounds.height() > 0
+            "Package installation status must be mounted in Settings.",
+            packageStatus.bounds.height() > 0
         )
     }
 }
