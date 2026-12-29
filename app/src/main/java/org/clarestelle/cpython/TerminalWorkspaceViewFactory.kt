@@ -201,7 +201,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             orientation = LinearLayout.VERTICAL
             // 外層 Activity 已提供 8dp 邊界；此處不再加內距，讓 Run 座標與 Editor 完全一致。
             setPadding(dp(8), dp(4), dp(8), dp(6))
-            background = T.TerminalCanvas
+            setBackgroundColor(T.TerminalCanvas)
             addView(header, LinearLayout.LayoutParams(-1, -2))
             addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 topMargin = dp(2)
