@@ -267,17 +267,138 @@ jobs:
       - name: Verify complete project checks
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
+      - name: Install ARM64 Android system image
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk_root" || ! -d "$sdk_root" ]]; then
+            echo "::error::Android SDK root is missing."
+            exit 1
+          fi
+          command -v sdkmanager >/dev/null || {
+            echo "::error::sdkmanager is unavailable on PATH."
+            exit 1
+          }
+          command -v avdmanager >/dev/null || {
+            echo "::error::avdmanager is unavailable on PATH."
+            exit 1
+          }
+          sdkmanager --install "system-images;android-34;google_apis;arm64-v8a"
+          system_image="$sdk_root/system-images/android-34/google_apis/arm64-v8a/system.img"
+          if [[ ! -s "$system_image" ]]; then
+            echo "::error::ARM64 API 34 system image is missing or empty: $system_image"
+            exit 1
+          fi
+          printf 'no\n' | avdmanager create avd --force \
+            --name cpython-arm64-api34 \
+            --package "system-images;android-34;google_apis;arm64-v8a" \
+            --device pixel_2
+          avd_config="$HOME/.android/avd/cpython-arm64-api34.avd/config.ini"
+          if [[ ! -s "$avd_config" ]]; then
+            echo "::error::ARM64 AVD configuration is missing or empty: $avd_config"
+            exit 1
+          fi
+          emulator -list-avds | grep -Fxq cpython-arm64-api34
+
       - name: Run runtime and terminal instrumented tests on ARM64 emulator
-        # x86_64 runner 無法用 KVM 加速 ARM64 guest；首次執行先收集軟體模擬結果。
-        continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
-        with:
-          api-level: 34
-          arch: arm64-v8a
-          target: google_apis
-          disable-animations: true
-          emulator-boot-timeout: 900
-          script: gradle --no-daemon -PcpythonTargetAbi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a :official-cpython-runtime:connectedDebugAndroidTest :terminal-core:connectedDebugAndroidTest
+        shell: bash
+        env:
+          # Android Emulator requires this explicit opt-in for unsupported, very slow TCG mode.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          emulator_bin="$sdk_root/emulator/emulator"
+          if [[ ! -x "$emulator_bin" ]]; then
+            echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
+            exit 1
+          fi
+          emulator_log="$RUNNER_TEMP/cpython-arm64-emulator.log"
+          "$emulator_bin" -avd cpython-arm64-api34 \
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
+            -accel off >"$emulator_log" 2>&1 &
+          emulator_pid=$!
+          cleanup_emulator() {
+            kill "$emulator_pid" 2>/dev/null || true
+            wait "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup_emulator EXIT
+
+          deadline=$((SECONDS + 900))
+          booted=0
+          until (( SECONDS >= deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::ARM64 emulator exited before boot completed."
+              cat "$emulator_log"
+              exit 1
+            fi
+            device_state="$(adb devices | awk '$1 == "emulator-5554" { print $2 }')"
+            if [[ "$device_state" == "device" ]]; then
+              boot_status="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+              if [[ "$boot_status" == "1" ]]; then
+                booted=1
+                break
+              fi
+            fi
+            sleep 5
+          done
+          if (( booted != 1 )); then
+            echo "::error::ARM64 emulator did not finish booting within 900 seconds."
+            cat "$emulator_log"
+            exit 1
+          fi
+
+          device_abi="$(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
+          device_api="$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')"
+          printf 'Booted emulator ABI=%s API=%s\n' "$device_abi" "$device_api"
+          if [[ "$device_abi" != "arm64-v8a" || "$device_api" != "34" ]]; then
+            echo "::error::Unexpected emulator target; ARM64 API 34 is required."
+            adb -s emulator-5554 shell getprop ro.product.cpu.abilist || true
+            cat "$emulator_log"
+            exit 1
+          fi
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
+
+          gradle --no-daemon -PcpythonTargetAbi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a \
+            :official-cpython-runtime:connectedDebugAndroidTest \
+            :terminal-core:connectedDebugAndroidTest
+
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          modules = ("official-cpython-runtime", "terminal-core")
+          total_tests = 0
+          total_failures = 0
+          for module in modules:
+              root = Path(module) / "build/outputs/androidTest-results/connected/debug"
+              reports = sorted(root.rglob("*.xml")) if root.is_dir() else []
+              if not reports:
+                  raise SystemExit(f"ERROR: No instrumentation XML reports found for {module}: {root}")
+              tests = failures = 0
+              for report in reports:
+                  if not report.is_file() or report.stat().st_size <= 0:
+                      raise SystemExit(f"ERROR: Empty instrumentation report: {report}")
+                  document = ET.parse(report).getroot()
+                  cases = document.findall(".//testcase")
+                  tests += len(cases)
+                  failures += sum(
+                      1 for case in cases
+                      if case.find("failure") is not None or case.find("error") is not None
+                  )
+              if tests == 0:
+                  raise SystemExit(f"ERROR: Instrumentation reports for {module} contain zero test cases.")
+              print(f"{module}: {tests} instrumented tests, {failures} failures, {len(reports)} XML reports")
+              total_tests += tests
+              total_failures += failures
+          if total_failures:
+              raise SystemExit(f"ERROR: {total_failures} ARM64 instrumentation test failures.")
+          print(f"ARM64 instrumentation verified: {total_tests} tests passed across {len(modules)} modules.")
+          PY
       - name: Generate and verify Gradle dependency SBOM
         shell: bash
         run: |
