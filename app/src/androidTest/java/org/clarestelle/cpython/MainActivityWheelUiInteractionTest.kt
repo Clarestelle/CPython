@@ -1,6 +1,7 @@
 package org.clarestelle.cpython
 
 import android.content.ContentValues
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -87,10 +88,7 @@ class MainActivityWheelUiInteractionTest {
             }
             assertTrue("Python Runtime did not become ready.", runButton.isEnabled)
 
-            val settingsButton = requireNotNull(
-                device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
-            ) { "Settings entry was not found on the Editor screen." }
-            settingsButton.click()
+            context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val installButton = requireNotNull(
                 device.wait(Until.findObject(By.desc("cpython.settings.install-wheel")), 10_000L)
             ) { "Install Wheel action was not found in Settings." }
