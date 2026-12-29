@@ -41,8 +41,8 @@ class WheelOwnershipRegistry(runtimeHome: File) {
             "Package ownership manifest contains too many paths."
         }
         (created + claimed).forEach(::validateRelativePath)
-        require(createdFileFingerprints.keys == created) {
-            "Install-time fingerprints must cover exactly the files created by this installation."
+        require(createdFileFingerprints.keys.all { it in created }) {
+            "Install-time fingerprints may only reference files created by this installation."
         }
         createdFileFingerprints.forEach { (path, fingerprint) ->
             validateRelativePath(path)

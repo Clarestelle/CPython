@@ -56,6 +56,7 @@ class WheelOwnershipRegistryTest {
         val manifests = registry.readAll().associateBy { it.packageId }
         assertEquals(setOf("first==1.0", "second==2.0"), manifests.keys)
         assertTrue("site-packages/first.py" in manifests.getValue("first==1.0").createdPaths)
+        assertTrue(manifests.getValue("first==1.0").createdFileFingerprints.isEmpty())
         assertTrue("site-packages/first.py" in manifests.getValue("second==2.0").claimedPaths)
     }
 
