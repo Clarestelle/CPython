@@ -74,41 +74,53 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
         with:
           gradle-version: "8.14.3"
-      - name: Download and verify official CPython ARM64 distribution
+      - name: Prepare both official CPython ABI prefixes required by Gradle
         shell: bash
         run: |
           set -euo pipefail
-          archive="build/official-cpython/downloads/python-3.15.3-arm64-v8a.tar.gz"
-          destination="build/official-cpython/extracted/arm64-v8a"
-          mkdir -p "$(dirname "$archive")" "$destination"
-          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 \
-            "https://www.python.org/ftp/python/3.15.3/python-3.15.3-aarch64-linux-android.tar.gz" \
-            --output "$archive"
-          if [[ ! -s "$archive" ]]; then
-            echo "::error::Official CPython ARM64 archive is missing or empty: $archive"
-            exit 1
-          fi
-          printf '%s  %s\n' \
-            "d15c5fd798d5e159754a75ac7a20af3915a6204f2afa49fbc82b49eb367dbdeb" \
-            "$archive" | shasum --check --strict
-          tar --extract --gzip --file "$archive" --directory "$destination" \
-            --no-same-owner --no-same-permissions
-          prefix="$destination/prefix"
-          for required in \
-            "$prefix/include/python3.15/Python.h" \
-            "$prefix/lib/libpython3.15.so" \
-            "$prefix/lib/python3.15/os.py"; do
-            if [[ ! -s "$required" ]]; then
-              echo "::error::Required CPython ARM64 file missing or empty: $required"
+          mkdir -p build/official-cpython/downloads build/official-cpython/extracted
+          for abi in arm64-v8a x86_64; do
+            case "$abi" in
+              arm64-v8a)
+                archive_url="https://www.python.org/ftp/python/3.15.3/python-3.15.3-aarch64-linux-android.tar.gz"
+                archive_sha256="d15c5fd798d5e159754a75ac7a20af3915a6204f2afa49fbc82b49eb367dbdeb"
+                sysconfig_trip="aarch64-linux-android"
+                ;;
+              x86_64)
+                archive_url="https://www.python.org/ftp/python/3.15.3/python-3.15.3-x86_64-linux-android.tar.gz"
+                archive_sha256="afa3a725a5ac5855b266d2da4e81b83971dcd85a064c42c5409943c2827d3350"
+                sysconfig_trip="x86_64-linux-android"
+                ;;
+            esac
+            archive="build/official-cpython/downloads/python-3.15.3-$abi.tar.gz"
+            destination="build/official-cpython/extracted/$abi"
+            mkdir -p "$destination"
+            curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 \
+              "$archive_url" --output "$archive"
+            if [[ ! -s "$archive" ]]; then
+              echo "::error::Official CPython $abi archive is missing or empty: $archive"
               exit 1
             fi
+            printf '%s  %s\n' "$archive_sha256" "$archive" | shasum --check --strict
+            tar --extract --gzip --file "$archive" --directory "$destination" \
+              --no-same-owner --no-same-permissions
+            prefix="$destination/prefix"
+            for required in \
+              "$prefix/include/python3.15/Python.h" \
+              "$prefix/lib/libpython3.15.so" \
+              "$prefix/lib/python3.15/os.py"; do
+              if [[ ! -s "$required" ]]; then
+                echo "::error::Required CPython $abi file missing or empty: $required"
+                exit 1
+              fi
+            done
+            sysconfig="$prefix/lib/python3.15/_sysconfigdata_*_android_$sysconfig_trip.py"
+            compgen -G "$sysconfig" >/dev/null || {
+              echo "::error::Android CPython sysconfigdata is missing for $abi."
+              exit 1
+            }
+            echo "Verified official CPython 3.15.3 $abi archive and extracted prefix."
           done
-          sysconfig="$prefix/lib/python3.15/_sysconfigdata_*_android_aarch64-linux-android.py"
-          compgen -G "$sysconfig" >/dev/null || {
-            echo "::error::Android ARM64 CPython sysconfigdata is missing."
-            exit 1
-          }
-          echo "Verified official CPython 3.15.3 ARM64 archive and extracted prefix."
       - name: Create and verify ARM64 API 34 AVD
         shell: bash
         run: |
