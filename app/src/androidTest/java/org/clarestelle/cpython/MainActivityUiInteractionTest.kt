@@ -103,9 +103,12 @@ class MainActivityUiInteractionTest {
             "The separate history document strip must not exist.",
             device.wait(Until.gone(By.desc("cpython.editor.document-tabs")), 2_000L)
         )
+        val editorStatus = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.editor.status")), 10_000L)
+        ) { "Python Runtime status was not mounted in the Editor toolbar." }
         assertTrue(
-            "Python Runtime status must not occupy the Editor screen.",
-            device.wait(Until.gone(By.desc("cpython.editor.status")), 2_000L)
+            "Python Runtime status must remain visible on the Editor screen.",
+            editorStatus.visibleBounds.height() > 0
         )
         assertTrue(
             "No individual history filename tabs may remain visible.",
@@ -144,26 +147,31 @@ class MainActivityUiInteractionTest {
         val saveAction = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
         ) { "Save-file action was not found." }
-        val expectedToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedFileToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedTerminalToolSizePx = (36f * context.resources.displayMetrics.density).toInt()
         val expectedGapPx = (16f * context.resources.displayMetrics.density).toInt()
-        val expectedRowHeightPx = (24f * context.resources.displayMetrics.density).toInt()
+        val expectedRowHeightPx = (38f * context.resources.displayMetrics.density).toInt()
         assertTrue(
-            "The lower toolbar row must retain the full 24dp tool height.",
+            "The lower toolbar row must retain the supplied 38dp row height.",
             kotlin.math.abs(secondaryRow.visibleBounds.height() - expectedRowHeightPx) <= 2
         )
-        listOf(newDocument, openAction, saveAction, terminalAction).forEach { action ->
+        listOf(newDocument, openAction, saveAction).forEach { action ->
             assertTrue(
-                "Every lower-row touch target must be vertically centered on the toolbar row.",
+                "File actions must remain vertically centered on the lower toolbar row.",
                 kotlin.math.abs(action.visibleBounds.centerY() - secondaryRow.visibleBounds.centerY()) <= 1
             )
             assertTrue(
-                "Every lower-row tool, including Terminal, must remain visible with a 24dp touch target.",
-                action.visibleBounds.top <= secondaryRow.visibleBounds.top &&
-                    action.visibleBounds.bottom >= secondaryRow.visibleBounds.bottom &&
-                    kotlin.math.abs(action.visibleBounds.height() - expectedToolSizePx) <= 2 &&
-                    kotlin.math.abs(action.visibleBounds.width() - expectedToolSizePx) <= 2
+                "New, Open, and Save must retain their 24dp targets.",
+                kotlin.math.abs(action.visibleBounds.height() - expectedFileToolSizePx) <= 2 &&
+                    kotlin.math.abs(action.visibleBounds.width() - expectedFileToolSizePx) <= 2
             )
         }
+        assertTrue(
+            "Terminal must retain its supplied 36dp touch target.",
+            kotlin.math.abs(terminalAction.visibleBounds.height() - expectedTerminalToolSizePx) <= 2 &&
+                kotlin.math.abs(terminalAction.visibleBounds.width() - expectedTerminalToolSizePx) <= 2 &&
+                kotlin.math.abs(terminalAction.visibleBounds.centerY() - secondaryRow.visibleBounds.centerY()) <= 1
+        )
         assertTrue(
             "New, Open, Save, and Terminal must all remain visible in that order on the lower row.",
             newDocument.visibleBounds.right <= openAction.visibleBounds.left &&
@@ -256,10 +264,10 @@ class MainActivityUiInteractionTest {
         val terminalRun = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.run")), 10_000L)
         ) { "Terminal did not expose its own Python execution button." }
-        val expectedRunSizePx = (24f * context.resources.displayMetrics.density).toInt()
-        val expectedRunRightInsetPx = (16f * context.resources.displayMetrics.density).toInt()
+        val expectedRunSizePx = (40f * context.resources.displayMetrics.density).toInt()
+        val expectedRunRightInsetPx = (8f * context.resources.displayMetrics.density).toInt()
         assertTrue(
-            "Terminal Run must use the same 24dp button size and right alignment as Editor Run.",
+            "Terminal Run must use the supplied 40dp touch target and right alignment.",
             kotlin.math.abs(terminalRun.visibleBounds.width() - expectedRunSizePx) <= 2 &&
                 kotlin.math.abs(terminalRun.visibleBounds.height() - expectedRunSizePx) <= 2 &&
                 device.displayWidth - terminalRun.visibleBounds.right >= expectedRunRightInsetPx - 2 &&

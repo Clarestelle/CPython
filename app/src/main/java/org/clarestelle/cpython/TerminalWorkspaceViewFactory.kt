@@ -23,6 +23,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
 
 /** Terminal UI contract; it exposes neither editor state nor code-editing controls. */
 internal data class TerminalWorkspaceViews(
@@ -50,7 +51,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             textSize = 13f
             text = ""
             hint = activity.getString(R.string.output_placeholder)
-            setTextColor(OUTPUT_TEXT_COLOR)
+            setTextColor(T.TerminalOutput)
             setPadding(dp(8), dp(8), dp(8), dp(8))
             setTextIsSelectable(true)
             background = null
@@ -59,7 +60,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             isFillViewport = true
             isVerticalScrollBarEnabled = true
             clipToPadding = false
-            setBackgroundColor(OUTPUT_BACKGROUND)
+            background = T.roundedSurface(T.TerminalSurface, T.TerminalBorder, dp(12), 1)
             addView(outputView, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -72,8 +73,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
             contentDescription = "cpython.terminal.command"
             hint = "輸入 Shell 命令"
-            setHintTextColor(MUTED_TEXT_COLOR)
-            textSize = 14f
+            setHintTextColor(T.TerminalMuted)
+            textSize = 13.5f
             setTextColor(Color.WHITE)
             setPadding(dp(12), dp(9), dp(12), dp(9))
             background = null
@@ -123,18 +124,23 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val commandRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, 0)
+            background = T.roundedSurface(T.TerminalSurface, T.TerminalBorder, dp(12), 1)
+            setPadding(dp(4), dp(4), dp(6), dp(4))
+            addView(iconButton(android.R.drawable.arrow_up_float, "cpython.terminal.history-up") {
+                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(34), dp(36)))
+            addView(iconButton(android.R.drawable.arrow_down_float, "cpython.terminal.history-down") {
+                commandHistory.next()?.let(::setCommandInput)
+            }, LinearLayout.LayoutParams(dp(34), dp(36)))
             addView(TextView(activity).apply {
                 text = "$"
                 typeface = Typeface.MONOSPACE
-                textSize = 18f
-                setTextColor(PROMPT_COLOR)
+                textSize = 17f
+                setTextColor(T.TerminalPrompt)
                 gravity = Gravity.CENTER
-            }, LinearLayout.LayoutParams(dp(28), dp(48)))
-            addView(terminalCommandInput, LinearLayout.LayoutParams(
-                0, dp(48), 1f
-            ).apply { marginEnd = dp(4) })
-            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(dp(24), dp(38)))
+            addView(terminalCommandInput, LinearLayout.LayoutParams(0, dp(42), 1f))
+            addView(sendTerminalCommandButton, LinearLayout.LayoutParams(dp(38), dp(36)))
         }
 
         // Python Runtime 狀態與 Terminal 工具位於執行入口下方。
@@ -142,7 +148,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             text = "正在初始化 Python…"
             contentDescription = "cpython.terminal.status"
             textSize = 13f
-            setTextColor(MUTED_TEXT_COLOR)
+            setTextColor(T.TerminalPrompt)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(2), dp(4), dp(2))
             background = null
@@ -153,68 +159,49 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             "cpython.terminal.run",
             tint = PROMPT_COLOR,
             action = onRunPython,
-            buttonSize = 24,
-            contentPadding = 2,
-            showFeedback = false
+            buttonSize = 40,
+            contentPadding = 8,
+            showFeedback = true
         ).apply {
             isEnabled = false
         }
         val runActionRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            addView(FrameLayout(activity).apply {
-                addView(runPythonButton, FrameLayout.LayoutParams(
-                    dp(24), dp(24), Gravity.CENTER
-                ))
-            }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(activity).apply {
+                text = "終端機"
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(T.TerminalInk)
+                setPadding(dp(6), 0, 0, 0)
+                gravity = Gravity.CENTER_VERTICAL
+            }, LinearLayout.LayoutParams(0, dp(40), 1f))
+            addView(runPythonButton, LinearLayout.LayoutParams(dp(40), dp(40)))
         }
 
-        // Python 狀態與 Terminal 工具整列下移，為右上角執行入口保留獨立列。
         val statusToolsRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.terminal.toolbar.status-tools"
-            addView(statusView, LinearLayout.LayoutParams(0, dp(48), 1f))
-            addView(iconButton(
-                android.R.drawable.ic_media_previous,
-                "cpython.terminal.history-up"
-            ) {
-                commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            addView(iconButton(
-                android.R.drawable.ic_media_next,
-                "cpython.terminal.history-down"
-            ) {
-                commandHistory.next()?.let(::setCommandInput)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            // 分享入口改為日誌；清空與複製集中在日誌對話框底部。
-            addView(iconButton(
-                android.R.drawable.ic_menu_recent_history,
-                "cpython.terminal.log"
-            ) {
+            addView(statusView, LinearLayout.LayoutParams(0, dp(36), 1f))
+            addView(iconButton(android.R.drawable.ic_menu_recent_history, "cpython.terminal.log") {
                 showLogDialog(outputView, onReadLog, onClearLog)
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
-            // 保留獨立的清空輸出入口；不必先打開日誌對話框。
-            addView(iconButton(
-                android.R.drawable.ic_menu_delete,
-                "cpython.terminal.clear"
-            ) {
-                if (onClearOutput != null) onClearOutput.invoke()
-                else outputView.clearTerminal()
-            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }, LinearLayout.LayoutParams(dp(36), dp(36)))
+            addView(iconButton(android.R.drawable.ic_menu_delete, "cpython.terminal.clear") {
+                if (onClearOutput != null) onClearOutput.invoke() else outputView.clearTerminal()
+            }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(2) })
         }
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             contentDescription = "cpython.terminal.toolbar"
-            addView(runActionRow, LinearLayout.LayoutParams(-1, dp(40)))
-            addView(statusToolsRow, LinearLayout.LayoutParams(-1, dp(48)))
+            addView(runActionRow, LinearLayout.LayoutParams(-1, dp(44)))
+            addView(statusToolsRow, LinearLayout.LayoutParams(-1, dp(38)))
         }
         val panel = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // 外層 Activity 已提供 8dp 邊界；此處不再加內距，讓 Run 座標與 Editor 完全一致。
-            setPadding(0, 0, 0, dp(4))
-            // 終端機工作區透明，背景由 Activity 根視圖統一提供。
-            background = null
+            setPadding(dp(8), dp(4), dp(8), dp(6))
+            background = T.TerminalCanvas
             addView(header, LinearLayout.LayoutParams(-1, -2))
             addView(outputScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply {
                 topMargin = dp(2)
@@ -462,8 +449,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         val PANEL_BACKGROUND = Color.TRANSPARENT
         val OUTPUT_BACKGROUND = Color.TRANSPARENT
         val INPUT_BACKGROUND = Color.TRANSPARENT
-        val OUTPUT_TEXT_COLOR = Color.rgb(220, 230, 240)
-        val MUTED_TEXT_COLOR = Color.rgb(145, 161, 179)
-        val PROMPT_COLOR = Color.rgb(115, 210, 160)
+        val OUTPUT_TEXT_COLOR = T.TerminalOutput
+        val MUTED_TEXT_COLOR = T.TerminalMuted
+        val PROMPT_COLOR = T.TerminalPrompt
     }
 }

@@ -1,14 +1,19 @@
 package org.clarestelle.cpython
 
 import android.app.Activity
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.text.TextUtils
 import android.view.Gravity
-import android.widget.ImageButton
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
 
 internal data class EditorScreenViews(
     val root: LinearLayout,
@@ -20,7 +25,7 @@ internal data class EditorScreenViews(
     val documentNameView: TextView
 )
 
-/** 精簡的獨立編輯器畫面；終端機與進階工具不佔用編輯空間。 */
+/** 使用提供的 Editor 版型，保留既有設定、終端機與檔案操作入口。 */
 internal class EditorScreenViewFactory(private val activity: Activity) {
     fun create(
         onRunClick: () -> Unit,
@@ -35,9 +40,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
     ): EditorScreenViews {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            // 減少外圍留白，把可用高度留給編輯器。
-            setPadding(dp(8), 0, dp(8), 0)
-            setBackgroundColor(Color.rgb(247, 244, 239))
+            setPadding(dp(10), dp(4), dp(10), dp(6))
+            setBackgroundColor(T.CanvasPaper)
         }
         val editor = EditorWorkspaceViewFactory(activity).create(
             onRunClick = onRunClick,
@@ -48,125 +52,113 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onDocumentExists = onDocumentExists,
             onInstallPackage = onInstallPackage
         )
-        // 第二列專放編輯工具，靠右排列，避免擠壓設定與檔名。
-        val toolbarActions = LinearLayout(activity).apply {
-            // 限制圖示繪製在工具列範圍內，避免上下溢出。
-            clipChildren = true
-            clipToPadding = true
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            contentDescription = "cpython.editor.secondary-actions"
-        }
-        // 第一列只保留設定與目前檔名，避免工具按鈕與設定區重疊。
+
         val primaryActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.editor.primary-actions"
-            // 主列高度縮為 40dp；實際按鈕與觸控區維持 24dp。
-            addView(primaryActionSlot(toolbarIcon(
-                android.R.drawable.ic_menu_preferences,
-                "cpython.open-settings",
-                "設定",
-                action = onOpenSettings
-            )), LinearLayout.LayoutParams(dp(40), dp(40)))
-            addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(40), 1f))
-            // 執行按鈕與設定同列，固定在上列最右側。
-            addView(primaryActionSlot(editor.runButton), LinearLayout.LayoutParams(dp(40), dp(40)))
         }
-        val toolbar = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            // 次列維持 24dp，確保工具按鈕完整顯示。
-            clipChildren = true
-            clipToPadding = true
-            setBackgroundColor(Color.rgb(247, 244, 239))
-            addView(primaryActions, LinearLayout.LayoutParams(-1, dp(40)))
-            addView(toolbarActions, LinearLayout.LayoutParams(-1, dp(24)))
+        primaryActions.addView(
+            toolbarIcon(android.R.drawable.ic_menu_preferences, "cpython.open-settings", "設定", T.BrandAccent, T.BrandTint, 40, onOpenSettings),
+            LinearLayout.LayoutParams(dp(40), dp(40))
+        )
+        editor.documentNameView.apply {
+            contentDescription = "cpython.editor.active-document"
+            setTextColor(T.BrandAccent)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(6), 0, dp(8), 0)
         }
-        // 主列 40dp、次列 24dp；工具列總高 64dp，底部留白交還編輯區。
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(64)))
+        primaryActions.addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(40), 1f))
+        editor.runButton.apply {
+            contentDescription = "cpython.run"
+            imageTintList = ColorStateList.valueOf(T.BrandAccent)
+            background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(T.RADIUS_CONTROL_DP))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        primaryActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(40), dp(40)))
+        root.addView(primaryActions, LinearLayout.LayoutParams(-1, dp(44)))
 
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
             contentDescription = "cpython.editor.status"
-            textSize = 12f
-            setTextColor(Color.rgb(72, 99, 79))
-            maxLines = 2
+            textSize = 11.5f
+            setTextColor(T.StatusReadyLight)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(2), dp(4), dp(2))
-            background = null
+            setPadding(dp(6), 0, dp(8), 0)
         }
-        // 執行狀態列不再佔用編輯區高度；執行結果與耗時改由 Terminal 顯示。
-        // 次列按鈕維持 24dp；保留原有 16dp 工具間距。
-        toolbarActions.addView(editor.fileActions, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, dp(24)
-        ))
-        // 常用符號開關與檔案操作同列；面板內容仍屬編輯器，不會進入 Terminal。
-        toolbarActions.addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            marginStart = dp(16)
-        })
-        toolbarActions.addView(toolbarIcon(
-            android.R.drawable.ic_menu_view,
-            "cpython.open-terminal",
-            "終端機",
-            action = onOpenTerminal
-        ), LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            // 恢復終端機按鈕與前一工具的 16dp 水平間距。
-            marginStart = dp(16)
-        })
-        root.addView(editor.panel, LinearLayout.LayoutParams(-1, 0, 1f))
+        val secondaryRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            contentDescription = "cpython.editor.secondary-actions"
+            addView(statusView, LinearLayout.LayoutParams(0, dp(36), 1f))
+        }
+        val toolsScroll = HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val toolGroup = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(editor.fileActions)
+            editor.symbolToggleButton.apply {
+                setImageResource(R.drawable.ic_keyboard_symbols)
+                imageTintList = ColorStateList.valueOf(T.InkToolbar)
+                background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(T.RADIUS_CHIP_DP))
+                minimumWidth = dp(36)
+                minimumHeight = dp(36)
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) tooltipText = "常用符號鍵盤"
+            }
+            addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
+                marginStart = dp(4)
+            })
+            addView(
+                toolbarIcon(android.R.drawable.ic_menu_view, "cpython.open-terminal", "終端機", T.InkToolbar, T.BrandTint, 36, onOpenTerminal),
+                LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(4) }
+            )
+        }
+        toolsScroll.addView(toolGroup)
+        secondaryRow.addView(toolsScroll, LinearLayout.LayoutParams(-2, dp(36)))
+        root.addView(secondaryRow, LinearLayout.LayoutParams(-1, dp(38)))
 
-        // 保留舊 Activity 狀態介面相容性；輸出由 TerminalSessionCoordinator 統一持有。
+        root.addView(View(activity).apply { setBackgroundColor(T.Hairline) },
+            LinearLayout.LayoutParams(-1, 1).apply {
+                topMargin = dp(2)
+                bottomMargin = dp(6)
+            })
+        val editorFrame = FrameLayout(activity).apply {
+            background = T.roundedSurface(T.SurfaceCard, T.Hairline, dp(T.RADIUS_CARD_DP), 1)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            addView(editor.panel, FrameLayout.LayoutParams(-1, -1))
+        }
+        root.addView(editorFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+
         val legacyOutput = TextView(activity).apply {
             contentDescription = "cpython.editor.output.legacy"
-            visibility = android.view.View.GONE
+            visibility = View.GONE
         }
-        return EditorScreenViews(
-            root = root,
-            statusView = statusView,
-            sourceEditor = editor.sourceEditor,
-            runButton = editor.runButton,
-            installWheelButton = editor.installWheelButton,
-            executionOutputView = legacyOutput,
-            documentNameView = editor.documentNameView
-        )
-    }
-
-    private fun primaryActionSlot(button: ImageButton) = FrameLayout(activity).apply {
-        // 40dp 主列槽內置中 24dp 按鈕，避免多餘高度。
-        addView(button, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+        return EditorScreenViews(root, statusView, editor.sourceEditor, editor.runButton,
+            editor.installWheelButton, legacyOutput, editor.documentNameView)
     }
 
     private fun toolbarIcon(
-        icon: Int,
-        description: String,
-        tooltip: String,
-        action: () -> Unit
+        icon: Int, description: String, tooltip: String,
+        tint: Int, ripple: Int, size: Int, action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
-        imageTintList = android.content.res.ColorStateList.valueOf(Color.rgb(75, 67, 79))
+        imageTintList = ColorStateList.valueOf(tint)
         contentDescription = description
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            tooltipText = tooltip
-        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) tooltipText = tooltip
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        // 主次列按鈕均維持 24dp 本體與觸控範圍。
-        val buttonSize = 24
-        val contentPadding = 2
-        setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
-        minimumWidth = dp(buttonSize)
-        minimumHeight = dp(buttonSize)
-        // 不顯示按壓動畫，保留原本點擊事件。
-        background = null
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        minimumWidth = dp(size)
+        minimumHeight = dp(size)
+        background = T.rippleSurface(Color.TRANSPARENT, ripple, dp(T.RADIUS_CONTROL_DP))
         setOnClickListener { action() }
     }
 
-    private fun roundedSurface(fillColor: Int, radius: Int) =
-        android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            setColor(fillColor)
-            cornerRadius = radius.toFloat()
-        }
-
-    private fun dp(value: Int): Int =
-        (value * activity.resources.displayMetrics.density).toInt()
+    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
 }

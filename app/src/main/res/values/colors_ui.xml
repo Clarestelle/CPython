@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cpython_canvas_paper">#F7F4EF</color>
+    <color name="cpython_surface_card">#FFFFFF</color>
+    <color name="cpython_symbol_bar">#EFEBE6</color>
+    <color name="cpython_settings_status_bg">#FFFDFA</color>
+    <color name="cpython_hairline">#E4DED5</color>
+    <color name="cpython_brand_accent">#695277</color>
+    <color name="cpython_launcher_plum">#30283B</color>
+    <color name="cpython_ink_primary">#372F3A</color>
+    <color name="cpython_ink_muted">#847984</color>
+    <color name="cpython_terminal_canvas">#141B24</color>
+    <color name="cpython_terminal_surface">#1C2633</color>
+    <color name="cpython_terminal_output">#DCE6F0</color>
+    <color name="cpython_terminal_muted">#91A1B3</color>
+    <color name="cpython_terminal_prompt">#73D2A0</color>
+</resources>
