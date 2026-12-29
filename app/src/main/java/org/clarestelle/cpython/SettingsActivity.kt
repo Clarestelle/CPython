@@ -1,4 +1,12 @@
 package org.clarestelle.cpython
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
+import org.clarestelle.cpython.ui.CpythonDesignTokens.dp
+import android.widget.Toolbar
+import android.widget.Switch
+import android.widget.ScrollView
+import android.os.Build
+import android.graphics.Typeface
+import android.graphics.Color
 
 import android.app.Activity
 import android.content.Intent
@@ -32,39 +40,55 @@ class SettingsActivity : Activity() {
     }
 
     private fun buildSettings() {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(T.CanvasPaper)
+            isFillViewport = true
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(16))
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
+            setPadding(dp(16), dp(8), dp(16), dp(24))
+            setBackgroundColor(T.CanvasPaper)
         }
-        val toolbar = android.widget.Toolbar(this).apply {
+
+        val toolbar = Toolbar(this).apply {
             title = "設定"
-            subtitle = "套件與進階功能"
-            setTitleTextColor(android.graphics.Color.rgb(55, 47, 58))
-            setSubtitleTextColor(android.graphics.Color.rgb(132, 121, 132))
-            setBackgroundColor(android.graphics.Color.rgb(247, 244, 239))
+            subtitle = "Official CPython 3.15.3 · 套件與進階功能"
+            setTitleTextColor(T.InkPrimary)
+            setSubtitleTextColor(T.InkMuted)
+            setBackgroundColor(T.CanvasPaper)
             contentInsetStartWithNavigation = 0
             setNavigationIcon(android.R.drawable.ic_media_previous)
             setNavigationOnClickListener { finish() }
         }
         root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
 
-        root.addView(sectionTitle("Python 套件管理", "低頻率操作收納於設定，不影響編輯器工作空間。"))
+        val prefs = getSharedPreferences(T.EDITOR_PREFERENCES, MODE_PRIVATE)
+
+        // 群組 1：套件管理；保留真正的 PyPI 與 Wheel 安裝後端。
+        val pkgCard = sectionCard(
+            title = "Python 套件管理",
+            subtitle = "低頻率操作收納於設定，支援 PyPI 條件安裝與本機 Wheel 匯入。"
+        )
         packageName = EditText(this).apply {
             hint = "套件名稱或版本條件，例如 requests>=2.31"
             setSingleLine(true)
+            textSize = 13.5f
+            setTextColor(T.InkPrimary)
+            setHintTextColor(T.InkMuted)
             contentDescription = "cpython.settings.package-name"
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = T.roundedSurface(T.CanvasPaper, T.Hairline, dp(T.RADIUS_CONTROL_DP), 1)
         }
-        root.addView(packageName, LinearLayout.LayoutParams(-1, -2))
-        root.addView(actionButton("從 PyPI 安裝", "cpython.settings.install-pypi") {
-            val name = packageName.text.toString().trim()
-            if (name.isBlank()) {
-                status.text = "請輸入套件名稱。"
-            } else {
-                installFromPyPi(name)
-            }
+        pkgCard.addView(packageName, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(10)
         })
-        root.addView(actionButton("匯入本機 Wheel", "cpython.settings.install-wheel") {
+        pkgCard.addView(primaryButton("從 PyPI 安裝", "cpython.settings.install-pypi") {
+            val spec = packageName.text.toString().trim()
+            if (spec.isBlank()) status.text = "請輸入套件名稱。" else installFromPyPi(spec)
+        })
+        pkgCard.addView(secondaryButton("匯入本機 Wheel", "cpython.settings.install-wheel") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -77,65 +101,155 @@ class SettingsActivity : Activity() {
             }
         })
 
-        root.addView(sectionTitle("編輯器", "調整程式碼字體；返回編輯器時立即套用。"))
-        val fontPreferences = getSharedPreferences(EDITOR_PREFERENCES, MODE_PRIVATE)
+        val pypiIndexInput = EditText(this).apply {
+            hint = "https://pypi.org/pypi"
+            setSingleLine(true)
+            textSize = 12f
+            setTextColor(T.InkPrimary)
+            setText(prefs.getString(T.PYPI_INDEX_URL, "https://pypi.org/pypi"))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = T.roundedSurface(T.CanvasPaper, T.Hairline, dp(T.RADIUS_CHIP_DP), 1)
+            setOnFocusChangeListener { _, hasFocus ->
+                if (!hasFocus) prefs.edit().putString(T.PYPI_INDEX_URL, text.toString().trim()).apply()
+            }
+        }
+        pkgCard.addView(pypiIndexInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        pkgCard.addView(toggleRow("嚴格 ABI / SHA-256 校驗", prefs.getBoolean(T.PYPI_STRICT_ABI, true)) { checked ->
+            prefs.edit().putBoolean(T.PYPI_STRICT_ABI, checked).apply()
+        })
+        status = TextView(this).apply {
+            contentDescription = "cpython.settings.status"
+            text = "進階功能不會移除既有能力；操作結果會顯示在這裡。"
+            textSize = 12f
+            setTextColor(T.InkPrimary)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = T.roundedSurface(T.SettingsStatusBg, T.Hairline, dp(T.RADIUS_CHIP_DP), 1)
+        }
+        pkgCard.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(pkgCard, cardLayoutParams())
+
+        // 群組 2：編輯器設定，沿用原 SharedPreferences 鍵名及 10–32sp 範圍。
+        val editorCard = sectionCard(
+            title = "編輯器顯示與輸入",
+            subtitle = "調整程式碼字體、行號欄、縮排與符號列；返回編輯器時立即套用。"
+        )
         val fontSize = TextView(this).apply {
             contentDescription = "cpython.settings.editor-font-size"
-            textSize = 14f
-            setTextColor(android.graphics.Color.rgb(55, 47, 58))
-            text = "目前字體：${fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f).toInt()} sp"
+            val current = prefs.getFloat(T.EDITOR_FONT_SIZE_SP, T.DEFAULT_EDITOR_FONT_SP)
+            text = "目前字體：${current.toInt()} sp"
+            textSize = 13.5f
+            setTextColor(T.InkPrimary)
         }
+        editorCard.addView(fontSize, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(8)
+        })
         val fontActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(actionButton("字體－", "cpython.settings.font-decrease") {
-                val next = (fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f) - 1f).coerceAtLeast(10f)
-                fontPreferences.edit().putFloat(EDITOR_FONT_SIZE_SP, next).apply()
+            addView(secondaryButton("字體－", "cpython.settings.font-decrease") {
+                val next = (prefs.getFloat(T.EDITOR_FONT_SIZE_SP, T.DEFAULT_EDITOR_FONT_SP) - 1f)
+                    .coerceAtLeast(T.MIN_EDITOR_FONT_SP)
+                prefs.edit().putFloat(T.EDITOR_FONT_SIZE_SP, next).apply()
                 fontSize.text = "目前字體：${next.toInt()} sp"
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(actionButton("字體＋", "cpython.settings.font-increase") {
-                val next = (fontPreferences.getFloat(EDITOR_FONT_SIZE_SP, 14f) + 1f).coerceAtMost(32f)
-                fontPreferences.edit().putFloat(EDITOR_FONT_SIZE_SP, next).apply()
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(secondaryButton("字體＋", "cpython.settings.font-increase") {
+                val next = (prefs.getFloat(T.EDITOR_FONT_SIZE_SP, T.DEFAULT_EDITOR_FONT_SP) + 1f)
+                    .coerceAtMost(T.MAX_EDITOR_FONT_SP)
+                prefs.edit().putFloat(T.EDITOR_FONT_SIZE_SP, next).apply()
                 fontSize.text = "目前字體：${next.toInt()} sp"
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        root.addView(fontSize, LinearLayout.LayoutParams(-1, -2))
-        root.addView(fontActions, LinearLayout.LayoutParams(-1, -2))
+        editorCard.addView(fontActions, LinearLayout.LayoutParams(-1, -2))
+        editorCard.addView(toggleRow("顯示左側行號欄", prefs.getBoolean(T.EDITOR_SHOW_LINE_NUMBERS, true)) { checked ->
+            prefs.edit().putBoolean(T.EDITOR_SHOW_LINE_NUMBERS, checked).apply()
+        })
+        editorCard.addView(toggleRow("完整 Python 語法高亮", prefs.getBoolean(T.EDITOR_SYNTAX_HIGHLIGHT, true)) { checked ->
+            prefs.edit().putBoolean(T.EDITOR_SYNTAX_HIGHLIGHT, checked).apply()
+        })
+        editorCard.addView(toggleRow("自動縮排（冒號後加一層）", prefs.getBoolean(T.EDITOR_AUTO_INDENT, true)) { checked ->
+            prefs.edit().putBoolean(T.EDITOR_AUTO_INDENT, checked).apply()
+        })
+        editorCard.addView(toggleRow("成對符號自動游標置中", prefs.getBoolean(T.EDITOR_AUTO_PAIR_CURSOR, true)) { checked ->
+            prefs.edit().putBoolean(T.EDITOR_AUTO_PAIR_CURSOR, checked).apply()
+        })
+        editorCard.addView(toggleRow("預設展開 24 個常用符號列", prefs.getBoolean(T.EDITOR_SHOW_SYMBOLS_DEFAULT, false)) { checked ->
+            prefs.edit().putBoolean(T.EDITOR_SHOW_SYMBOLS_DEFAULT, checked).apply()
+        })
+        root.addView(editorCard, cardLayoutParams())
 
-        root.addView(sectionTitle("Runtime 資訊", "檢視目前裝置與 Python 環境。"))
-        root.addView(actionButton("查看 Runtime 狀態", "cpython.settings.runtime-info") {
+        // 群組 3：終端機與執行環境。
+        val termCard = sectionCard(
+            title = "終端機與執行環境",
+            subtitle = "管理執行行為與 Python 環境變數（PYTHONUTF8 / PYTHONDONTWRITEBYTECODE）。"
+        )
+        termCard.addView(toggleRow("執行後自動切換至終端機", prefs.getBoolean(T.RUN_AUTO_OPEN_TERMINAL, true)) { checked ->
+            prefs.edit().putBoolean(T.RUN_AUTO_OPEN_TERMINAL, checked).apply()
+        })
+        termCard.addView(toggleRow("PYTHONUTF8=1（強制 UTF-8）", prefs.getBoolean(T.ENV_PYTHON_UTF8, true)) { checked ->
+            prefs.edit().putBoolean(T.ENV_PYTHON_UTF8, checked).apply()
+        })
+        termCard.addView(toggleRow("PYTHONDONTWRITEBYTECODE=1", prefs.getBoolean(T.ENV_DONT_WRITE_BYTECODE, true)) { checked ->
+            prefs.edit().putBoolean(T.ENV_DONT_WRITE_BYTECODE, checked).apply()
+        })
+        root.addView(termCard, cardLayoutParams())
+
+        // 群組 4：儲存空間與工作區。
+        val storageCard = sectionCard(
+            title = "儲存空間與工作區",
+            subtitle = "管理共用內部儲存與啟動還原策略。"
+        )
+        storageCard.addView(TextView(this).apply {
+            text = "/storage/emulated/0/CPython"
+            textSize = 11.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(T.InkPrimary)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = T.roundedSurface(T.CanvasPaper, T.Hairline, dp(T.RADIUS_CHIP_DP), 1)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        storageCard.addView(toggleRow("啟動時自動還原上次開啟檔案", prefs.getBoolean(T.WORKSPACE_RESTORE_LAST, true)) { checked ->
+            prefs.edit().putBoolean(T.WORKSPACE_RESTORE_LAST, checked).apply()
+        })
+        root.addView(storageCard, cardLayoutParams())
+
+        // 群組 5：Runtime 資訊，保留真實 Runtime 初始化與狀態讀取。
+        val infoCard = sectionCard(
+            title = "Runtime 資訊",
+            subtitle = "檢視目前裝置、Official CPython 3.15.3 與 FFmpeg JNI 環境。"
+        )
+        infoCard.addView(secondaryButton("查看 Runtime 狀態", "cpython.settings.runtime-info") {
+            status.text = "正在檢查 Runtime…"
             app.runtimeExecutor.execute {
                 val result = runCatching { app.ensureRuntime() }
                 runOnUiThread {
                     result.onSuccess { snapshot ->
-                        status.text = "Runtime：${snapshot.runtimeId ?: "Official CPython"}\n狀態：${snapshot.state}\nAndroid API：${android.os.Build.VERSION.SDK_INT}\nABI：${android.os.Build.SUPPORTED_ABIS.joinToString()}"
+                        status.text = "Runtime：${snapshot.runtimeId ?: "Official CPython"}\n狀態：${snapshot.state}\nAndroid API：${Build.VERSION.SDK_INT}\nABI：${Build.SUPPORTED_ABIS.joinToString()}"
                     }.onFailure { failure ->
                         Log.e(TAG, "Unable to inspect CPython runtime.", failure)
                         status.text = "Runtime 檢查失敗：${failure.message ?: failure.javaClass.simpleName}"
                     }
                 }
             }
-        })
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+        root.addView(infoCard, cardLayoutParams())
 
-        // 法律資訊獨立收納，不改動既有設定操作。
-        root.addView(sectionTitle("法律與授權", "檢視 CPython 專案與隨附開源元件的授權條款。"))
-        root.addView(actionButton("查看開源授權", "cpython.settings.license") {
-            startActivity(Intent(this@SettingsActivity, LicenseActivity::class.java))
+        // 群組 6：關於與更新；維持 ZIP 中的原始資訊與控制項。
+        val aboutCard = sectionCard(
+            title = "關於",
+            subtitle = "版本資訊、原始碼倉庫與檢查更新。"
+        )
+        aboutCard.addView(TextView(this).apply {
+            text = "目前版本：v1.0.0\n授權條款：PSF / MIT\n倉庫：https://github.com/EstelleAlden/CPython"
+            textSize = 12f
+            setTextColor(T.InkPrimary)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = T.roundedSurface(T.CanvasPaper, T.Hairline, dp(T.RADIUS_CHIP_DP), 1)
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        aboutCard.addView(primaryButton("檢查更新", "cpython.settings.check-update") {
+            status.text = "正在檢查最新版本（請串接 GitHub Releases API）…"
         })
+        root.addView(aboutCard, cardLayoutParams())
 
-        status = TextView(this).apply {
-            contentDescription = "cpython.settings.status"
-            text = "進階功能不會移除既有能力；操作結果會顯示在這裡。"
-            textSize = 13f
-            setTextColor(android.graphics.Color.rgb(55, 47, 58))
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setBackgroundColor(android.graphics.Color.rgb(255, 253, 250))
-        }
-        root.addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        // 小螢幕設定頁可自然捲動，避免鍵盤或較長內容把操作項目擠出畫面。
-        val scroll = android.widget.ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        }
+        scroll.addView(root)
         setContentView(scroll)
     }
 
@@ -322,30 +436,64 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun sectionTitle(title: String, description: String) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(16), 0, dp(8))
-        addView(TextView(this@SettingsActivity).apply {
-            text = title
-            textSize = 17f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(android.graphics.Color.rgb(55, 47, 58))
-        })
-        addView(TextView(this@SettingsActivity).apply {
-            text = description
-            textSize = 12f
-            setTextColor(android.graphics.Color.rgb(132, 121, 132))
-        })
+    private fun toggleRow(label: String, initialValue: Boolean, onChanged: (Boolean) -> Unit): Switch =
+        Switch(this).apply {
+            text = label
+            textSize = 13f
+            setTextColor(T.InkPrimary)
+            isChecked = initialValue
+            minHeight = dp(42)
+            setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+        }
+
+    private fun sectionCard(title: String, subtitle: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = T.roundedSurface(T.SurfaceCard, T.Hairline, dp(T.RADIUS_CARD_DP), 1)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(TextView(this@SettingsActivity).apply {
+                text = title
+                textSize = 15.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(T.InkPrimary)
+            })
+            addView(TextView(this@SettingsActivity).apply {
+                text = subtitle
+                textSize = 12f
+                setTextColor(T.InkMuted)
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
+
+    private fun cardLayoutParams() = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(12)
     }
 
-    private fun actionButton(label: String, id: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        contentDescription = id
-        isAllCaps = false
-        minHeight = dp(48)
-        gravity = Gravity.CENTER
-        setOnClickListener { action() }
-    }
+    private fun primaryButton(label: String, desc: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            contentDescription = desc
+            background = T.rippleSurface(T.BrandAccent, T.LauncherPlum, dp(T.RADIUS_CONTROL_DP))
+            setOnClickListener { onClick() }
+        }.also {
+            it.layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) }
+        }
+
+    private fun secondaryButton(label: String, desc: String, onClick: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 13f
+            setTextColor(T.InkPrimary)
+            contentDescription = desc
+            background = T.rippleSurface(T.CanvasPaper, T.BrandTint, dp(T.RADIUS_CONTROL_DP), T.Hairline, 1)
+            setOnClickListener { onClick() }
+        }.also {
+            it.layoutParams = LinearLayout.LayoutParams(-1, dp(42))
+        }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
