@@ -52,6 +52,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             text = ""
             hint = activity.getString(R.string.output_placeholder)
             setLineSpacing(dp(2).toFloat(), 1.15f)
+            setHintTextColor(T.TerminalMuted)
             setTextColor(T.TerminalOutput)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             setTextIsSelectable(true)
@@ -92,14 +93,13 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 terminalCommandInput.text.clear()
             }
         }
-        val sendTerminalCommandButton = iconButton(
-            android.R.drawable.ic_menu_send,
-            "cpython.terminal.send",
-            tint = PROMPT_COLOR,
-            action = ::submitCurrentCommand
-        ).apply {
-            // Shell 送出是終端機主操作，圖示略大於其他附加操作。
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+        val sendTerminalCommandButton = ImageButton(activity).apply {
+            setImageResource(android.R.drawable.ic_menu_send)
+            setColorFilter(T.TerminalCanvas)
+            contentDescription = "cpython.terminal.send"
+            background = T.rippleSurface(T.TerminalPrompt, T.TerminalOutput, dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setOnClickListener { submitCurrentCommand() }
         }
         terminalCommandInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
@@ -405,8 +405,6 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         }
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
         setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
-        minimumWidth = dp(buttonSize)
-        minimumHeight = dp(buttonSize)
         if (showFeedback) {
             val selectableBackground = android.util.TypedValue()
             if (activity.theme.resolveAttribute(
