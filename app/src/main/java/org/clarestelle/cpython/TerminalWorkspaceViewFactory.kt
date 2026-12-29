@@ -117,7 +117,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 commandHistory.previous(terminalCommandInput.text.toString())?.let(::setCommandInput)
             }, LinearLayout.LayoutParams(dp(34), dp(36)))
             addView(iconButton(android.R.drawable.arrow_down_float, "cpython.terminal.history-down") {
-                commandHistory.next()?.let(::setCommandInput)
+                setCommandInput(commandHistory.next().orEmpty())
             }, LinearLayout.LayoutParams(dp(34), dp(36)))
             addView(TextView(activity).apply {
                 text = "$"
@@ -146,8 +146,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             "cpython.terminal.run",
             tint = PROMPT_COLOR,
             action = onRunPython,
-            contentPadding = 8,
-            showFeedback = true
+            contentPadding = 8
         ).apply {
             isEnabled = false
         }
@@ -392,29 +391,14 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
         description: String,
         tint: Int = MUTED_TEXT_COLOR,
         contentPadding: Int = 0,
-        showFeedback: Boolean = true,
         action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
-        imageTintList = android.content.res.ColorStateList.valueOf(tint)
+        setColorFilter(tint)
         contentDescription = description
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            tooltipText = description.substringAfterLast('.').replace('-', ' ')
-        }
-        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
-        if (showFeedback) {
-            val selectableBackground = android.util.TypedValue()
-            if (activity.theme.resolveAttribute(
-                    android.R.attr.selectableItemBackgroundBorderless,
-                    selectableBackground,
-                    true
-                )
-            ) {
-                setBackgroundResource(selectableBackground.resourceId)
-            }
-        } else {
-            background = null
+        background = T.rippleSurface(Color.TRANSPARENT, T.TerminalBorder, dp(8))
+        if (contentPadding > 0) {
+            setPadding(dp(contentPadding), dp(contentPadding), dp(contentPadding), dp(contentPadding))
         }
         setOnClickListener { action() }
     }
