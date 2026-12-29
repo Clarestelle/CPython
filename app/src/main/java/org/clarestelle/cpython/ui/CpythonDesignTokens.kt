@@ -61,7 +61,6 @@ internal object CpythonDesignTokens {
 
     // 終端深岩系（承襲 TerminalActivity / TerminalWorkspace 實際色碼）
     val TerminalCanvas = Color.parseColor("#141B24")
-    val TerminalInk = Color.parseColor("#DCE6F0")
     val TerminalSurface = Color.parseColor("#1C2633")
     val TerminalBorder = Color.parseColor("#2B384A")
     val TerminalOutput = Color.parseColor("#DCE6F0")

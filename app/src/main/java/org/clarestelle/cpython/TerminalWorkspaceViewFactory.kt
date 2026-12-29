@@ -163,7 +163,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 text = "終端機"
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(T.TerminalInk)
+                setTextColor(T.TerminalOutput)
                 setPadding(dp(6), 0, 0, 0)
                 gravity = Gravity.CENTER_VERTICAL
             }, LinearLayout.LayoutParams(0, dp(40), 1f))
