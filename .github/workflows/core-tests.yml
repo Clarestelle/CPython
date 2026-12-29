@@ -17,7 +17,7 @@ jobs:
   android-and-core:
     name: Android app and runtime module checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - name: Check out source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -267,6 +267,17 @@ jobs:
       - name: Verify complete project checks
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
+      - name: Run runtime and terminal instrumented tests on ARM64 emulator
+        # x86_64 runner 無法用 KVM 加速 ARM64 guest；首次執行先收集軟體模擬結果。
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+        with:
+          api-level: 34
+          arch: arm64-v8a
+          target: google_apis
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: gradle --no-daemon -PcpythonTargetAbi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a :official-cpython-runtime:connectedDebugAndroidTest :terminal-core:connectedDebugAndroidTest
       - name: Generate and verify Gradle dependency SBOM
         shell: bash
         run: |
