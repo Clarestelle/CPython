@@ -55,6 +55,78 @@ class AndroidWheelInstallerTest {
         assertEquals(4, second.alreadyPresentFiles)
     }
 
+
+    @Test
+    fun recordsNewFilesSeparatelyFromIdenticalFilesAlreadyPresent() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val sitePackages = home.resolve("site-packages")
+        val existingModule = sitePackages.resolve("demo_pkg/__init__.py")
+        Files.createDirectories(existingModule.parent)
+        Files.writeString(existingModule, "VALUE = 42\n")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any"
+        )
+        val installer = AndroidWheelInstaller(target(home, sitePackages))
+
+        val result = installer.install(wheel.toFile())
+        val manifest = WheelOwnershipRegistry(home.toFile()).readAll().single()
+
+        assertEquals(3, result.installedFiles)
+        assertEquals(1, result.alreadyPresentFiles)
+        assertTrue("site-packages/demo_pkg/__init__.py" !in manifest.createdPaths)
+        assertTrue("site-packages/demo_pkg/__init__.py" in manifest.claimedPaths)
+        assertTrue("site-packages/demo_pkg-1.0.dist-info/RECORD" in manifest.createdPaths)
+    }
+
+    @Test
+    fun recordsSharedFilesAsClaimsForEachInstalledDistribution() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val sitePackages = home.resolve("site-packages")
+        val firstWheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            distribution = "demo-pkg"
+        )
+        val secondWheel = createWheel(
+            root.resolve("other_pkg-1.0-py3-none-any.whl"),
+            "other_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            distribution = "other-pkg"
+        )
+        val installer = AndroidWheelInstaller(target(home, sitePackages))
+        installer.install(firstWheel.toFile())
+        installer.install(secondWheel.toFile())
+
+        val manifests = WheelOwnershipRegistry(home.toFile()).readAll().associateBy { it.packageId }
+        val sharedPath = "site-packages/demo_pkg/__init__.py"
+        assertTrue(sharedPath in manifests.getValue("demo-pkg==1.0").createdPaths)
+        assertTrue(sharedPath in manifests.getValue("other-pkg==1.0").claimedPaths)
+    }
+
+    @Test
+    fun rejectsWheelsThatTargetTheInternalOwnershipDirectory() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val wheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any",
+            extraFiles = mapOf(
+                "demo_pkg-1.0.data/data/.cpython-package-ownership/manifest" to "tamper".toByteArray()
+            )
+        )
+        val installer = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+
+        val failure = assertFailsWith<IllegalArgumentException> {
+            installer.inspect(wheel.toFile())
+        }
+
+        assertTrue(failure.message.orEmpty().contains("reserved Runtime Home path"))
+        assertTrue(!Files.exists(home.resolve(".cpython-package-ownership")))
+    }
+
     @Test
     fun acceptsPep440EquivalentWheelFilenameAndMetadataVersions() = withTempDirectory { root ->
         val home = root.resolve("runtime")

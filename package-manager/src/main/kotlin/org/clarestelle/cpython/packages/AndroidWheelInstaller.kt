@@ -88,6 +88,8 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
         val staging = File(home, ".wheel-staging-" + UUID.randomUUID())
         val createdFiles = mutableListOf<File>()
         val createdDirectories = mutableListOf<File>()
+        val createdPaths = mutableSetOf<String>()
+        val claimedPaths = mutableSetOf<String>()
         var installationFailure: Exception? = null
 
         try {
@@ -124,6 +126,7 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
                     require(destination.isFile && sha256(destination) == sha256(stagedFile)) {
                         "Wheel installation would overwrite an existing file: $destination"
                     }
+                    claimedPaths += entry.relativePath
                     alreadyPresent++
                     continue
                 }
@@ -134,11 +137,15 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
                     "Unable to publish staged wheel file: ${stagedFile.absolutePath} -> ${destination.absolutePath}"
                 }
                 createdFiles.add(destination)
+                createdPaths += entry.relativePath
                 require(destination.isFile && destination.length() == entry.size) {
                     "Published wheel file is missing or has an unexpected size: $destination"
                 }
                 installed++
             }
+
+            val packageId = normalizeName(prepared.inspection.distribution) + "==" + prepared.inspection.version
+            WheelOwnershipRegistry(home).register(packageId, createdPaths, claimedPaths)
 
             return WheelInstallResult(
                 distribution = prepared.inspection.distribution,
@@ -256,7 +263,16 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
                 } else {
                     verifyRecordEntry(archive, entry.name, row.first, row.second, entry.size)
                 }
-                installEntries += InstallEntry(entry.name, mapInstallPath(entry.name, distInfo), entry.size)
+                val relativePath = mapInstallPath(entry.name, distInfo)
+                val rootPath = relativePath.substringBefore('/')
+                require(
+                    rootPath != WheelOwnershipRegistry.INTERNAL_DIRECTORY_NAME &&
+                        !rootPath.startsWith(".wheel-staging-") &&
+                        !rootPath.startsWith(".wheel-uninstall-")
+                ) {
+                    "Wheel attempts to write to a reserved Runtime Home path: $relativePath"
+                }
+                installEntries += InstallEntry(entry.name, relativePath, entry.size)
             }
             require(record.keys.all { key -> fileEntries.any { it.name == key } }) {
                 "Wheel RECORD references a file that is not present in the archive."
