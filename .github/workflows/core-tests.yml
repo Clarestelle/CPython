@@ -14,8 +14,270 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  arm64-instrumentation:
+    name: ARM64 runtime and terminal instrumentation
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - name: Verify Apple Silicon host
+        shell: bash
+        run: |
+          set -euo pipefail
+          host_arch="$(uname -m)"
+          if [[ "$host_arch" != "arm64" ]]; then
+            echo "::error::ARM64 instrumentation requires an Apple Silicon macOS host; found $host_arch."
+            exit 1
+          fi
+          echo "Verified native Apple Silicon host: $host_arch"
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: platform-tools
+      - name: Install pinned Android ARM64 emulator toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v sdkmanager >/dev/null || {
+            echo "::error::Android sdkmanager is unavailable on PATH."
+            exit 1
+          }
+          sdkmanager --install \
+            "platform-tools" \
+            "emulator" \
+            "ndk;27.3.13750724" \
+            "cmake;3.22.1" \
+            "system-images;android-34;google_apis;arm64-v8a"
+
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          for required in \
+            "$sdk_root/emulator/emulator" \
+            "$sdk_root/platform-tools/adb" \
+            "$sdk_root/ndk/27.3.13750724/source.properties" \
+            "$sdk_root/cmake/3.22.1/source.properties" \
+            "$sdk_root/system-images/android-34/google_apis/arm64-v8a/system.img"; do
+            if [[ ! -s "$required" ]]; then
+              echo "::error::Required Android ARM64 toolchain component is missing or empty: $required"
+              exit 1
+            fi
+          done
+          echo "Verified Android Emulator, ARM64 API 34 image, NDK 27.3.13750724, and CMake 3.22.1."
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Download and verify official CPython ARM64 distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="build/official-cpython/downloads/python-3.15.3-arm64-v8a.tar.gz"
+          destination="build/official-cpython/extracted/arm64-v8a"
+          mkdir -p "$(dirname "$archive")" "$destination"
+          curl --fail --location --retry 3 --retry-all-errors --connect-timeout 20 \
+            "https://www.python.org/ftp/python/3.15.3/python-3.15.3-aarch64-linux-android.tar.gz" \
+            --output "$archive"
+          if [[ ! -s "$archive" ]]; then
+            echo "::error::Official CPython ARM64 archive is missing or empty: $archive"
+            exit 1
+          fi
+          printf '%s  %s\n' \
+            "d15c5fd798d5e159754a75ac7a20af3915a6204f2afa49fbc82b49eb367dbdeb" \
+            "$archive" | shasum --check --strict
+          tar --extract --gzip --file "$archive" --directory "$destination" \
+            --no-same-owner --no-same-permissions
+          prefix="$destination/prefix"
+          for required in \
+            "$prefix/include/python3.15/Python.h" \
+            "$prefix/lib/libpython3.15.so" \
+            "$prefix/lib/python3.15/os.py"; do
+            if [[ ! -s "$required" ]]; then
+              echo "::error::Required CPython ARM64 file missing or empty: $required"
+              exit 1
+            fi
+          done
+          sysconfig="$prefix/lib/python3.15/_sysconfigdata_*_android_aarch64-linux-android.py"
+          compgen -G "$sysconfig" >/dev/null || {
+            echo "::error::Android ARM64 CPython sysconfigdata is missing."
+            exit 1
+          }
+          echo "Verified official CPython 3.15.3 ARM64 archive and extracted prefix."
+      - name: Create and verify ARM64 API 34 AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          avdmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -name avdmanager -print | sort -V | tail -n 1)"
+          emulator_bin="$sdk_root/emulator/emulator"
+          if [[ -z "$avdmanager_bin" || ! -x "$avdmanager_bin" || ! -x "$emulator_bin" ]]; then
+            echo "::error::Android AVD manager or Emulator executable is missing."
+            exit 1
+          fi
+          printf 'no\n' | "$avdmanager_bin" create avd --force \
+            --name cpython-arm64-api34 \
+            --package "system-images;android-34;google_apis;arm64-v8a" \
+            --device pixel_2
+          avd_listing="$("$avdmanager_bin" list avd)"
+          printf '%s\n' "$avd_listing"
+          avd_path="$(printf '%s\n' "$avd_listing" | awk '
+            $1 == "Name:" && $2 == "cpython-arm64-api34" { selected = 1; next }
+            selected && $1 == "Path:" {
+              $1 = ""
+              sub(/^[[:space:]]+/, "")
+              print
+              exit
+            }
+          ')"
+          if [[ -z "$avd_path" || ! -d "$avd_path" ]]; then
+            echo "::error::Created ARM64 AVD path is missing or invalid: ${avd_path:-<empty>}"
+            exit 1
+          fi
+          avd_home="$(dirname "$avd_path")"
+          avd_config="$avd_home/cpython-arm64-api34.ini"
+          if [[ ! -s "$avd_config" ]]; then
+            echo "::error::ARM64 AVD configuration is missing or empty: $avd_config"
+            exit 1
+          fi
+          export ANDROID_AVD_HOME="$avd_home"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+          if ! "$emulator_bin" -list-avds | grep -Fxq cpython-arm64-api34; then
+            echo "::error::Android Emulator does not list the ARM64 AVD."
+            "$avdmanager_bin" list avd
+            exit 1
+          fi
+          echo "Verified ARM64 API 34 AVD at $avd_path."
+      - name: Run runtime and terminal instrumented tests on Apple Silicon
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          avd_home="${ANDROID_AVD_HOME:-}"
+          emulator_bin="$sdk_root/emulator/emulator"
+          if [[ -z "$avd_home" || ! -d "$avd_home" || ! -s "$avd_home/cpython-arm64-api34.ini" || ! -x "$emulator_bin" ]]; then
+            echo "::error::Verified ARM64 AVD or Emulator binary is unavailable."
+            exit 1
+          fi
+
+          emulator_log="$RUNNER_TEMP/cpython-arm64-emulator.log"
+          "$emulator_bin" -avd cpython-arm64-api34 \
+            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
+            -accel auto >"$emulator_log" 2>&1 &
+          emulator_pid=$!
+          cleanup_emulator() {
+            kill "$emulator_pid" 2>/dev/null || true
+            wait "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup_emulator EXIT
+
+          deadline=$((SECONDS + 900))
+          booted=0
+          until (( SECONDS >= deadline )); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::ARM64 macOS Emulator exited before boot completed."
+              cat "$emulator_log"
+              exit 1
+            fi
+            device_state="$(adb devices | awk '$1 == "emulator-5554" { print $2 }')"
+            if [[ "$device_state" == "device" ]]; then
+              boot_status="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+              if [[ "$boot_status" == "1" ]]; then
+                booted=1
+                break
+              fi
+            fi
+            sleep 5
+          done
+          if (( booted != 1 )); then
+            echo "::error::ARM64 macOS Emulator did not finish booting within 900 seconds."
+            cat "$emulator_log"
+            exit 1
+          fi
+
+          device_abi="$(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
+          device_api="$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')"
+          printf 'Booted emulator ABI=%s API=%s\n' "$device_abi" "$device_api"
+          if [[ "$device_abi" != "arm64-v8a" || "$device_api" != "34" ]]; then
+            echo "::error::Unexpected emulator target; ARM64 API 34 is required."
+            adb -s emulator-5554 shell getprop ro.product.cpu.abilist || true
+            cat "$emulator_log"
+            exit 1
+          fi
+          adb -s emulator-5554 shell settings put global window_animation_scale 0
+          adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          adb -s emulator-5554 shell settings put global animator_duration_scale 0
+
+          gradle --no-daemon -PcpythonTargetAbi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a \
+            :official-cpython-runtime:connectedDebugAndroidTest \
+            :terminal-core:connectedDebugAndroidTest
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          modules = ("official-cpython-runtime", "terminal-core")
+          total_tests = 0
+          total_failures = 0
+          for module in modules:
+              root = Path(module) / "build/outputs/androidTest-results/connected/debug"
+              reports = sorted(root.rglob("*.xml")) if root.is_dir() else []
+              if not reports:
+                  raise SystemExit(f"ERROR: No instrumentation XML reports found for {module}: {root}")
+              tests = failures = 0
+              for report in reports:
+                  if not report.is_file() or report.stat().st_size <= 0:
+                      raise SystemExit(f"ERROR: Empty instrumentation report: {report}")
+                  document = ET.parse(report).getroot()
+                  cases = document.findall(".//testcase")
+                  tests += len(cases)
+                  failures += sum(
+                      1 for case in cases
+                      if case.find("failure") is not None or case.find("error") is not None
+                  )
+              if tests == 0:
+                  raise SystemExit(f"ERROR: Instrumentation reports for {module} contain zero test cases.")
+              print(f"{module}: {tests} instrumented tests, {failures} failures, {len(reports)} XML reports")
+              total_tests += tests
+              total_failures += failures
+          if total_failures:
+              raise SystemExit(f"ERROR: {total_failures} ARM64 instrumentation test failures.")
+          print(f"ARM64 instrumentation verified: {total_tests} tests passed across {len(modules)} modules.")
+          PY
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+
+          apk_files = sorted(path for path in Path(".").rglob("*.apk") if path.is_file())
+          if not apk_files:
+              raise SystemExit("ERROR: ARM64 instrumentation produced no APK files.")
+          for apk_path in apk_files:
+              if apk_path.stat().st_size <= 0:
+                  raise SystemExit(f"ERROR: APK is empty: {apk_path}")
+              with zipfile.ZipFile(apk_path) as apk:
+                  names = apk.namelist()
+              forbidden = [
+                  name for name in names
+                  if name.startswith("lib/x86_64/")
+                  or "x86_64-linux-android" in name
+                  or "config-3.15-x86_64-linux-android" in name
+              ]
+              if forbidden:
+                  raise SystemExit(
+                      f"ERROR: x86_64 APK content detected in {apk_path}: "
+                      + ", ".join(forbidden[:20])
+                  )
+              print(f"Verified ARM64-only instrumentation APK: {apk_path} ({apk_path.stat().st_size} bytes)")
+          PY
   android-and-core:
     name: Android app and runtime module checks
+    needs: arm64-instrumentation
     runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
@@ -267,174 +529,6 @@ jobs:
       - name: Verify complete project checks
         # 編譯 UI instrumentation APK，但不啟動 Android Emulator。
         run: gradle --no-daemon check :app:assembleDebugAndroidTest
-      - name: Install ARM64 Android system image
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [[ -z "$sdk_root" || ! -d "$sdk_root" ]]; then
-            echo "::error::Android SDK root is missing."
-            exit 1
-          fi
-          command -v sdkmanager >/dev/null || {
-            echo "::error::sdkmanager is unavailable on PATH."
-            exit 1
-          }
-          command -v avdmanager >/dev/null || {
-            echo "::error::avdmanager is unavailable on PATH."
-            exit 1
-          }
-          sdkmanager --install "system-images;android-34;google_apis;arm64-v8a"
-          system_image="$sdk_root/system-images/android-34/google_apis/arm64-v8a/system.img"
-          if [[ ! -s "$system_image" ]]; then
-            echo "::error::ARM64 API 34 system image is missing or empty: $system_image"
-            exit 1
-          fi
-          printf 'no\n' | avdmanager create avd --force \
-            --name cpython-arm64-api34 \
-            --package "system-images;android-34;google_apis;arm64-v8a" \
-            --device pixel_2
-
-          # 以 avdmanager 回報的實際位置為準，避免 Emulator 搜尋另一個預設目錄。
-          avd_listing="$(avdmanager list avd)"
-          printf '%s\n' "$avd_listing"
-          avd_path="$(printf '%s\n' "$avd_listing" | awk '
-            $1 == "Name:" && $2 == "cpython-arm64-api34" { selected = 1; next }
-            selected && $1 == "Path:" {
-              $1 = ""
-              sub(/^[[:space:]]+/, "")
-              print
-              exit
-            }
-          ')"
-          if [[ -z "$avd_path" || ! -d "$avd_path" ]]; then
-            echo "::error::Created ARM64 AVD path is missing or invalid: ${avd_path:-<empty>}"
-            exit 1
-          fi
-          avd_home="$(dirname "$avd_path")"
-          avd_config="$avd_home/cpython-arm64-api34.ini"
-          if [[ ! -s "$avd_config" ]]; then
-            echo "::error::Created ARM64 AVD configuration is missing or empty: $avd_config"
-            exit 1
-          fi
-          export ANDROID_AVD_HOME="$avd_home"
-          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
-
-          emulator_bin="$sdk_root/emulator/emulator"
-          if [[ ! -x "$emulator_bin" ]]; then
-            echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
-            exit 1
-          fi
-          if ! "$emulator_bin" -list-avds | grep -Fxq cpython-arm64-api34; then
-            echo "::error::Android Emulator does not list the newly created ARM64 AVD."
-            avdmanager list avd
-            exit 1
-          fi
-
-      - name: Run runtime and terminal instrumented tests on ARM64 emulator
-        shell: bash
-        env:
-          # Android Emulator requires this explicit opt-in for unsupported, very slow TCG mode.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        run: |
-          set -euo pipefail
-          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          avd_home="${ANDROID_AVD_HOME:-}"
-          if [[ -z "$avd_home" || ! -d "$avd_home" || ! -s "$avd_home/cpython-arm64-api34.ini" ]]; then
-            echo "::error::ARM64 AVD home or configuration is missing: ${avd_home:-<empty>}"
-            exit 1
-          fi
-          export ANDROID_AVD_HOME="$avd_home"
-          emulator_bin="$sdk_root/emulator/emulator"
-          if [[ ! -x "$emulator_bin" ]]; then
-            echo "::error::Android emulator binary is missing or not executable: $emulator_bin"
-            exit 1
-          fi
-          emulator_log="$RUNNER_TEMP/cpython-arm64-emulator.log"
-          "$emulator_bin" -avd cpython-arm64-api34 \
-            -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim \
-            -accel off >"$emulator_log" 2>&1 &
-          emulator_pid=$!
-          cleanup_emulator() {
-            kill "$emulator_pid" 2>/dev/null || true
-            wait "$emulator_pid" 2>/dev/null || true
-          }
-          trap cleanup_emulator EXIT
-
-          deadline=$((SECONDS + 900))
-          booted=0
-          until (( SECONDS >= deadline )); do
-            if ! kill -0 "$emulator_pid" 2>/dev/null; then
-              echo "::error::ARM64 emulator exited before boot completed."
-              cat "$emulator_log"
-              exit 1
-            fi
-            device_state="$(adb devices | awk '$1 == "emulator-5554" { print $2 }')"
-            if [[ "$device_state" == "device" ]]; then
-              boot_status="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
-              if [[ "$boot_status" == "1" ]]; then
-                booted=1
-                break
-              fi
-            fi
-            sleep 5
-          done
-          if (( booted != 1 )); then
-            echo "::error::ARM64 emulator did not finish booting within 900 seconds."
-            cat "$emulator_log"
-            exit 1
-          fi
-
-          device_abi="$(adb -s emulator-5554 shell getprop ro.product.cpu.abi | tr -d '\r')"
-          device_api="$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')"
-          printf 'Booted emulator ABI=%s API=%s\n' "$device_abi" "$device_api"
-          if [[ "$device_abi" != "arm64-v8a" || "$device_api" != "34" ]]; then
-            echo "::error::Unexpected emulator target; ARM64 API 34 is required."
-            adb -s emulator-5554 shell getprop ro.product.cpu.abilist || true
-            cat "$emulator_log"
-            exit 1
-          fi
-          adb -s emulator-5554 shell settings put global window_animation_scale 0
-          adb -s emulator-5554 shell settings put global transition_animation_scale 0
-          adb -s emulator-5554 shell settings put global animator_duration_scale 0
-
-          gradle --no-daemon -PcpythonTargetAbi=arm64-v8a -Pandroid.injected.build.abi=arm64-v8a \
-            :official-cpython-runtime:connectedDebugAndroidTest \
-            :terminal-core:connectedDebugAndroidTest
-
-          python - <<'PY'
-          from pathlib import Path
-          import sys
-          import xml.etree.ElementTree as ET
-
-          modules = ("official-cpython-runtime", "terminal-core")
-          total_tests = 0
-          total_failures = 0
-          for module in modules:
-              root = Path(module) / "build/outputs/androidTest-results/connected/debug"
-              reports = sorted(root.rglob("*.xml")) if root.is_dir() else []
-              if not reports:
-                  raise SystemExit(f"ERROR: No instrumentation XML reports found for {module}: {root}")
-              tests = failures = 0
-              for report in reports:
-                  if not report.is_file() or report.stat().st_size <= 0:
-                      raise SystemExit(f"ERROR: Empty instrumentation report: {report}")
-                  document = ET.parse(report).getroot()
-                  cases = document.findall(".//testcase")
-                  tests += len(cases)
-                  failures += sum(
-                      1 for case in cases
-                      if case.find("failure") is not None or case.find("error") is not None
-                  )
-              if tests == 0:
-                  raise SystemExit(f"ERROR: Instrumentation reports for {module} contain zero test cases.")
-              print(f"{module}: {tests} instrumented tests, {failures} failures, {len(reports)} XML reports")
-              total_tests += tests
-              total_failures += failures
-          if total_failures:
-              raise SystemExit(f"ERROR: {total_failures} ARM64 instrumentation test failures.")
-          print(f"ARM64 instrumentation verified: {total_tests} tests passed across {len(modules)} modules.")
-          PY
       - name: Generate and verify Gradle dependency SBOM
         shell: bash
         run: |
