@@ -1,5 +1,6 @@
 package org.clarestelle.cpython
 
+import android.content.Intent
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,9 +28,6 @@ class MainActivityUiInteractionTest {
         val run = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.run")), 10_000L)
         ) { "Run action was not found." }
-        val settings = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.open-settings")), 10_000L)
-        ) { "Settings action was not found." }
         val primaryRow = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.primary-actions")), 10_000L)
         ) { "Primary action row was not found." }
@@ -41,7 +39,7 @@ class MainActivityUiInteractionTest {
         ) { "New document action was not found in the secondary actions." }
         val activeDocument = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.editor.active-document")), 10_000L)
-        ) { "Active document name was not shown beside Settings." }
+        ) { "Active document name was not shown beside Run." }
         assertTrue("Initial active document should be main.py.", activeDocument.text == "main.py")
         val initialEditorContent = editor.text
         val symbolsToggle = requireNotNull(
@@ -115,31 +113,20 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor.tab.main.py")), 2_000L)
         )
         assertTrue(
-            "Settings and the active filename must share the upper toolbar row.",
-            settings.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
-                activeDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
+            "The active filename and Run must share the upper toolbar row.",
+            activeDocument.visibleBounds.centerY() == primaryRow.visibleBounds.centerY() &&
+                run.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
         )
         assertTrue(
-            "File and Terminal tools must be placed on the lower row, while Run stays above.",
+            "File tools must be placed on the lower row while Run stays above.",
             secondaryRow.visibleBounds.top >= primaryRow.visibleBounds.bottom &&
                 newDocument.visibleBounds.centerY() == secondaryRow.visibleBounds.centerY() &&
                 run.visibleBounds.centerY() == primaryRow.visibleBounds.centerY()
         )
         assertTrue(
-            "The lower tool group must remain right-aligned without overlapping the upper row.",
-            settings.visibleBounds.centerY() < secondaryRow.visibleBounds.centerY() &&
-                newDocument.visibleBounds.left > settings.visibleBounds.left
-        )
-        val terminalAction = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.open-terminal")), 10_000L)
-        ) { "Terminal action was not found in the secondary row." }
-        assertTrue(
-            "The secondary action group must be anchored to the right edge.",
-            device.displayWidth - terminalAction.visibleBounds.right <= terminalAction.visibleBounds.width()
-        )
-        assertTrue(
-            "New document must remain grouped before the Terminal action.",
-            newDocument.visibleBounds.right <= terminalAction.visibleBounds.left
+            "Settings and Terminal shortcuts must not appear in the supplied Editor toolbar.",
+            device.wait(Until.gone(By.desc("cpython.open-settings")), 2_000L) &&
+                device.wait(Until.gone(By.desc("cpython.open-terminal")), 2_000L)
         )
         val openAction = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.file.open")), 10_000L)
@@ -148,7 +135,6 @@ class MainActivityUiInteractionTest {
             device.wait(Until.findObject(By.desc("cpython.file.save")), 10_000L)
         ) { "Save-file action was not found." }
         val expectedFileToolSizePx = (24f * context.resources.displayMetrics.density).toInt()
-        val expectedTerminalToolSizePx = (36f * context.resources.displayMetrics.density).toInt()
         val expectedGapPx = (16f * context.resources.displayMetrics.density).toInt()
         val expectedRowHeightPx = (38f * context.resources.displayMetrics.density).toInt()
         assertTrue(
@@ -167,22 +153,14 @@ class MainActivityUiInteractionTest {
             )
         }
         assertTrue(
-            "Terminal must retain its supplied 36dp touch target.",
-            kotlin.math.abs(terminalAction.visibleBounds.height() - expectedTerminalToolSizePx) <= 2 &&
-                kotlin.math.abs(terminalAction.visibleBounds.width() - expectedTerminalToolSizePx) <= 2 &&
-                kotlin.math.abs(terminalAction.visibleBounds.centerY() - secondaryRow.visibleBounds.centerY()) <= 1
-        )
-        assertTrue(
-            "New, Open, Save, and Terminal must all remain visible in that order on the lower row.",
+            "New, Open, and Save must remain visible in that order on the lower row.",
             newDocument.visibleBounds.right <= openAction.visibleBounds.left &&
-                openAction.visibleBounds.right <= saveAction.visibleBounds.left &&
-                saveAction.visibleBounds.right <= terminalAction.visibleBounds.left
+                openAction.visibleBounds.right <= saveAction.visibleBounds.left
         )
         assertTrue(
-            "Adjacent lower-row icons must have a visible 16dp horizontal gap.",
+            "Adjacent lower-row file icons must retain the supplied horizontal gap.",
             openAction.visibleBounds.left - newDocument.visibleBounds.right >= expectedGapPx - 2 &&
-                saveAction.visibleBounds.left - openAction.visibleBounds.right >= expectedGapPx - 2 &&
-                terminalAction.visibleBounds.left - saveAction.visibleBounds.right >= expectedGapPx - 2
+                saveAction.visibleBounds.left - openAction.visibleBounds.right >= expectedGapPx - 2
         )
         newDocument.click()
         val nameInput = requireNotNull(
@@ -237,13 +215,8 @@ class MainActivityUiInteractionTest {
             "Cancel action was not available after duplicate-name rejection."
         }.click()
         assertTrue(
-            "Settings and Run must have the same touch target size.",
-            settings.visibleBounds.width() == run.visibleBounds.width() &&
-                settings.visibleBounds.height() == run.visibleBounds.height()
-        )
-        assertTrue(
-            "Run must share the upper row with Settings and remain at the far right.",
-            run.visibleBounds.centerY() == settings.visibleBounds.centerY() &&
+            "Run must share the upper row with the active document and remain at the far right.",
+            run.visibleBounds.centerY() == activeDocument.visibleBounds.centerY() &&
                 run.visibleBounds.left >= activeDocument.visibleBounds.right
         )
 
@@ -330,53 +303,12 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor")), 2_000L)
         )
 
-        // 診斷日誌只顯示結構化事件，不混入 Python stdout/stderr。
+        // ZIP 的日誌圖示只觸發讀取，不彈出額外對話框或新增控制項。
         terminalLog.click()
-        val logContent = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
-        ) { "Terminal diagnostic log dialog did not show its content." }
         assertTrue(
-            "Diagnostic log must contain runtime events.",
-            logContent.text.contains("[INFO]") && logContent.text.contains("runtime-manager")
+            "The supplied Terminal layout must not open an extra diagnostic dialog.",
+            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 1_000L)
         )
-        assertTrue(
-            "Diagnostic log must not contain Python execution output.",
-            !logContent.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
-        )
-        assertTrue(
-            "Diagnostic log must not contain a shell prompt.",
-            !logContent.text.contains(":/ $")
-        )
-        val logCopy = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.log.copy")), 5_000L)
-        ) { "Terminal log copy action was not found." }
-        logCopy.click()
-        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-            as android.content.ClipboardManager
-        val copiedLog = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context).toString()
-        assertTrue(
-            "Copy must place the complete raw diagnostic log on the clipboard.",
-            copiedLog.contains("[INFO]") && copiedLog.contains("runtime-manager") &&
-                !copiedLog.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
-        )
-
-        terminalLog.click()
-        val clearDialogContent = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
-        ) { "Terminal log content was not shown when reopening the dialog." }
-        val clearLog = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.log.clear")), 5_000L)
-        ) { "Terminal log clear action was not found." }
-        clearLog.click()
-        assertTrue(
-            "Log clear must empty only the log dialog without dismissing it.",
-            clearDialogContent.text.isEmpty()
-        )
-        assertTrue(
-            "Clearing log history must not clear the Terminal execution result.",
-            terminalOutput.text.contains("CPYTHON_UI_OUTPUT_IN_TERMINAL")
-        )
-        device.pressBack()
 
         val shellInput = requireNotNull(
             device.wait(Until.findObject(By.desc("cpython.terminal.command")), 10_000L)
@@ -426,24 +358,11 @@ class MainActivityUiInteractionTest {
             "The restored toolbar clear action must empty the Terminal output history.",
             terminalOutput.text.isEmpty()
         )
-        // 清除 Terminal 結果後，診斷日誌仍保留 Shell 命令事件，但不顯示 PTY prompt／輸出。
         terminalLog.click()
-        val retainedLogContent = requireNotNull(
-            device.wait(Until.findObject(By.desc("cpython.terminal.log.content")), 5_000L)
-        ) { "Terminal log content was not available after clearing Terminal output." }
         assertTrue(
-            "Clearing Terminal output must not clear independent diagnostic events.",
-            retainedLogContent.text.contains("terminal-pty.command.sent")
+            "The supplied Terminal layout must keep the log action non-modal.",
+            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 1_000L)
         )
-        assertTrue(
-            "Terminal command output must remain exclusive to the Terminal viewport.",
-            !retainedLogContent.text.contains("CPYTHON_SHELL_OUTPUT_OK")
-        )
-        assertTrue(
-            "The PTY prompt must never appear in the diagnostic log.",
-            !retainedLogContent.text.contains(":/ $")
-        )
-        device.pressBack()
 
         assertTrue(
             "Terminal must not display a redundant in-page back button.",
@@ -454,7 +373,7 @@ class MainActivityUiInteractionTest {
             "Android system Back must return to the Editor.",
             device.wait(Until.hasObject(By.desc("cpython.editor")), 10_000L)
         )
-        settings.click()
+        context.startActivity(Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
         assertTrue(
             "Wheel import must be available from Settings, not the primary Editor toolbar.",
