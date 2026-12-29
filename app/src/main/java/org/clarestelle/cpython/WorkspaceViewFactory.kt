@@ -75,7 +75,9 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
             bottomMargin = dp(12)
         })
 
-        val wideLayout = activity.resources.configuration.screenWidthDp >= 600
+        // 所有裝置統一依方向切換：橫屏並列，豎屏使用工作區切換。
+        val wideLayout = activity.resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val workspace = LinearLayout(activity).apply {
             orientation = if (wideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
         }
@@ -111,8 +113,7 @@ internal class WorkspaceViewFactory(private val activity: Activity) {
         val outputView = terminalViews.outputView
         val terminalCommandInput = terminalViews.terminalCommandInput
         val sendTerminalCommandButton = terminalViews.sendTerminalCommandButton
-        // 手機使用獨立工作區切換，讓編輯器與終端機各自佔滿可用空間；
-        // 平板與橫向大螢幕仍保留並列操作。
+        // 豎屏使用獨立工作區切換；所有裝置橫屏皆保留並列操作。
         val editorWorkspaceButton = Button(activity).apply {
             text = "編輯器"
             contentDescription = "cpython.workspace.editor"
