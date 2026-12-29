@@ -75,6 +75,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentDescription = "cpython.terminal.command"
             hint = "輸入 Shell 命令"
             setHintTextColor(T.TerminalMuted)
+            typeface = Typeface.MONOSPACE
             textSize = 13.5f
             setTextColor(Color.WHITE)
             setPadding(dp(6), dp(8), dp(6), dp(8))
