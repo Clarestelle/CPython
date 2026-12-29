@@ -101,7 +101,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             editor.symbolToggleButton.apply {
                 setImageResource(R.drawable.ic_keyboard_symbols)
                 imageTintList = ColorStateList.valueOf(T.InkToolbar)
-                background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(T.RADIUS_CHIP_DP))
+                background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(8))
                 minimumWidth = dp(36)
                 minimumHeight = dp(36)
                 setPadding(dp(8), dp(8), dp(8), dp(8))
