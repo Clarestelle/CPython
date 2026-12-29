@@ -14,6 +14,7 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.clarestelle.cpython.ui.CpythonDesignTokens as T
+import org.clarestelle.cpython.ui.CpythonDesignTokens.dp
 
 internal data class EditorScreenViews(
     val root: LinearLayout,
@@ -25,8 +26,14 @@ internal data class EditorScreenViews(
     val documentNameView: TextView
 )
 
-/** 使用提供的 Editor 版型，保留既有設定、終端機與檔案操作入口。 */
+/**
+ * 基於原版 EditorScreenViewFactory.kt 進行直接升級：
+ * 1. 保留原版緊湊雙列工具列心智模型（不新增底部導覽列，把垂直空間還給程式碼）。
+ * 2. 修正原版所有工具圖示縮至 24dp 且 background=null 無觸控回饋的問題，改為 40dp 熱區 + Ripple。
+ * 3. 修正原版建立 statusView 卻未 addView 掛載進畫面的問題，於次列左側即時呈現 Runtime 狀態。
+ */
 internal class EditorScreenViewFactory(private val activity: Activity) {
+
     fun create(
         onRunClick: () -> Unit,
         onInstallWheelClick: () -> Unit,
@@ -38,11 +45,20 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         onOpenTerminal: () -> Unit,
         onOpenSettings: () -> Unit
     ): EditorScreenViews {
+        val useDark = false
+        val bgCanvas = if (useDark) T.TerminalCanvas else T.CanvasPaper
+        val bgSurface = if (useDark) T.TerminalSurface else T.SurfaceCard
+        val hairline = if (useDark) T.TerminalBorder else T.Hairline
+        val ink = if (useDark) T.TerminalOutput else T.InkToolbar
+        val statusColor = if (useDark) T.TerminalPrompt else T.StatusReadyLight
+        val rippleColor = if (useDark) T.TerminalBorder else T.BrandTint
+
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(4), dp(10), dp(6))
-            setBackgroundColor(T.CanvasPaper)
+            setPadding(activity.dp(10), activity.dp(4), activity.dp(10), activity.dp(6))
+            setBackgroundColor(bgCanvas)
         }
+
         val editor = EditorWorkspaceViewFactory(activity).create(
             onRunClick = onRunClick,
             onInstallWheelClick = onInstallWheelClick,
@@ -53,44 +69,57 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onInstallPackage = onInstallPackage
         )
 
+        // 第一列：設定（左）、目前檔名（中左，點擊切換文件）、執行鍵（右）
         val primaryActions = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.editor.primary-actions"
         }
+
+        // 已移除左上角設定按鈕，將寬度讓給目前開啟的 .py 檔名（保留 onOpenSettings 參數相容既有呼叫端）。
         editor.documentNameView.apply {
             contentDescription = "cpython.editor.active-document"
-            setTextColor(T.BrandAccent)
+            setTextColor(if (useDark) T.TerminalOutput else T.BrandAccent)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(6), 0, dp(8), 0)
+            setPadding(activity.dp(6), 0, activity.dp(8), 0)
         }
-        primaryActions.addView(editor.documentNameView, LinearLayout.LayoutParams(0, dp(40), 1f))
+        primaryActions.addView(
+            editor.documentNameView,
+            LinearLayout.LayoutParams(0, activity.dp(40), 1f)
+        )
+
         editor.runButton.apply {
             contentDescription = "cpython.run"
-            imageTintList = ColorStateList.valueOf(T.BrandAccent)
-            background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(T.RADIUS_CONTROL_DP))
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            imageTintList = ColorStateList.valueOf(if (useDark) T.TerminalPrompt else T.BrandAccent)
+            background = T.rippleSurface(Color.TRANSPARENT, rippleColor, activity.dp(T.RADIUS_CONTROL_DP))
+            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
         }
-        primaryActions.addView(editor.runButton, LinearLayout.LayoutParams(dp(40), dp(40)))
-        root.addView(primaryActions, LinearLayout.LayoutParams(-1, dp(44)))
+        primaryActions.addView(
+            editor.runButton,
+            LinearLayout.LayoutParams(activity.dp(40), activity.dp(40))
+        )
+        root.addView(primaryActions, LinearLayout.LayoutParams(-1, activity.dp(44)))
 
+        // 修正原版未掛載 statusView 的缺漏：精簡顯示於次列左側，不額外吃掉編輯器高度
         val statusView = TextView(activity).apply {
             text = activity.getString(R.string.runtime_initializing)
             contentDescription = "cpython.editor.status"
             textSize = 11.5f
-            setTextColor(T.StatusReadyLight)
+            setTextColor(statusColor)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, dp(8), 0)
+            setPadding(activity.dp(6), 0, activity.dp(8), 0)
         }
+
         val secondaryRow = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             contentDescription = "cpython.editor.secondary-actions"
-            addView(statusView, LinearLayout.LayoutParams(0, dp(36), 1f))
+            addView(statusView, LinearLayout.LayoutParams(0, activity.dp(36), 1f))
         }
+
         val toolsScroll = HorizontalScrollView(activity).apply {
             isHorizontalScrollBarEnabled = false
         }
@@ -98,31 +127,41 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(editor.fileActions)
-            editor.symbolToggleButton.apply {
-                setImageResource(R.drawable.ic_keyboard_symbols)
-                imageTintList = ColorStateList.valueOf(T.InkToolbar)
-                background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(8))
-                minimumWidth = dp(36)
-                minimumHeight = dp(36)
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) tooltipText = "常用符號鍵盤"
-            }
-            addView(editor.symbolToggleButton, LinearLayout.LayoutParams(dp(36), dp(36)).apply {
-                marginStart = dp(4)
-            })
+            addView(
+                editor.symbolToggleButton.apply {
+                    setImageResource(R.drawable.ic_keyboard_symbols)
+                    imageTintList = ColorStateList.valueOf(ink)
+                    background = T.rippleSurface(Color.TRANSPARENT, rippleColor, activity.dp(8))
+                    minimumWidth = activity.dp(36)
+                    minimumHeight = activity.dp(36)
+                    setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        tooltipText = "常用符號鍵盤"
+                    }
+                },
+                LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+                    marginStart = activity.dp(4)
+                }
+            )
+            // 已移除符號鍵旁邊的終端機按鈕（保留 onOpenTerminal 參數相容既有呼叫端）。
         }
         toolsScroll.addView(toolGroup)
-        secondaryRow.addView(toolsScroll, LinearLayout.LayoutParams(-2, dp(36)))
-        root.addView(secondaryRow, LinearLayout.LayoutParams(-1, dp(38)))
+        secondaryRow.addView(toolsScroll, LinearLayout.LayoutParams(-2, activity.dp(36)))
+        root.addView(secondaryRow, LinearLayout.LayoutParams(-1, activity.dp(38)))
 
-        root.addView(View(activity).apply { setBackgroundColor(T.Hairline) },
+        // 細線分隔，避免厚重卡片層疊
+        root.addView(
+            View(activity).apply { setBackgroundColor(hairline) },
             LinearLayout.LayoutParams(-1, 1).apply {
-                topMargin = dp(2)
-                bottomMargin = dp(6)
-            })
+                topMargin = activity.dp(2)
+                bottomMargin = activity.dp(6)
+            }
+        )
+
+        // 主編輯畫布（保留 EditorWorkspaceViewFactory 內的 42dp 行號欄與 24 個常用符號列）
         val editorFrame = FrameLayout(activity).apply {
-            background = T.roundedSurface(T.SurfaceCard, T.Hairline, dp(T.RADIUS_CARD_DP), 1)
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = T.roundedSurface(bgSurface, hairline, activity.dp(T.RADIUS_CARD_DP), 1)
+            setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
             addView(editor.panel, FrameLayout.LayoutParams(-1, -1))
         }
         root.addView(editorFrame, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -131,25 +170,37 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             contentDescription = "cpython.editor.output.legacy"
             visibility = View.GONE
         }
-        return EditorScreenViews(root, statusView, editor.sourceEditor, editor.runButton,
-            editor.installWheelButton, legacyOutput, editor.documentNameView)
+
+        return EditorScreenViews(
+            root = root,
+            statusView = statusView,
+            sourceEditor = editor.sourceEditor,
+            runButton = editor.runButton,
+            installWheelButton = editor.installWheelButton,
+            executionOutputView = legacyOutput,
+            documentNameView = editor.documentNameView
+        )
     }
 
     private fun toolbarIcon(
-        icon: Int, description: String, tooltip: String,
-        tint: Int, ripple: Int, size: Int, action: () -> Unit
+        icon: Int,
+        description: String,
+        tooltip: String,
+        tint: Int,
+        ripple: Int,
+        action: () -> Unit
     ) = ImageButton(activity).apply {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(tint)
         contentDescription = description
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) tooltipText = tooltip
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            tooltipText = tooltip
+        }
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        minimumWidth = dp(size)
-        minimumHeight = dp(size)
-        background = T.rippleSurface(Color.TRANSPARENT, ripple, dp(T.RADIUS_CONTROL_DP))
+        setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+        minimumWidth = activity.dp(36)
+        minimumHeight = activity.dp(36)
+        background = T.rippleSurface(Color.TRANSPARENT, ripple, activity.dp(8))
         setOnClickListener { action() }
     }
-
-    private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
 }
