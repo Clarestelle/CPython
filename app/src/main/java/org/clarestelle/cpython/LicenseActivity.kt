@@ -31,7 +31,7 @@ class LicenseActivity : Activity() {
             setNavigationIcon(android.R.drawable.ic_media_previous)
             setNavigationOnClickListener { finish() }
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(-1, dp(56)))
+        root.addView(toolbar, android.widget.LinearLayout.LayoutParams(-1, dp(56)))
 
         val notice = buildString {
             append("CPython Android 專案原創程式碼依 GNU General Public License 第 3 版或更新版本（GPL-3.0-or-later）授權。")
@@ -54,13 +54,12 @@ class LicenseActivity : Activity() {
             setLineSpacing(dp(3).toFloat(), 1.0f)
             setPadding(dp(16), dp(16), dp(16), dp(24))
             gravity = Gravity.TOP or Gravity.START
-            setTextIsSelectable(true)
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(content, android.view.ViewGroup.LayoutParams(-1, -2))
+            addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
     }
 
