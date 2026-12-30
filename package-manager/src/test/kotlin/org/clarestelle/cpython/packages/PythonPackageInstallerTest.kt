@@ -86,6 +86,10 @@ class PythonPackageInstallerTest {
         assertTrue(failure.installedPackages.isEmpty())
         assertEquals(0, installs)
         assertTrue(failure.message.orEmpty().contains("HTTP 503"))
+        assertTrue(
+            temporaryDirectory.listFiles().orEmpty().none { it.name.startsWith("pypi-install-") },
+            "A failed download must remove its isolated transaction directory."
+        )
     }
 
     @Test
@@ -111,6 +115,10 @@ class PythonPackageInstallerTest {
         assertEquals(PythonPackageInstallPhase.INSTALL, failure.phase)
         assertEquals(1, failure.installedPackages.size)
         assertEquals("dep", failure.failedPackage)
+        assertTrue(
+            temporaryDirectory.listFiles().orEmpty().none { it.name.startsWith("pypi-install-") },
+            "A failed install must remove its isolated transaction directory."
+        )
     }
 
     private fun downloader(payload: ByteArray): PyPiWheelDownloader =
