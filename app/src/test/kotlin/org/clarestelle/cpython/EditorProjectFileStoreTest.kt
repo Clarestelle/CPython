@@ -33,6 +33,20 @@ class EditorProjectFileStoreTest {
     }
 
     @Test
+    fun enforcesTheConfiguredPythonIdentifierFilenamePattern() {
+        val store = EditorProjectFileStore(temporaryFolder.root)
+
+        assertTrue(store.createPythonFile("main.py").isFile)
+        assertTrue(store.createPythonFile("_module2.py").isFile)
+        assertTrue(store.createPythonFile("Main_3.py").isFile)
+
+        assertThrows(IllegalArgumentException::class.java) { store.createPythonFile("3module.py") }
+        assertThrows(IllegalArgumentException::class.java) { store.createPythonFile("module-name.py") }
+        assertThrows(IllegalArgumentException::class.java) { store.createPythonFile("module.name.py") }
+        assertThrows(IllegalArgumentException::class.java) { store.createPythonFile("module.PY") }
+    }
+
+    @Test
     fun listsOnlyDirectPythonFiles() {
         val store = EditorProjectFileStore(temporaryFolder.root)
         val root = File(temporaryFolder.root, "projects/default")
