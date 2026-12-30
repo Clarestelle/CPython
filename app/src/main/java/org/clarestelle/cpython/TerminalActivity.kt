@@ -143,18 +143,21 @@ class TerminalActivity : Activity() {
                 app.ensureRuntime()
                 app.executePython(source, workingDirectory.absolutePath)
             }
+            // 結果先交給 Application-scoped Coordinator；Activity 銷毀不會中斷提交。
+            terminalCoordinator.setRuntimeStatus(app.getString(R.string.runtime_ready))
+            result.onSuccess { execution ->
+                terminalCoordinator.appendPythonExecutionResult(execution, app)
+            }.onFailure { failure ->
+                Log.e(TAG, "Python source execution from Terminal failed.", failure)
+                terminalCoordinator.appendPythonOutput(
+                    "\n[Python 執行例外]\n${failure.stackTraceToString()}\n"
+                )
+            }
+
+            // Activity 僅更新仍存活的按鈕狀態，不再負責保存執行結果。
             mainHandler.post {
                 if (destroyed) return@post
                 executionRunning = false
-                terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_ready))
-                result.onSuccess { execution ->
-                    terminalCoordinator.appendPythonExecutionResult(execution, this)
-                }.onFailure { failure ->
-                    Log.e(TAG, "Python source execution from Terminal failed.", failure)
-                    terminalCoordinator.appendPythonOutput(
-                        "\n[Python 執行例外]\n${failure.stackTraceToString()}\n"
-                    )
-                }
                 updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
             }
         }
