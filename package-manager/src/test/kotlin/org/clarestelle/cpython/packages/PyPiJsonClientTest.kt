@@ -102,6 +102,19 @@ class PyPiJsonClientTest {
     }
 
     @Test
+    fun forwardsConfiguredConnectAndReadTimeoutsToTransport() {
+        val transport = FakeTransport(PyPiHttpResponse(200, minimalProjectJson()))
+        PyPiJsonClient(
+            transport,
+            connectTimeoutMs = 30_000,
+            readTimeoutMs = 45_000
+        ).getProject("demo")
+
+        assertEquals(30_000, transport.requestedConnectTimeoutMs)
+        assertEquals(45_000, transport.requestedReadTimeoutMs)
+    }
+
+    @Test
     fun preservesPyPiHttpStatusAndErrorMessage() {
         val transport = FakeTransport(PyPiHttpResponse(404, """{"message":"Not Found"}"""))
 
@@ -177,9 +190,15 @@ class PyPiJsonClientTest {
     ) : PyPiHttpTransport {
         var requestedUrl: String? = null
             private set
+        var requestedConnectTimeoutMs: Int = 0
+            private set
+        var requestedReadTimeoutMs: Int = 0
+            private set
 
         override fun get(url: URL, connectTimeoutMs: Int, readTimeoutMs: Int): PyPiHttpResponse {
             requestedUrl = url.toString()
+            requestedConnectTimeoutMs = connectTimeoutMs
+            requestedReadTimeoutMs = readTimeoutMs
             assertTrue(connectTimeoutMs > 0)
             assertTrue(readTimeoutMs > 0)
             return response
