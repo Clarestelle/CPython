@@ -139,10 +139,18 @@ class CpythonPackageService(
 
         val packageInstaller = org.clarestelle.cpython.packages.PythonPackageInstaller(
             metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(
-                org.clarestelle.cpython.packages.PyPiJsonClient(apiRoot = indexUrl)
+                org.clarestelle.cpython.packages.PyPiJsonClient(
+                    apiRoot = indexUrl,
+                    connectTimeoutMs = PYPI_TIMEOUT_MS,
+                    readTimeoutMs = PYPI_TIMEOUT_MS
+                )
             ),
             target = target,
             cacheRoot = application.cacheDir,
+            downloader = org.clarestelle.cpython.packages.PyPiWheelDownloader(
+                connectTimeoutMs = PYPI_TIMEOUT_MS,
+                readTimeoutMs = PYPI_TIMEOUT_MS
+            ),
             installWheel = installer::install
         )
         return packageInstaller.install(requirementText, environment, onProgress)
@@ -151,6 +159,8 @@ class CpythonPackageService(
     companion object {
         private const val TAG = "CPythonPackages"
         private const val PYTHON_VERSION = "3.15.3"
+        // PyPI metadata與Wheel下載共用明確的網路逾時，避免慢速連線過早中止。
+        private const val PYPI_TIMEOUT_MS = 30_000
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "x86_64")
     }
 }
