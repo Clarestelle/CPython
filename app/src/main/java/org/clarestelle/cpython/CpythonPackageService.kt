@@ -1,9 +1,11 @@
 package org.clarestelle.cpython
 
 import android.os.Build
+import android.content.Context
 import android.os.Looper
 import android.util.Log
 import org.clarestelle.cpython.api.RuntimeConfig
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
 import org.clarestelle.cpython.packages.AndroidWheelInstaller
 import org.clarestelle.cpython.packages.AndroidWheelTarget
 import org.clarestelle.cpython.packages.WheelInstallResult
@@ -137,12 +139,18 @@ class CpythonPackageService(
             }
         val environment = org.clarestelle.cpython.packages.PythonMarkerEnvironment(markerValues)
 
+        // 沿用既有偏好鍵；未提供 UI 控制時使用 30 秒預設，並限制在安全範圍。
+        val timeoutSeconds = application.getSharedPreferences(T.EDITOR_PREFERENCES, Context.MODE_PRIVATE)
+            .getInt(T.PYPI_TIMEOUT_SECONDS, DEFAULT_PYPI_TIMEOUT_SECONDS)
+            .coerceIn(MIN_PYPI_TIMEOUT_SECONDS, MAX_PYPI_TIMEOUT_SECONDS)
+        val timeoutMs = timeoutSeconds * 1_000
+
         val packageInstaller = org.clarestelle.cpython.packages.PythonPackageInstaller(
             metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(
                 org.clarestelle.cpython.packages.PyPiJsonClient(
                     apiRoot = indexUrl,
-                    connectTimeoutMs = PYPI_TIMEOUT_MS,
-                    readTimeoutMs = PYPI_TIMEOUT_MS
+                    connectTimeoutMs = timeoutMs,
+                    readTimeoutMs = timeoutMs
                 )
             ),
             target = target,
@@ -159,8 +167,9 @@ class CpythonPackageService(
     companion object {
         private const val TAG = "CPythonPackages"
         private const val PYTHON_VERSION = "3.15.3"
-        // PyPI metadata與Wheel下載共用明確的網路逾時，避免慢速連線過早中止。
-        private const val PYPI_TIMEOUT_MS = 30_000
+        private const val DEFAULT_PYPI_TIMEOUT_SECONDS = 30
+        private const val MIN_PYPI_TIMEOUT_SECONDS = 5
+        private const val MAX_PYPI_TIMEOUT_SECONDS = 180
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "x86_64")
     }
 }
