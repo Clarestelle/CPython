@@ -7,6 +7,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URI
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
@@ -54,12 +55,22 @@ class PyPiApiException(
  */
 class PyPiJsonClient(
     private val transport: PyPiHttpTransport = UrlConnectionPyPiTransport(),
+    apiRoot: String = API_ROOT,
     private val connectTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
     private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS
 ) {
+    private val apiRoot: String = apiRoot.trimEnd('/')
+
     init {
         require(connectTimeoutMs > 0) { "PyPI connect timeout must be greater than zero." }
         require(readTimeoutMs > 0) { "PyPI read timeout must be greater than zero." }
+        val endpoint = URI(this.apiRoot)
+        require(endpoint.scheme.equals("https", ignoreCase = true) && !endpoint.host.isNullOrBlank()) {
+            "PyPI JSON API root must be an absolute HTTPS URL with a host."
+        }
+        require(endpoint.userInfo == null && endpoint.query == null && endpoint.fragment == null) {
+            "PyPI JSON API root must not contain credentials, a query, or a fragment."
+        }
     }
 
     fun getProject(projectName: String): PyPiProjectMetadata =
@@ -75,7 +86,7 @@ class PyPiJsonClient(
             "Invalid PyPI project name: $projectName"
         }
         val path = buildString {
-            append(API_ROOT)
+            append(apiRoot)
             append('/')
             append(encodePathSegment(projectName))
             if (version != null) {
