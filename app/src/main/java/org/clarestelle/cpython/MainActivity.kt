@@ -16,7 +16,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import java.io.File
-import org.clarestelle.cpython.api.PythonExecutionResult
 import org.clarestelle.cpython.api.RuntimeDiagnosticLevel
 
 /** Native Android host for editing, executing source, and installing local wheels. */
