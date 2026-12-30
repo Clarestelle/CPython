@@ -303,11 +303,32 @@ class MainActivityUiInteractionTest {
             device.wait(Until.gone(By.desc("cpython.editor")), 2_000L)
         )
 
-        // ZIP 的日誌圖示只觸發讀取，不彈出額外對話框或新增控制項。
+        // 日誌對話框是既有功能：驗證內容、清空/複製按鈕與輸出隔離。
+        val outputBeforeLogClear = terminalOutput.text
         terminalLog.click()
         assertTrue(
-            "The supplied Terminal layout must not open an extra diagnostic dialog.",
-            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 1_000L)
+            "The Terminal log action must open the diagnostic dialog.",
+            device.wait(Until.hasObject(By.desc("cpython.terminal.log.content")), 5_000L)
+        )
+        val logClear = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.clear")), 5_000L)
+        ) { "The diagnostic log clear action was not found." }
+        val logCopy = requireNotNull(
+            device.wait(Until.findObject(By.desc("cpython.terminal.log.copy")), 5_000L)
+        ) { "The diagnostic log copy action was not found." }
+        logClear.click()
+        assertTrue(
+            "Clearing diagnostic logs must leave the Terminal output unchanged.",
+            terminalOutput.text == outputBeforeLogClear
+        )
+        assertTrue(
+            "Clearing logs must keep the diagnostic dialog open.",
+            device.wait(Until.hasObject(By.desc("cpython.terminal.log.content")), 2_000L)
+        )
+        logCopy.click()
+        assertTrue(
+            "Copying diagnostic logs must dismiss the dialog.",
+            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 2_000L)
         )
 
         val shellInput = requireNotNull(
@@ -373,8 +394,14 @@ class MainActivityUiInteractionTest {
         )
         terminalLog.click()
         assertTrue(
-            "The supplied Terminal layout must keep the log action non-modal.",
-            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 1_000L)
+            "The log action must remain available after Terminal output is cleared.",
+            device.wait(Until.hasObject(By.desc("cpython.terminal.log.content")), 5_000L)
+        )
+        device.pressBack()
+        assertTrue(
+            "Back must dismiss the diagnostic dialog without leaving Terminal.",
+            device.wait(Until.gone(By.desc("cpython.terminal.log.content")), 2_000L) &&
+                device.wait(Until.hasObject(By.desc("cpython.terminal.output")), 2_000L)
         )
 
         assertTrue(
