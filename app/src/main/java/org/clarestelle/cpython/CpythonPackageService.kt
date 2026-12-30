@@ -156,8 +156,8 @@ class CpythonPackageService(
             target = target,
             cacheRoot = application.cacheDir,
             downloader = org.clarestelle.cpython.packages.PyPiWheelDownloader(
-                connectTimeoutMs = PYPI_TIMEOUT_MS,
-                readTimeoutMs = PYPI_TIMEOUT_MS
+                connectTimeoutMs = timeoutMs,
+                readTimeoutMs = timeoutMs
             ),
             installWheel = installer::install
         )
