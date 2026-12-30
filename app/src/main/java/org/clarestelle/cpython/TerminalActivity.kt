@@ -20,6 +20,7 @@ class TerminalActivity : Activity() {
     }
     private var destroyed = false
     private var terminalSubscription: AutoCloseable? = null
+    private var executionSubscription: AutoCloseable? = null
     private var lastRenderedOutput = ""
     private var latestEditorSource = ""
     private var latestWorkingDirectory = ""
@@ -78,6 +79,17 @@ class TerminalActivity : Activity() {
         terminalCoordinator.start()
     }
 
+    override fun onStart() {
+        super.onStart()
+        executionSubscription = (application as CpythonApplication).observePythonExecution { active ->
+            mainHandler.post {
+                if (destroyed) return@post
+                executionRunning = active
+                updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
+            }
+        }
+    }
+
     private fun buildContent() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -134,31 +146,33 @@ class TerminalActivity : Activity() {
             terminalCoordinator.appendPythonOutput("\n[Python] 共用工作目錄不存在或無法讀寫，請返回 Editor 重新授權。\n")
             return
         }
+        val app = application as CpythonApplication
+        if (!app.beginPythonExecution()) {
+            executionRunning = true
+            updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
+            return
+        }
         executionRunning = true
         updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
         terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_executing))
-        val app = application as CpythonApplication
         app.runtimeExecutor.execute {
-            val result = runCatching {
-                app.ensureRuntime()
-                app.executePython(source, workingDirectory.absolutePath)
-            }
-            // 結果先交給 Application-scoped Coordinator；Activity 銷毀不會中斷提交。
-            terminalCoordinator.setRuntimeStatus(app.getString(R.string.runtime_ready))
-            result.onSuccess { execution ->
-                terminalCoordinator.appendPythonExecutionResult(execution, app)
-            }.onFailure { failure ->
-                Log.e(TAG, "Python source execution from Terminal failed.", failure)
-                terminalCoordinator.appendPythonOutput(
-                    "\n[Python 執行例外]\n${failure.stackTraceToString()}\n"
-                )
-            }
-
-            // Activity 僅更新仍存活的按鈕狀態，不再負責保存執行結果。
-            mainHandler.post {
-                if (destroyed) return@post
-                executionRunning = false
-                updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
+            try {
+                val result = runCatching {
+                    app.ensureRuntime()
+                    app.executePython(source, workingDirectory.absolutePath)
+                }
+                // 結果先交給 Application-scoped Coordinator；Activity 銷毀不會中斷提交。
+                terminalCoordinator.setRuntimeStatus(app.getString(R.string.runtime_ready))
+                result.onSuccess { execution ->
+                    terminalCoordinator.appendPythonExecutionResult(execution, app)
+                }.onFailure { failure ->
+                    Log.e(TAG, "Python source execution from Terminal failed.", failure)
+                    terminalCoordinator.appendPythonOutput(
+                        "\n[Python 執行例外]\n${failure.stackTraceToString()}\n"
+                    )
+                }
+            } finally {
+                app.finishPythonExecution()
             }
         }
     }
@@ -189,6 +203,8 @@ class TerminalActivity : Activity() {
         persistTerminalState()
         terminalSubscription?.close()
         terminalSubscription = null
+        executionSubscription?.close()
+        executionSubscription = null
         super.onStop()
     }
 
@@ -239,6 +255,8 @@ class TerminalActivity : Activity() {
         destroyed = true
         terminalSubscription?.close()
         terminalSubscription = null
+        executionSubscription?.close()
+        executionSubscription = null
         // 不關閉 Application-scoped PTY；切換頁面不應終止 Shell。
         super.onDestroy()
     }
