@@ -194,21 +194,25 @@ class MainActivity : Activity() {
         val app = application as CpythonApplication
         app.runtimeExecutor.execute {
             val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
+
+            // 執行結果先寫入 Application-scoped Terminal；不依賴目前 Activity 是否仍存活。
+            val terminal = app.terminalSessionCoordinator
+            terminal.start()
+            terminal.setRuntimeStatus(app.getString(R.string.runtime_ready))
+            result.onSuccess { execution ->
+                terminal.appendPythonExecutionResult(execution, app)
+            }.onFailure { failure ->
+                Log.e(TAG, "Python source execution failed.", failure)
+                terminal.appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+            }
+
+            // Activity 僅負責更新仍存活的 UI 與開啟 Terminal，不再擁有結果提交責任。
             mainHandler.post {
                 if (activityDestroyed) return@post
                 executionRunning = false
                 updateActionButtons()
-                result.onSuccess { execution ->
-                    renderExecutionResult(execution, source)
-                }.onFailure { failure ->
-                    Log.e(TAG, "Python source execution failed.", failure)
-                    updateRuntimeStatus(getString(R.string.runtime_ready))
-                    (application as CpythonApplication).terminalSessionCoordinator.apply {
-                        start()
-                        appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
-                    }
-                    openTerminalWithSource(source)
-                }
+                updateRuntimeStatus(getString(R.string.runtime_ready))
+                openTerminalWithSource(source)
             }
         }
     }
@@ -530,17 +534,6 @@ class MainActivity : Activity() {
             outState.putBoolean(STATE_FILE_SAVED, false)
         }
         super.onSaveInstanceState(outState)
-    }
-
-    private fun renderExecutionResult(result: PythonExecutionResult, source: String) {
-        // 單次執行結果與耗時只寫入 Terminal 輸出；Runtime 狀態回到已連接。
-        updateRuntimeStatus(getString(R.string.runtime_ready))
-
-        // Editor 與 Terminal 的再次執行共用同一個結果格式與 PTY 歷史。
-        val terminal = (application as CpythonApplication).terminalSessionCoordinator
-        terminal.start()
-        terminal.appendPythonExecutionResult(result, this)
-        openTerminalWithSource(source)
     }
 
     /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
