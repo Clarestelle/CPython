@@ -27,11 +27,18 @@ fun interface PyPiDownloadTransport {
 class PyPiWheelDownloader(
     private val transport: PyPiDownloadTransport = UrlConnectionPyPiDownloadTransport(),
     private val connectTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
-    private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS
+    private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
+    allowedDownloadHosts: Set<String> = setOf(TRUSTED_DOWNLOAD_HOST)
 ) {
+    private val allowedDownloadHosts = allowedDownloadHosts
+        .map { it.trim().lowercase() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+
     init {
         require(connectTimeoutMs > 0) { "Wheel download connect timeout must be greater than zero." }
         require(readTimeoutMs > 0) { "Wheel download read timeout must be greater than zero." }
+        require(this.allowedDownloadHosts.isNotEmpty()) { "At least one trusted Wheel download host is required." }
     }
 
     fun download(releaseFile: PyPiReleaseFile, destination: java.io.File): java.io.File {
@@ -122,7 +129,7 @@ class PyPiWheelDownloader(
     private fun validateDownloadUrl(url: URL) {
         require(
             url.protocol.equals("https", ignoreCase = true) &&
-                url.host.equals(TRUSTED_DOWNLOAD_HOST, ignoreCase = true) &&
+                url.host.lowercase() in allowedDownloadHosts &&
                 url.userInfo == null &&
                 (url.port == -1 || url.port == 443)
         ) {
@@ -140,6 +147,7 @@ class PyPiWheelDownloader(
 private class UrlConnectionPyPiDownloadTransport : PyPiDownloadTransport {
     override fun get(url: URL, connectTimeoutMs: Int, readTimeoutMs: Int): PyPiDownloadResponse {
         var currentUrl = url
+        val initialHost = url.host.lowercase()
         repeat(MAX_REDIRECTS + 1) { redirectCount ->
             val connection = (currentUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -157,7 +165,7 @@ private class UrlConnectionPyPiDownloadTransport : PyPiDownloadTransport {
                     throw IOException("PyPI Wheel download exceeded the redirect limit or omitted Location.")
                 }
                 currentUrl = URL(currentUrl, location)
-                validateRedirectTarget(currentUrl)
+                validateRedirectTarget(currentUrl, initialHost)
                 return@repeat
             }
 
@@ -182,10 +190,11 @@ private class UrlConnectionPyPiDownloadTransport : PyPiDownloadTransport {
         throw IOException("PyPI Wheel download redirect handling did not produce a response.")
     }
 
-    private fun validateRedirectTarget(url: URL) {
+    private fun validateRedirectTarget(url: URL, initialHost: String) {
         require(
             url.protocol.equals("https", ignoreCase = true) &&
-                url.host.equals("files.pythonhosted.org", ignoreCase = true) &&
+                (url.host.equals(initialHost, ignoreCase = true) ||
+                    url.host.equals("files.pythonhosted.org", ignoreCase = true)) &&
                 url.userInfo == null &&
                 (url.port == -1 || url.port == 443)
         ) {
