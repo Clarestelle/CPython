@@ -75,7 +75,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 text = "終端機"
                 textSize = 14f
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(T.TerminalInk)
+                setTextColor(T.TerminalOutput)
                 setPadding(activity.dp(6), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
             addView(runPythonButton, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)))
