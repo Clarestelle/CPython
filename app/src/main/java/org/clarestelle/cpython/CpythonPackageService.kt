@@ -157,7 +157,14 @@ class CpythonPackageService(
             cacheRoot = application.cacheDir,
             downloader = org.clarestelle.cpython.packages.PyPiWheelDownloader(
                 connectTimeoutMs = timeoutMs,
-                readTimeoutMs = timeoutMs
+                readTimeoutMs = timeoutMs,
+                // 自訂索引只額外信任其 HTTPS 同源下載；官方 PyPI CDN 維持白名單。
+                allowedDownloadHosts = setOf(
+                    "files.pythonhosted.org",
+                    requireNotNull(java.net.URI(indexUrl).host) {
+                        "PyPI index URL must contain a valid host."
+                    }
+                )
             ),
             installWheel = installer::install
         )
