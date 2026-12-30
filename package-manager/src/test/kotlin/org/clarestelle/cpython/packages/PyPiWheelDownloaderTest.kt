@@ -35,6 +35,29 @@ class PyPiWheelDownloaderTest {
     }
 
     @Test
+    fun acceptsConfiguredSameHostPyPiMirrorDownload() {
+        val bytes = "mirror-wheel".toByteArray()
+        val directory = Files.createTempDirectory("pypi-wheel-mirror").toFile()
+        try {
+            val mirrorUrl = URL("https://mirror.example/packages/demo.whl")
+            val destination = File(directory, "demo-1.0-py3-none-any.whl")
+            val transport = FakeTransport(
+                PyPiDownloadResponse(200, mirrorUrl, ByteArrayInputStream(bytes), null)
+            )
+            val result = PyPiWheelDownloader(
+                transport,
+                allowedDownloadHosts = setOf("mirror.example", "files.pythonhosted.org")
+            ).download(releaseFile(bytes).copy(url = mirrorUrl.toString()), destination)
+
+            assertTrue(result.isFile && result.length() > 0L)
+            assertEquals(bytes.size.toLong(), result.length())
+            assertEquals(sha256(bytes), sha256(result.readBytes()))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun forwardsConfiguredConnectAndReadTimeoutsToTransport() {
         val bytes = "wheel".toByteArray()
         val directory = Files.createTempDirectory("pypi-wheel-timeouts").toFile()
