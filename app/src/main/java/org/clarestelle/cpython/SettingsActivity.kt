@@ -276,6 +276,19 @@ class SettingsActivity : Activity() {
             status.text = "PyPI JSON API 位址不可空白。"
             return
         }
+        val endpointValidation = runCatching {
+            org.clarestelle.cpython.packages.PyPiJsonClient(apiRoot = indexUrl)
+        }
+        endpointValidation.onFailure { failure ->
+            status.text = "PyPI 位址無效：${failure.message ?: failure.javaClass.simpleName}"
+        }
+        if (endpointValidation.isFailure) return
+
+        // 只有通過 HTTPS/API 根位址驗證後，才保存本次真正使用的索引位址。
+        getSharedPreferences(T.EDITOR_PREFERENCES, MODE_PRIVATE)
+            .edit()
+            .putString(T.PYPI_INDEX_URL, indexUrl)
+            .apply()
 
         status.text = "正在解析 PyPI 套件與相依套件：$requirementText …"
         app.diagnosticsLogger.record(
