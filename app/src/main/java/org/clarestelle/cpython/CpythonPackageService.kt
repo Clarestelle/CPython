@@ -95,6 +95,7 @@ class CpythonPackageService(
      */
     fun installRequirement(
         requirementText: String,
+        indexUrl: String = org.clarestelle.cpython.packages.PyPiJsonClient.API_ROOT,
         onProgress: (org.clarestelle.cpython.packages.PythonPackageInstallProgress) -> Unit = {}
     ): org.clarestelle.cpython.packages.PythonPackageInstallResult {
         check(Looper.myLooper() != Looper.getMainLooper()) {
@@ -138,7 +139,7 @@ class CpythonPackageService(
 
         val packageInstaller = org.clarestelle.cpython.packages.PythonPackageInstaller(
             metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(
-                org.clarestelle.cpython.packages.PyPiJsonClient()
+                org.clarestelle.cpython.packages.PyPiJsonClient(apiRoot = indexUrl)
             ),
             target = target,
             cacheRoot = application.cacheDir,
