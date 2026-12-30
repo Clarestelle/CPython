@@ -35,6 +35,27 @@ class PyPiWheelDownloaderTest {
     }
 
     @Test
+    fun forwardsConfiguredConnectAndReadTimeoutsToTransport() {
+        val bytes = "wheel".toByteArray()
+        val directory = Files.createTempDirectory("pypi-wheel-timeouts").toFile()
+        try {
+            val transport = FakeTransport(
+                PyPiDownloadResponse(200, trustedUrl(), ByteArrayInputStream(bytes), null)
+            )
+            PyPiWheelDownloader(
+                transport,
+                connectTimeoutMs = 30_000,
+                readTimeoutMs = 45_000
+            ).download(releaseFile(bytes), File(directory, "demo-1.0-py3-none-any.whl"))
+
+            assertEquals(30_000, transport.requestedConnectTimeoutMs)
+            assertEquals(45_000, transport.requestedReadTimeoutMs)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsDigestMismatchAndRemovesTemporaryFile() {
         val bytes = "tampered-wheel".toByteArray()
         val directory = Files.createTempDirectory("pypi-wheel-bad-digest").toFile()
@@ -164,9 +185,15 @@ class PyPiWheelDownloaderTest {
     ) : PyPiDownloadTransport {
         var calls = 0
             private set
+        var requestedConnectTimeoutMs: Int = 0
+            private set
+        var requestedReadTimeoutMs: Int = 0
+            private set
 
         override fun get(url: URL, connectTimeoutMs: Int, readTimeoutMs: Int): PyPiDownloadResponse {
             calls++
+            requestedConnectTimeoutMs = connectTimeoutMs
+            requestedReadTimeoutMs = readTimeoutMs
             assertTrue(connectTimeoutMs > 0)
             assertTrue(readTimeoutMs > 0)
             return response
