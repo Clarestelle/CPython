@@ -68,6 +68,47 @@ class CpythonApplication : Application() {
         TerminalSessionCoordinator(diagnosticsLogger)
     }
 
+    // Python 執行狀態由 Application 持有，避免 Activity 重建後重複啟動工作。
+    private val pythonExecutionLock = Any()
+    private val pythonExecutionListeners = LinkedHashSet<(Boolean) -> Unit>()
+    @Volatile private var pythonExecutionActive = false
+
+    internal fun beginPythonExecution(): Boolean = synchronized(pythonExecutionLock) {
+        if (pythonExecutionActive) return@synchronized false
+        pythonExecutionActive = true
+        notifyPythonExecutionListeners(true)
+        true
+    }
+
+    internal fun finishPythonExecution() = synchronized(pythonExecutionLock) {
+        if (!pythonExecutionActive) return@synchronized
+        pythonExecutionActive = false
+        notifyPythonExecutionListeners(false)
+    }
+
+    internal fun isPythonExecutionActive(): Boolean = pythonExecutionActive
+
+    /** 訂閱時立即回傳目前狀態；callback 應只排入 UI thread，不執行耗時工作。 */
+    internal fun observePythonExecution(listener: (Boolean) -> Unit): AutoCloseable {
+        synchronized(pythonExecutionLock) {
+            pythonExecutionListeners.add(listener)
+            runCatching { listener(pythonExecutionActive) }
+                .onFailure { failure -> Log.e(TAG, "Python execution observer failed.", failure) }
+        }
+        return AutoCloseable {
+            synchronized(pythonExecutionLock) {
+                pythonExecutionListeners.remove(listener)
+            }
+        }
+    }
+
+    private fun notifyPythonExecutionListeners(active: Boolean) {
+        pythonExecutionListeners.toList().forEach { listener ->
+            runCatching { listener(active) }
+                .onFailure { failure -> Log.e(TAG, "Python execution observer failed.", failure) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Application 啟動時建立新日誌工作階段；舊檔已在 logger 初始化時截斷。
