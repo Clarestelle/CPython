@@ -74,6 +74,34 @@ class PyPiJsonClientTest {
     }
 
     @Test
+    fun usesConfiguredHttpsApiRootAndNormalizesTrailingSlash() {
+        val transport = FakeTransport(PyPiHttpResponse(200, minimalProjectJson()))
+        PyPiJsonClient(transport, apiRoot = "https://packages.example.org/custom/pypi/")
+            .getProject("demo")
+
+        assertEquals(
+            "https://packages.example.org/custom/pypi/demo/json",
+            transport.requestedUrl
+        )
+    }
+
+    @Test
+    fun rejectsInsecureOrMalformedApiRootsBeforeNetworkAccess() {
+        val transport = FakeTransport(PyPiHttpResponse(200, minimalProjectJson()))
+
+        assertFailsWith<IllegalArgumentException> {
+            PyPiJsonClient(transport, apiRoot = "http://packages.example.org/pypi")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            PyPiJsonClient(transport, apiRoot = "https://user:secret@packages.example.org/pypi")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            PyPiJsonClient(transport, apiRoot = "https://packages.example.org/pypi?token=secret")
+        }
+        assertEquals(null, transport.requestedUrl)
+    }
+
+    @Test
     fun preservesPyPiHttpStatusAndErrorMessage() {
         val transport = FakeTransport(PyPiHttpResponse(404, """{"message":"Not Found"}"""))
 
