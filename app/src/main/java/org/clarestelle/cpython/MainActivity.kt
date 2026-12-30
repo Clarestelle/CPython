@@ -26,6 +26,7 @@ class MainActivity : Activity() {
     private var runtimeReady = false
     private var executionRunning = false
     private var wheelInstallSubscription: AutoCloseable? = null
+    private var executionSubscription: AutoCloseable? = null
     private var activityStateRestored = false
     private var sourceRestoredFromDisk = false
     private var workspaceReady = false
@@ -93,11 +94,20 @@ class MainActivity : Activity() {
             ::renderWheelInstallSnapshot,
             emitCurrent = emitCurrentSnapshot
         )
+        executionSubscription = app.observePythonExecution { active ->
+            mainHandler.post {
+                if (activityDestroyed) return@post
+                executionRunning = active
+                updateActionButtons()
+            }
+        }
     }
 
     override fun onStop() {
         wheelInstallSubscription?.close()
         wheelInstallSubscription = null
+        executionSubscription?.close()
+        executionSubscription = null
         super.onStop()
     }
 
@@ -187,31 +197,38 @@ class MainActivity : Activity() {
             statusView.text = "執行前儲存失敗：${failure.message ?: failure.javaClass.simpleName}"
         }
         if (saveResult.isFailure) return
+        val app = application as CpythonApplication
+        if (!app.beginPythonExecution()) {
+            executionRunning = true
+            updateActionButtons()
+            return
+        }
         executionRunning = true
         updateActionButtons()
         updateRuntimeStatus(getString(R.string.runtime_executing))
-        val app = application as CpythonApplication
         app.runtimeExecutor.execute {
-            val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
+            try {
+                val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
 
-            // 執行結果先寫入 Application-scoped Terminal；不依賴目前 Activity 是否仍存活。
-            val terminal = app.terminalSessionCoordinator
-            terminal.start()
-            terminal.setRuntimeStatus(app.getString(R.string.runtime_ready))
-            result.onSuccess { execution ->
-                terminal.appendPythonExecutionResult(execution, app)
-            }.onFailure { failure ->
-                Log.e(TAG, "Python source execution failed.", failure)
-                terminal.appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
-            }
+                // 執行結果先寫入 Application-scoped Terminal；不依賴目前 Activity 是否仍存活。
+                val terminal = app.terminalSessionCoordinator
+                terminal.start()
+                terminal.setRuntimeStatus(app.getString(R.string.runtime_ready))
+                result.onSuccess { execution ->
+                    terminal.appendPythonExecutionResult(execution, app)
+                }.onFailure { failure ->
+                    Log.e(TAG, "Python source execution failed.", failure)
+                    terminal.appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
+                }
 
-            // Activity 僅負責更新仍存活的 UI 與開啟 Terminal，不再擁有結果提交責任。
-            mainHandler.post {
-                if (activityDestroyed) return@post
-                executionRunning = false
-                updateActionButtons()
-                updateRuntimeStatus(getString(R.string.runtime_ready))
-                openTerminalWithSource(source)
+                // Activity 僅負責更新仍存活的 UI 與開啟 Terminal，不再擁有結果提交責任。
+                mainHandler.post {
+                    if (activityDestroyed) return@post
+                    updateRuntimeStatus(getString(R.string.runtime_ready))
+                    openTerminalWithSource(source)
+                }
+            } finally {
+                app.finishPythonExecution()
             }
         }
     }
