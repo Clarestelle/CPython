@@ -33,7 +33,7 @@ internal class EditorProjectFileStore(
     fun createPythonFile(fileName: String): File {
         val normalizedName = fileName.trim()
         require(PYTHON_FILE_NAME.matches(normalizedName)) {
-            "File name must use letters, numbers, dots, underscores, or hyphens and end with .py."
+            "File name must match [A-Za-z_][A-Za-z0-9_]*.py."
         }
         val target = resolveOwnedFile(File(root, normalizedName))
         check(!target.exists()) { "A project file with this name already exists: $normalizedName" }
@@ -61,7 +61,7 @@ internal class EditorProjectFileStore(
     fun writeNamed(fileName: String, content: String): File {
         val normalizedName = fileName.trim()
         require(PYTHON_FILE_NAME.matches(normalizedName)) {
-            "File name must use letters, numbers, dots, underscores, or hyphens and end with .py."
+            "File name must match [A-Za-z_][A-Za-z0-9_]*.py."
         }
         val target = resolveOwnedFile(File(root, normalizedName))
         if (!target.exists()) {
@@ -83,6 +83,6 @@ internal class EditorProjectFileStore(
     }
 
     private companion object {
-        val PYTHON_FILE_NAME = Regex("[A-Za-z0-9_.-]+\\.py", RegexOption.IGNORE_CASE)
+        val PYTHON_FILE_NAME = Regex("[A-Za-z_][A-Za-z0-9_]*\\.py")
     }
 }
