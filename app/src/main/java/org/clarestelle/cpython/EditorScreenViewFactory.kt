@@ -76,7 +76,21 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             contentDescription = "cpython.editor.primary-actions"
         }
 
-        // 已移除左上角設定按鈕，將寬度讓給目前開啟的 .py 檔名（保留 onOpenSettings 參數相容既有呼叫端）。
+        // 設定入口沿用原工具列尺寸、Ripple 與既有 onOpenSettings 導覽 callback。
+        primaryActions.addView(
+            toolbarIcon(
+                android.R.drawable.ic_menu_preferences,
+                "cpython.settings",
+                "設定",
+                if (useDark) T.TerminalPrompt else T.BrandAccent,
+                rippleColor,
+                onOpenSettings
+            ),
+            LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+                marginEnd = activity.dp(4)
+            }
+        )
+
         editor.documentNameView.apply {
             contentDescription = "cpython.editor.active-document"
             setTextColor(if (useDark) T.TerminalOutput else T.BrandAccent)
