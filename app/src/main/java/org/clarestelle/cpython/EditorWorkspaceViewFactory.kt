@@ -39,6 +39,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit
     ): EditorWorkspaceViews {
+        // 設定與編輯器共用既有 SharedPreferences，預設值與 SettingsActivity 一致。
+        val editorPrefs = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
         val sourceEditor = EditText(activity).apply {
             contentDescription = "cpython.editor"
             isSaveEnabled = false
@@ -62,6 +64,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     if (editable == null) return
                     editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
                         .forEach(editable::removeSpan)
+                    // 關閉高亮時清除舊色彩；重新開啟後，下一次文字變更即恢復高亮。
+                    if (!editorPrefs.getBoolean(EDITOR_SYNTAX_HIGHLIGHT, true)) return
                     KEYWORDS.findAll(editable).forEach { match ->
                         editable.setSpan(
                             ForegroundColorSpan(KEYWORD_COLOR),
@@ -143,6 +147,11 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         }
 
         val lineNumbers = TextView(activity).apply {
+            visibility = if (editorPrefs.getBoolean(EDITOR_SHOW_LINE_NUMBERS, true)) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.GONE
+            }
             typeface = Typeface.MONOSPACE
             textSize = sourceEditor.textSize / activity.resources.displayMetrics.scaledDensity
             setTextColor(MUTED_COLOR)
@@ -265,7 +274,11 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         // 常用符號面板獨立放在編輯器底部；水平捲動不會改變文字編輯器的輸入狀態。
         val symbolPanel = android.widget.HorizontalScrollView(activity).apply {
             contentDescription = "cpython.editor.symbols.scroll"
-            visibility = android.view.View.GONE
+            visibility = if (editorPrefs.getBoolean(EDITOR_SHOW_SYMBOLS_DEFAULT, false)) {
+                android.view.View.VISIBLE
+            } else {
+                android.view.View.GONE
+            }
             isHorizontalScrollBarEnabled = false
             isFillViewport = false
             overScrollMode = android.view.View.OVER_SCROLL_IF_CONTENT_SCROLLS
