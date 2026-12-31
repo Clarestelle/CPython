@@ -86,7 +86,10 @@ internal class TerminalSessionCoordinator(
 
     fun observe(observer: (TerminalSessionSnapshot) -> Unit): AutoCloseable {
         observers.add(observer)
-        mainHandler.post { observer(snapshot()) }
+        mainHandler.post {
+            // 取消訂閱後，略過尚未執行的初始快照回呼，避免觸及已停止的 Activity。
+            if (observers.contains(observer)) observer(snapshot())
+        }
         return AutoCloseable { observers.remove(observer) }
     }
 
