@@ -2,12 +2,14 @@ package org.clarestelle.cpython
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -27,6 +29,7 @@ class MainActivity : Activity() {
     private var executionRunning = false
     private var wheelInstallSubscription: AutoCloseable? = null
     private var executionSubscription: AutoCloseable? = null
+    private var landscapeTerminalPanel: LandscapeTerminalPanel? = null
     private var activityStateRestored = false
     private var sourceRestoredFromDisk = false
     private var workspaceReady = false
@@ -101,6 +104,7 @@ class MainActivity : Activity() {
                 updateActionButtons()
             }
         }
+        landscapeTerminalPanel?.start()
     }
 
     override fun onStop() {
@@ -108,6 +112,7 @@ class MainActivity : Activity() {
         wheelInstallSubscription = null
         executionSubscription?.close()
         executionSubscription = null
+        landscapeTerminalPanel?.stop()
         super.onStop()
     }
 
@@ -138,7 +143,27 @@ class MainActivity : Activity() {
         installWheelButton = views.installWheelButton
         executionOutputView = views.executionOutputView
         documentNameView = views.documentNameView
-        setContentView(views.root)
+        val contentRoot = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            // 橫屏保留 ZIP Editor 原始 root，僅在右側並列加入既有 Terminal Factory。
+            val terminalPanel = LandscapeTerminalPanel(
+                activity = this,
+                sourceProvider = { sourceEditor.text.toString() },
+                onRunPython = {
+                    if (executionRunning) cancelSource() else executeSource()
+                }
+            )
+            landscapeTerminalPanel = terminalPanel
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))
+                addView(views.root, LinearLayout.LayoutParams(0, -1, 1.15f))
+                addView(terminalPanel.panel, LinearLayout.LayoutParams(0, -1, 0.85f))
+            }
+        } else {
+            landscapeTerminalPanel = null
+            views.root
+        }
+        setContentView(contentRoot)
     }
 
     private fun updateRuntimeStatus(message: String) {
@@ -554,6 +579,8 @@ class MainActivity : Activity() {
 
     /** 開啟 Terminal 時同步目前編輯器內容，供 Terminal 的執行入口重複執行。 */
     private fun openTerminalWithSource(source: String) {
+        // 橫屏 Terminal 已嵌入主工作區，不再額外啟動 TerminalActivity。
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) return
         if (!ensureWorkspaceReady()) return
         val root = workspaceRoot ?: run {
             statusView.text = "共用 Python 工作目錄尚未就緒。"
@@ -568,6 +595,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         activityDestroyed = true
+        landscapeTerminalPanel?.close()
+        landscapeTerminalPanel = null
         super.onDestroy()
     }
 
