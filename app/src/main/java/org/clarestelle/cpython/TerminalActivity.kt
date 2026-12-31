@@ -163,7 +163,11 @@ class TerminalActivity : Activity() {
                     app.executePython(source, workingDirectory.absolutePath)
                 }
                 // 結果先交給 Application-scoped Coordinator；Activity 銷毀不會中斷提交。
-                terminalCoordinator.setRuntimeStatus(app.getString(R.string.runtime_ready))
+                result.exceptionOrNull()?.let { failure ->
+                    terminalCoordinator.setRuntimeStatus(
+                        "Python 執行失敗：${failure.message ?: failure.javaClass.simpleName}"
+                    )
+                } ?: terminalCoordinator.setRuntimeStatus(app.getString(R.string.runtime_ready))
                 result.onSuccess { execution ->
                     terminalCoordinator.appendPythonExecutionResult(execution, app)
                 }.onFailure { failure ->

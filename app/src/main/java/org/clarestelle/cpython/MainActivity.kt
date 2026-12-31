@@ -249,7 +249,11 @@ class MainActivity : Activity() {
                 // 執行結果先寫入 Application-scoped Terminal；不依賴目前 Activity 是否仍存活。
                 val terminal = app.terminalSessionCoordinator
                 terminal.start()
-                terminal.setRuntimeStatus(app.getString(R.string.runtime_ready))
+                val failure = result.exceptionOrNull()
+                val runtimeStatus = failure?.let {
+                    "Python 執行失敗：${it.message ?: it.javaClass.simpleName}"
+                } ?: app.getString(R.string.runtime_ready)
+                terminal.setRuntimeStatus(runtimeStatus)
                 result.onSuccess { execution ->
                     terminal.appendPythonExecutionResult(execution, app)
                 }.onFailure { failure ->
@@ -260,7 +264,7 @@ class MainActivity : Activity() {
                 // Activity 僅負責更新仍存活的 UI 與開啟 Terminal，不再擁有結果提交責任。
                 mainHandler.post {
                     if (activityDestroyed) return@post
-                    updateRuntimeStatus(getString(R.string.runtime_ready))
+                    updateRuntimeStatus(runtimeStatus)
                     openTerminalWithSource(source)
                 }
             } finally {
