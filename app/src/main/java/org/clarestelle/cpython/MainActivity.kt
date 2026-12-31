@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -153,6 +155,14 @@ class MainActivity : Activity() {
                 }
             )
             landscapeTerminalPanel = terminalPanel
+            // 編輯內容改變時即時更新 Terminal 執行鍵狀態。
+            sourceEditor.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    terminalPanel.refreshSourceAvailability()
+                }
+                override fun afterTextChanged(s: Editable?) = Unit
+            })
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setBackgroundColor(android.graphics.Color.rgb(20, 27, 36))

@@ -97,9 +97,12 @@ internal class LandscapeTerminalPanel(
         }
     }
 
+    fun refreshSourceAvailability() {
+        updateRunButton(coordinator.currentSnapshot())
+    }
+
     private fun updateRunButton(snapshot: TerminalSessionSnapshot) {
-        val runtimeAvailable = snapshot.status.contains("就緒") ||
-            snapshot.status.contains("已連接") || snapshot.ready
+        val runtimeAvailable = snapshot.status.contains("已連接")
         runButton.isEnabled = sourceProvider().isNotBlank() && (runtimeAvailable || executionActive)
         runButton.setImageResource(
             if (executionActive) android.R.drawable.ic_media_pause
