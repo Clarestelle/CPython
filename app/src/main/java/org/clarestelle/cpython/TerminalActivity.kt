@@ -155,10 +155,11 @@ class TerminalActivity : Activity() {
         executionRunning = true
         updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
         terminalCoordinator.setRuntimeStatus(getString(R.string.runtime_executing))
-        app.runtimeExecutor.execute {
-            try {
-                val result = runCatching {
-                    app.ensureRuntime()
+        try {
+            app.runtimeExecutor.execute {
+                try {
+                    val result = runCatching {
+                        app.ensureRuntime()
                     app.executePython(source, workingDirectory.absolutePath)
                 }
                 // 結果先交給 Application-scoped Coordinator；Activity 銷毀不會中斷提交。
@@ -173,7 +174,17 @@ class TerminalActivity : Activity() {
                 }
             } finally {
                 app.finishPythonExecution()
+                }
             }
+        } catch (failure: Exception) {
+            // 任務提交遭拒時，worker finally 不會執行，必須在呼叫端釋放鎖。
+            app.finishPythonExecution()
+            executionRunning = false
+            Log.e(TAG, "Unable to schedule Python source execution from Terminal.", failure)
+            terminalCoordinator.setRuntimeStatus(
+                "Python 執行工作提交失敗：${failure.message ?: failure.javaClass.simpleName}"
+            )
+            updateRunPythonButton(terminalCoordinator.currentSnapshot().status)
         }
     }
 

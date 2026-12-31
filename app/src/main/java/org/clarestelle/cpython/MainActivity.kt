@@ -241,9 +241,10 @@ class MainActivity : Activity() {
         executionRunning = true
         updateActionButtons()
         updateRuntimeStatus(getString(R.string.runtime_executing))
-        app.runtimeExecutor.execute {
-            try {
-                val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
+        try {
+            app.runtimeExecutor.execute {
+                try {
+                    val result = runCatching { app.executePython(source, workingDirectory.absolutePath) }
 
                 // 執行結果先寫入 Application-scoped Terminal；不依賴目前 Activity 是否仍存活。
                 val terminal = app.terminalSessionCoordinator
@@ -264,7 +265,15 @@ class MainActivity : Activity() {
                 }
             } finally {
                 app.finishPythonExecution()
+                }
             }
+        } catch (failure: Exception) {
+            // 任務提交遭拒時，沒有 worker 的 finally 可釋放全域執行鎖。
+            app.finishPythonExecution()
+            executionRunning = false
+            Log.e(TAG, "Unable to schedule Python source execution.", failure)
+            updateRuntimeStatus("Python 執行工作提交失敗：${failure.message ?: failure.javaClass.simpleName}")
+            updateActionButtons()
         }
     }
 
