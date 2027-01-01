@@ -95,14 +95,14 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             override fun afterTextChanged(editable: Editable?) {
                 if (applyingAutoIndent || editable == null || insertedCount != 1 ||
                     changedStart < 0 || changedStart >= editable.length ||
-                    editable[changedStart] != '\\n' ||
+                    editable[changedStart] != '\n' ||
                     !editorPrefs.getBoolean(T.EDITOR_AUTO_INDENT, true)
                 ) return
 
-                val lineStart = editable.lastIndexOf("\\n", (changedStart - 1).coerceAtLeast(0))
+                val lineStart = editable.lastIndexOf("\n", (changedStart - 1).coerceAtLeast(0))
                     .let { if (it < 0) 0 else it + 1 }
                 val previousLine = editable.subSequence(lineStart, changedStart).toString()
-                val indentation = previousLine.takeWhile { it == ' ' || it == '\\t' }
+                val indentation = previousLine.takeWhile { it == ' ' || it == '\t' }
                 val extraIndent = if (previousLine.trimEnd().endsWith(":")) "    " else ""
                 val continuation = indentation + extraIndent
                 if (continuation.isEmpty()) return
@@ -359,7 +359,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     editable.replace(start, end, symbol)
                     val placeInsidePair = editorPrefs.getBoolean(T.EDITOR_AUTO_PAIR_CURSOR, true) &&
                         (symbol == "()" || symbol == "[]" || symbol == "{}" ||
-                            symbol == "''" || symbol == "\\"\\"")
+                            symbol == "''" || symbol == "\"\"")
                     sourceEditor.setSelection(start + if (placeInsidePair) 1 else symbol.length)
                     sourceEditor.requestFocus()
                 }
