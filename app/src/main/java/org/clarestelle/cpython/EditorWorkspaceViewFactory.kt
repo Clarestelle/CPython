@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
 
 /** Editor UI contract; all file and execution work remains owned by Activity callbacks. */
 internal data class EditorWorkspaceViews(
@@ -65,7 +66,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
                         .forEach(editable::removeSpan)
                     // 關閉高亮時清除舊色彩；重新開啟後，下一次文字變更即恢復高亮。
-                    if (!editorPrefs.getBoolean(EDITOR_SYNTAX_HIGHLIGHT, true)) return
+                    if (!editorPrefs.getBoolean(T.EDITOR_SYNTAX_HIGHLIGHT, true)) return
                     KEYWORDS.findAll(editable).forEach { match ->
                         editable.setSpan(
                             ForegroundColorSpan(KEYWORD_COLOR),
@@ -95,7 +96,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 if (applyingAutoIndent || editable == null || insertedCount != 1 ||
                     changedStart < 0 || changedStart >= editable.length ||
                     editable[changedStart] != '\\n' ||
-                    !editorPrefs.getBoolean(EDITOR_AUTO_INDENT, true)
+                    !editorPrefs.getBoolean(T.EDITOR_AUTO_INDENT, true)
                 ) return
 
                 val lineStart = editable.lastIndexOf("\\n", (changedStart - 1).coerceAtLeast(0))
@@ -185,7 +186,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         }
 
         val lineNumbers = TextView(activity).apply {
-            visibility = if (editorPrefs.getBoolean(EDITOR_SHOW_LINE_NUMBERS, true)) {
+            visibility = if (editorPrefs.getBoolean(T.EDITOR_SHOW_LINE_NUMBERS, true)) {
                 android.view.View.VISIBLE
             } else {
                 android.view.View.GONE
@@ -312,7 +313,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         // 常用符號面板獨立放在編輯器底部；水平捲動不會改變文字編輯器的輸入狀態。
         val symbolPanel = android.widget.HorizontalScrollView(activity).apply {
             contentDescription = "cpython.editor.symbols.scroll"
-            visibility = if (editorPrefs.getBoolean(EDITOR_SHOW_SYMBOLS_DEFAULT, false)) {
+            visibility = if (editorPrefs.getBoolean(T.EDITOR_SHOW_SYMBOLS_DEFAULT, false)) {
                 android.view.View.VISIBLE
             } else {
                 android.view.View.GONE
@@ -356,7 +357,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     val start = minOf(selectionStart, selectionEnd)
                     val end = maxOf(selectionStart, selectionEnd)
                     editable.replace(start, end, symbol)
-                    val placeInsidePair = editorPrefs.getBoolean(EDITOR_AUTO_PAIR_CURSOR, true) &&
+                    val placeInsidePair = editorPrefs.getBoolean(T.EDITOR_AUTO_PAIR_CURSOR, true) &&
                         (symbol == "()" || symbol == "[]" || symbol == "{}" ||
                             symbol == "''" || symbol == "\\"\\"")
                     sourceEditor.setSelection(start + if (placeInsidePair) 1 else symbol.length)
