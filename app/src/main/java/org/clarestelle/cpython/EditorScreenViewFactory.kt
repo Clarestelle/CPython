@@ -157,7 +157,20 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                     marginStart = activity.dp(4)
                 }
             )
-            // 已移除符號鍵旁邊的終端機按鈕（保留 onOpenTerminal 參數相容既有呼叫端）。
+            // 終端機入口放在第二列工具區末端，沿用工具列尺寸與 Ripple。
+            addView(
+                toolbarIcon(
+                    android.R.drawable.ic_menu_view,
+                    "cpython.terminal.open",
+                    "終端機",
+                    ink,
+                    rippleColor,
+                    onOpenTerminal
+                ),
+                LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+                    marginStart = activity.dp(4)
+                }
+            )
         }
         toolsScroll.addView(toolGroup)
         secondaryRow.addView(toolsScroll, LinearLayout.LayoutParams(-2, activity.dp(36)))
