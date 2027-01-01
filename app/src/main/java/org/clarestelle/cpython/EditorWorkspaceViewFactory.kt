@@ -78,6 +78,44 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             })
         }
 
+        // Enter 自動延續目前行首縮排；若上一行以冒號結尾，再增加四個空格。
+        var applyingAutoIndent = false
+        sourceEditor.addTextChangedListener(object : TextWatcher {
+            private var changedStart = -1
+            private var insertedCount = 0
+
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                changedStart = start
+                insertedCount = after
+            }
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+            override fun afterTextChanged(editable: Editable?) {
+                if (applyingAutoIndent || editable == null || insertedCount != 1 ||
+                    changedStart < 0 || changedStart >= editable.length ||
+                    editable[changedStart] != '\\n' ||
+                    !editorPrefs.getBoolean(EDITOR_AUTO_INDENT, true)
+                ) return
+
+                val lineStart = editable.lastIndexOf("\\n", (changedStart - 1).coerceAtLeast(0))
+                    .let { if (it < 0) 0 else it + 1 }
+                val previousLine = editable.subSequence(lineStart, changedStart).toString()
+                val indentation = previousLine.takeWhile { it == ' ' || it == '\\t' }
+                val extraIndent = if (previousLine.trimEnd().endsWith(":")) "    " else ""
+                val continuation = indentation + extraIndent
+                if (continuation.isEmpty()) return
+
+                applyingAutoIndent = true
+                try {
+                    editable.insert(changedStart + 1, continuation)
+                    sourceEditor.setSelection(changedStart + 1 + continuation.length)
+                } finally {
+                    applyingAutoIndent = false
+                }
+            }
+        })
+
         val runButton = iconButton(
             icon = android.R.drawable.ic_media_play,
             description = "cpython.run",
@@ -318,7 +356,10 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     val start = minOf(selectionStart, selectionEnd)
                     val end = maxOf(selectionStart, selectionEnd)
                     editable.replace(start, end, symbol)
-                    sourceEditor.setSelection(start + symbol.length)
+                    val placeInsidePair = editorPrefs.getBoolean(EDITOR_AUTO_PAIR_CURSOR, true) &&
+                        (symbol == "()" || symbol == "[]" || symbol == "{}" ||
+                            symbol == "''" || symbol == "\\"\\"")
+                    sourceEditor.setSelection(start + if (placeInsidePair) 1 else symbol.length)
                     sourceEditor.requestFocus()
                 }
             }
