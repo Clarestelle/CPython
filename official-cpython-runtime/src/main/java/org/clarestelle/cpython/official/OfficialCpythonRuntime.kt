@@ -82,7 +82,14 @@ class OfficialCpythonRuntime(context: Context) : PythonRuntime {
         requireNonEmpty(File(standardLibrary, "os.py"))
         requireNonEmpty(File(standardLibrary, "encodings/__init__.py"))
 
-        OfficialCpythonNative.initialize(home.absolutePath, standardLibrary.absolutePath, sitePackages.absolutePath, config.hostCallbacks)
+        OfficialCpythonNative.initialize(
+            home.absolutePath,
+            standardLibrary.absolutePath,
+            sitePackages.absolutePath,
+            config.hostCallbacks,
+            config.pythonUtf8Mode,
+            config.writeBytecode
+        )
         initialized = true
     }
 

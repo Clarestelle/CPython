@@ -15,6 +15,20 @@ class RuntimeContractsTest {
         val config = RuntimeConfig("/runtime", "/runtime/lib", "/runtime/site-packages")
         assertEquals(true, config.isolated)
         assertEquals(emptyMap(), config.environment)
+        assertEquals(true, config.pythonUtf8Mode)
+        assertEquals(false, config.writeBytecode)
+    }
+
+    @Test fun configPreservesExplicitInterpreterFlags() {
+        val config = RuntimeConfig(
+            "/runtime",
+            "/runtime/lib",
+            "/runtime/site-packages",
+            pythonUtf8Mode = false,
+            writeBytecode = true
+        )
+        assertEquals(false, config.pythonUtf8Mode)
+        assertEquals(true, config.writeBytecode)
     }
 
     @Test fun requestRejectsBlankSource() {

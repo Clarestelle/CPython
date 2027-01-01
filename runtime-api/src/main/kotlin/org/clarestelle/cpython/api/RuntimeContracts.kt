@@ -41,7 +41,10 @@ data class RuntimeConfig(
     val sitePackagesPath: String,
     val environment: Map<String, String> = emptyMap(),
     val isolated: Boolean = true,
-    val hostCallbacks: PythonHostCallbacks? = null
+    val hostCallbacks: PythonHostCallbacks? = null,
+    // CPython 啟動旗標；放在尾端以保留既有位置參數相容性。
+    val pythonUtf8Mode: Boolean = true,
+    val writeBytecode: Boolean = false
 ) {
     init {
         require(runtimeHome.isNotBlank()) { "Runtime home must not be blank." }

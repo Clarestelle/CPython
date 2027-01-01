@@ -8,7 +8,7 @@ internal class OfficialCpythonNative {
             System.loadLibrary("cpython_bridge")
         }
 
-        @JvmStatic external fun initialize(home: String, standardLibrary: String, sitePackages: String, hostCallbacks: PythonHostCallbacks?)
+        @JvmStatic external fun initialize(home: String, standardLibrary: String, sitePackages: String, hostCallbacks: PythonHostCallbacks?, pythonUtf8Mode: Boolean, writeBytecode: Boolean)
         @JvmStatic external fun execute(code: String, sourceName: String, workingDirectory: String?): Array<String>
         @JvmStatic external fun cancelExecution(): Boolean
         @JvmStatic external fun shutdown()

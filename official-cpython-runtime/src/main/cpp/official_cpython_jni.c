@@ -116,7 +116,7 @@ static int append_search_path(PyConfig *config, const char *path, char *error, s
 JNIEXPORT void JNICALL
 Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
     JNIEnv *env, jclass clazz, jstring home_value, jstring stdlib_value, jstring site_value,
-    jobject host_callbacks
+    jobject host_callbacks, jboolean python_utf8_mode, jboolean write_bytecode
 ) {
     if (g_python_initialized || g_python_finalized) {
         throw_java(env, "Official CPython can only be initialized once per Android process.");
@@ -141,7 +141,9 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
     config.use_environment = 0;
     config.site_import = 1;
     config.install_signal_handlers = 0;
-    config.write_bytecode = 0;
+    // 將 Settings 的偏好直接套用到 CPython 初始化設定。
+    config.utf8_mode = python_utf8_mode ? 1 : 0;
+    config.write_bytecode = write_bytecode ? 1 : 0;
     config.module_search_paths_set = 1;
     char error[1024] = {0};
     wchar_t *wide_home = decode_path(home);

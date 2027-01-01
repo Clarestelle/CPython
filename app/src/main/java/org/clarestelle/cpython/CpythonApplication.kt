@@ -11,6 +11,7 @@ import org.clarestelle.cpython.manager.PythonRuntimeManager
 import org.clarestelle.cpython.manager.RuntimeManagerSnapshot
 import org.clarestelle.cpython.manager.RuntimeManagerState
 import org.clarestelle.cpython.official.OfficialCpythonRuntime
+import org.clarestelle.cpython.ui.CpythonDesignTokens as T
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -188,10 +189,14 @@ class CpythonApplication : Application() {
 
     private fun createRuntimeConfig(): RuntimeConfig {
         val home = File(filesDir, "official-cpython")
+        // 與 Settings 使用相同的 SharedPreferences 與預設值。
+        val preferences = getSharedPreferences(T.EDITOR_PREFERENCES, MODE_PRIVATE)
         return RuntimeConfig(
             runtimeHome = home.absolutePath,
             standardLibraryPath = File(home, "lib/python3.15").absolutePath,
-            sitePackagesPath = File(home, "site-packages").absolutePath
+            sitePackagesPath = File(home, "site-packages").absolutePath,
+            pythonUtf8Mode = preferences.getBoolean(T.ENV_PYTHON_UTF8, true),
+            writeBytecode = !preferences.getBoolean(T.ENV_DONT_WRITE_BYTECODE, true)
         )
     }
 
