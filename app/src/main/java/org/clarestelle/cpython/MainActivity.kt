@@ -47,6 +47,7 @@ class MainActivity : Activity() {
     private lateinit var runButton: ImageButton
     private lateinit var installWheelButton: Button
     private lateinit var executionOutputView: TextView
+    private lateinit var refreshEditorPreferences: () -> Unit
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,8 +79,7 @@ class MainActivity : Activity() {
         super.onResume()
         if (::sourceEditor.isInitialized) {
             // SettingsActivity 修改字體後返回此頁，立即套用保存的偏好。
-            sourceEditor.textSize = getSharedPreferences("editor_preferences", MODE_PRIVATE)
-                .getFloat("font_size_sp", 14f)
+            refreshEditorPreferences()
             refreshSharedWorkspace()
         }
     }
@@ -137,7 +137,11 @@ class MainActivity : Activity() {
             },
             onOpenSettings = {
                 startActivity(Intent(this, SettingsActivity::class.java))
-            }
+            },
+            initialDocumentName = getSharedPreferences(
+                org.clarestelle.cpython.ui.CpythonDesignTokens.EDITOR_PREFERENCES,
+                MODE_PRIVATE
+            ).getString("last_document_name", "main.py") ?: "main.py"
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
@@ -145,6 +149,7 @@ class MainActivity : Activity() {
         installWheelButton = views.installWheelButton
         executionOutputView = views.executionOutputView
         documentNameView = views.documentNameView
+        refreshEditorPreferences = views.refreshPreferences
         val contentRoot = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
             // 橫屏保留 ZIP Editor 原始 root，僅在右側並列加入既有 Terminal Factory。
             val terminalPanel = LandscapeTerminalPanel(
@@ -429,13 +434,37 @@ class MainActivity : Activity() {
         runCatching {
             val root = sharedWorkspace.ensureDirectory()
             val store = EditorProjectFileStore(filesDir, root)
-            val mainFile = store.listPythonFiles().firstOrNull { it.name.equals("main.py", true) }
+            val pythonFiles = store.listPythonFiles()
+            val mainFile = pythonFiles.firstOrNull { it.name.equals("main.py", true) }
             if (mainFile == null) {
                 store.writeNamed("main.py", sourceEditor.text.toString())
-            } else if (!sharedWorkspaceLoaded && !sourceRestoredFromDisk &&
-                documentNameView.text.toString() == "main.py"
-            ) {
-                sourceEditor.setText(store.read(mainFile))
+            }
+            if (!sharedWorkspaceLoaded && !sourceRestoredFromDisk) {
+                val prefs = getSharedPreferences(
+                    org.clarestelle.cpython.ui.CpythonDesignTokens.EDITOR_PREFERENCES,
+                    MODE_PRIVATE
+                )
+                val restoreLast = prefs.getBoolean(
+                    org.clarestelle.cpython.ui.CpythonDesignTokens.WORKSPACE_RESTORE_LAST,
+                    true
+                )
+                val requestedName = if (restoreLast) {
+                    prefs.getString("last_document_name", "main.py") ?: "main.py"
+                } else {
+                    "main.py"
+                }
+                val selectedFile = pythonFiles.firstOrNull {
+                    it.name.equals(requestedName, ignoreCase = true)
+                } ?: mainFile
+                if (selectedFile != null) {
+                    val restoredSource = store.read(selectedFile)
+                    check(selectedFile.isFile && (selectedFile.length() > 0L || restoredSource.isEmpty())) {
+                        "Restored document failed file verification: ${selectedFile.absolutePath}"
+                    }
+                    documentNameView.text = selectedFile.name
+                    sourceEditor.setText(restoredSource)
+                    sourceEditor.setSelection(sourceEditor.text.length)
+                }
             }
             workspaceRoot = root
             projectFileStore = store
