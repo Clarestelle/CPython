@@ -26,7 +26,8 @@ internal data class EditorWorkspaceViews(
     val installWheelButton: Button,
     val fileActions: LinearLayout,
     val symbolToggleButton: ImageButton,
-    val documentNameView: TextView
+    val documentNameView: TextView,
+    val refreshPreferences: () -> Unit
 )
 
 /** Rebuilt code workspace: a full-height source editor and a compact action bar. */
@@ -402,7 +403,31 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             installWheelButton = installWheelButton,
             fileActions = fileActions,
             symbolToggleButton = symbolToggleButton,
-            documentNameView = documentNameView
+            documentNameView = documentNameView,
+            refreshPreferences = {
+                // Settings 返回時即時刷新行號、字體與語法高亮，不重建 Editor 或丟失游標。
+                val prefs = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
+                sourceEditor.textSize = prefs.getFloat(EDITOR_FONT_SIZE_SP, 14f)
+                lineNumbers.visibility = if (prefs.getBoolean(T.EDITOR_SHOW_LINE_NUMBERS, true)) {
+                    android.view.View.VISIBLE
+                } else {
+                    android.view.View.GONE
+                }
+                lineNumbers.textSize = sourceEditor.textSize
+                val editable = sourceEditor.text
+                editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
+                    .forEach(editable::removeSpan)
+                if (prefs.getBoolean(T.EDITOR_SYNTAX_HIGHLIGHT, true)) {
+                    KEYWORDS.findAll(editable).forEach { match ->
+                        editable.setSpan(
+                            ForegroundColorSpan(KEYWORD_COLOR),
+                            match.range.first,
+                            match.range.last + 1,
+                            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+                        )
+                    }
+                }
+            }
         )
     }
 
