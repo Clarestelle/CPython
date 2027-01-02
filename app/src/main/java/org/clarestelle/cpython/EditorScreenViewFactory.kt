@@ -44,7 +44,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
         onDocumentExists: (String) -> Boolean,
         onInstallPackage: (String) -> Unit,
         onOpenTerminal: () -> Unit,
-        onOpenSettings: () -> Unit
+        onOpenSettings: () -> Unit,
+        initialDocumentName: String = "main.py"
     ): EditorScreenViews {
         val useDark = false
         val bgCanvas = if (useDark) T.TerminalCanvas else T.CanvasPaper
@@ -67,7 +68,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             onOpenFileClick = onOpenFileClick,
             onCreateDocument = onCreateDocument,
             onDocumentExists = onDocumentExists,
-            onInstallPackage = onInstallPackage
+            onInstallPackage = onInstallPackage,
+            initialDocumentName = initialDocumentName
         )
 
         // 第一列：設定（左）、目前檔名（中左，點擊切換文件）、執行鍵（右）
