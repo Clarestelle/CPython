@@ -30,7 +30,7 @@ internal data class EditorScreenViews(
 /**
  * 基於原版 EditorScreenViewFactory.kt 進行直接升級：
  * 1. 保留原版緊湊雙列工具列心智模型（不新增底部導覽列，把垂直空間還給程式碼）。
- * 2. 修正原版所有工具圖示縮至 24dp 且 background=null 無觸控回饋的問題，改為 40dp 熱區 + Ripple。
+ * 2. 工具圖示統一採用 24dp 一般尺寸，並保留 Ripple 點擊回饋。
  * 3. 修正原版建立 statusView 卻未 addView 掛載進畫面的問題，於次列左側即時呈現 Runtime 狀態。
  */
 internal class EditorScreenViewFactory(private val activity: Activity) {
@@ -89,7 +89,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                 rippleColor,
                 onOpenSettings
             ),
-            LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+            LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply {
                 marginEnd = activity.dp(4)
             }
         )
@@ -110,11 +110,11 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             contentDescription = "cpython.run"
             imageTintList = ColorStateList.valueOf(if (useDark) T.TerminalPrompt else T.BrandAccent)
             background = T.rippleSurface(Color.TRANSPARENT, rippleColor, activity.dp(T.RADIUS_CONTROL_DP))
-            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+            setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
         }
         primaryActions.addView(
             editor.runButton,
-            LinearLayout.LayoutParams(activity.dp(40), activity.dp(40))
+            LinearLayout.LayoutParams(activity.dp(24), activity.dp(24))
         )
         root.addView(primaryActions, LinearLayout.LayoutParams(-1, activity.dp(44)))
 
@@ -149,14 +149,14 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                     setImageResource(R.drawable.ic_keyboard_symbols)
                     imageTintList = ColorStateList.valueOf(ink)
                     background = T.rippleSurface(Color.TRANSPARENT, rippleColor, activity.dp(8))
-                    minimumWidth = activity.dp(36)
-                    minimumHeight = activity.dp(36)
-                    setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+                    minimumWidth = activity.dp(24)
+                    minimumHeight = activity.dp(24)
+                    setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                         tooltipText = "常用符號鍵盤"
                     }
                 },
-                LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+                LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply {
                     marginStart = activity.dp(4)
                 }
             )
@@ -170,7 +170,7 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
                     rippleColor,
                     onOpenTerminal
                 ),
-                LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+                LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply {
                     marginStart = activity.dp(4)
                 }
             )
@@ -228,9 +228,9 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             tooltipText = tooltip
         }
         scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-        setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
-        minimumWidth = activity.dp(36)
-        minimumHeight = activity.dp(36)
+        setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
+        minimumWidth = activity.dp(24)
+        minimumHeight = activity.dp(24)
         background = T.rippleSurface(Color.TRANSPARENT, ripple, activity.dp(8))
         setOnClickListener { action() }
     }
