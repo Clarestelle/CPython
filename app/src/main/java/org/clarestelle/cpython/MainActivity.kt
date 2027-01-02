@@ -141,7 +141,14 @@ class MainActivity : Activity() {
             initialDocumentName = getSharedPreferences(
                 org.clarestelle.cpython.ui.CpythonDesignTokens.EDITOR_PREFERENCES,
                 MODE_PRIVATE
-            ).getString("last_document_name", "main.py") ?: "main.py"
+            ).let { prefs ->
+                if (prefs.getBoolean(
+                        org.clarestelle.cpython.ui.CpythonDesignTokens.WORKSPACE_RESTORE_LAST,
+                        true
+                    )
+                ) prefs.getString("last_document_name", "main.py") ?: "main.py"
+                else "main.py"
+            }
         )
         statusView = views.statusView
         sourceEditor = views.sourceEditor
