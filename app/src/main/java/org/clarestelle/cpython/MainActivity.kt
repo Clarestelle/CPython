@@ -261,11 +261,20 @@ class MainActivity : Activity() {
                     terminal.appendPythonOutput("\n[Python 執行例外]\n${failure.stackTraceToString()}\n")
                 }
 
-                // Activity 僅負責更新仍存活的 UI 與開啟 Terminal，不再擁有結果提交責任。
+                // Activity 僅負責更新仍存活的 UI；依 Settings 偏好決定是否切換 Terminal。
                 mainHandler.post {
                     if (activityDestroyed) return@post
                     updateRuntimeStatus(runtimeStatus)
-                    openTerminalWithSource(source)
+                    val autoOpenTerminal = getSharedPreferences(
+                        "editor_preferences",
+                        MODE_PRIVATE
+                    ).getBoolean(
+                        org.clarestelle.cpython.ui.CpythonDesignTokens.RUN_AUTO_OPEN_TERMINAL,
+                        true
+                    )
+                    if (autoOpenTerminal) {
+                        openTerminalWithSource(source)
+                    }
                 }
             } finally {
                 app.finishPythonExecution()
