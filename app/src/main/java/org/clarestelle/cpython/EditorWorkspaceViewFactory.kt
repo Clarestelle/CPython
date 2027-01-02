@@ -233,8 +233,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             includeFontPadding = false
             setPadding(0, 0, 0, 0)
             setTextColor(ACCENT_COLOR)
-            // 工具按鈕不顯示按壓回饋；點擊監聽保持不變。
-            background = null
+            // 保留一般尺寸按鈕的 Ripple 點擊回饋。
+            background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(8))
             setOnClickListener {
                 // 新建先要求輸入名稱，避免無意間建立多個 scriptN.py。
                 val nameInput = EditText(activity).apply {
@@ -453,8 +453,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         setPadding(dp(2), dp(2), dp(2), dp(2))
         minimumWidth = dp(24)
         minimumHeight = dp(24)
-        // 所有工具圖示取消按壓回饋，點擊事件保持不變。
-        background = null
+        // 檔案操作圖示維持 24dp，並保留 Ripple 點擊回饋。
+        background = T.rippleSurface(Color.TRANSPARENT, T.BrandTint, dp(8))
         setOnClickListener { action() }
     }
 
