@@ -136,13 +136,28 @@ Java_org_clarestelle_cpython_official_OfficialCpythonNative_initialize(
         return;
     }
 
+    // CPython 3.15 將 UTF-8 模式移至 PyPreConfig，必須在 PyConfig 前預初始化。
+    PyPreConfig preconfig;
+    PyPreConfig_InitIsolatedConfig(&preconfig);
+    preconfig.utf8_mode = python_utf8_mode ? 1 : 0;
+    PyStatus preinit_status = Py_PreInitialize(&preconfig);
+    if (PyStatus_Exception(preinit_status)) {
+        const char *message = preinit_status.err_msg != NULL
+            ? preinit_status.err_msg
+            : "Py_PreInitialize failed.";
+        char preinit_error[1024];
+        snprintf(preinit_error, sizeof(preinit_error), "%s", message);
+        free(home); free(stdlib); free(site);
+        cpython_host_bridge_release(env);
+        throw_java(env, preinit_error);
+        return;
+    }
+
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
     config.use_environment = 0;
     config.site_import = 1;
     config.install_signal_handlers = 0;
-    // 將 Settings 的偏好直接套用到 CPython 初始化設定。
-    config.utf8_mode = python_utf8_mode ? 1 : 0;
     config.write_bytecode = write_bytecode ? 1 : 0;
     config.module_search_paths_set = 1;
     char error[1024] = {0};
