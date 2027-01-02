@@ -417,7 +417,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 } else {
                     android.view.View.GONE
                 }
-                lineNumbers.textSize = sourceEditor.textSize
+                lineNumbers.textSize = sourceEditor.textSize /
+                    activity.resources.displayMetrics.scaledDensity
                 val editable = sourceEditor.text
                 editable.getSpans(0, editable.length, ForegroundColorSpan::class.java)
                     .forEach(editable::removeSpan)
