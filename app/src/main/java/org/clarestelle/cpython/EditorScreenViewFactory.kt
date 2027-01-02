@@ -23,7 +23,8 @@ internal data class EditorScreenViews(
     val runButton: ImageButton,
     val installWheelButton: Button,
     val executionOutputView: TextView,
-    val documentNameView: TextView
+    val documentNameView: TextView,
+    val refreshPreferences: () -> Unit
 )
 
 /**
@@ -205,7 +206,8 @@ internal class EditorScreenViewFactory(private val activity: Activity) {
             runButton = editor.runButton,
             installWheelButton = editor.installWheelButton,
             executionOutputView = legacyOutput,
-            documentNameView = editor.documentNameView
+            documentNameView = editor.documentNameView,
+            refreshPreferences = editor.refreshPreferences
         )
     }
 
