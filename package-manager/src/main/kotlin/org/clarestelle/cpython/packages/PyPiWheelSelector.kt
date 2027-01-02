@@ -9,9 +9,10 @@ package org.clarestelle.cpython.packages
  * before calling this selector.
  */
 class PyPiWheelSelector(
-    private val target: AndroidWheelTarget
+    private val target: AndroidWheelTarget,
+    strictAbi: Boolean = false
 ) {
-    private val installer = AndroidWheelInstaller(target)
+    private val installer = AndroidWheelInstaller(target, strictAbi)
 
     fun select(
         project: PyPiProjectMetadata,

@@ -242,6 +242,27 @@ class AndroidWheelInstallerTest {
     }
 
     @Test
+    fun strictAbiModeRejectsAbi3ButStillAcceptsPurePythonWheels() = withTempDirectory { root ->
+        val home = root.resolve("runtime")
+        val abi3Wheel = createWheel(
+            root.resolve("demo_pkg-1.0-cp315-abi3-android_21_arm64_v8a.whl"),
+            "demo_pkg-1.0-cp315-abi3-android_21_arm64_v8a.whl",
+            "cp315-abi3-android_21_arm64_v8a"
+        )
+        val universalWheel = createWheel(
+            root.resolve("demo_pkg-1.0-py3-none-any.whl"),
+            "demo_pkg-1.0-py3-none-any.whl",
+            "py3-none-any"
+        )
+        val normalInstaller = AndroidWheelInstaller(target(home, home.resolve("site-packages")))
+        val strictInstaller = AndroidWheelInstaller(target(home, home.resolve("site-packages")), strictAbi = true)
+
+        assertEquals("abi3", normalInstaller.inspect(abi3Wheel.toFile()).compatibleTag.abi)
+        assertFailsWith<IllegalArgumentException> { strictInstaller.inspect(abi3Wheel.toFile()) }
+        assertEquals("any", strictInstaller.inspect(universalWheel.toFile()).compatibleTag.platform)
+    }
+
+    @Test
     fun verifiesRecordHashesBeforeInstalling() = withTempDirectory { root ->
         val home = root.resolve("runtime")
         val wheel = createWheel(

@@ -31,6 +31,31 @@ class PyPiWheelSelectorTest {
     }
 
     @Test
+    fun strictAbiModeSkipsAbi3NativeWheelButKeepsPurePythonWheelEligible() = withTarget { target ->
+        val project = project(
+            releases = mapOf(
+                "2.0.0" to listOf(wheel("demo-2.0.0-cp315-abi3-android_21_arm64_v8a.whl")),
+                "1.0.0" to listOf(wheel("demo-1.0.0-cp315-cp315-android_21_arm64_v8a.whl"))
+            )
+        )
+
+        val selected = PyPiWheelSelector(target, strictAbi = true).select(
+            project,
+            PythonRequirementParser.parse("demo")
+        )
+
+        assertEquals("demo-1.0.0-cp315-cp315-android_21_arm64_v8a.whl", selected.filename)
+        val pureOnly = project(
+            releases = mapOf("1.0.0" to listOf(wheel("demo-1.0.0-py3-none-any.whl")))
+        )
+        assertEquals(
+            "demo-1.0.0-py3-none-any.whl",
+            PyPiWheelSelector(target, strictAbi = true)
+                .select(pureOnly, PythonRequirementParser.parse("demo")).filename
+        )
+    }
+
+    @Test
     fun skipsYankedWheelsAndWheelsRequiringANewerPython() = withTarget { target ->
         val project = project(
             releases = mapOf(

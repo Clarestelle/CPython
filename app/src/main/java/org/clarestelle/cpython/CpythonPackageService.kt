@@ -37,15 +37,17 @@ class CpythonPackageService(
         )
     }
 
-    private val installer: AndroidWheelInstaller by lazy {
-        AndroidWheelInstaller(target)
-    }
+    // 每次安裝讀取最新偏好，避免 Settings 切換後仍沿用舊的 ABI 策略。
+    private fun strictAbiEnabled(): Boolean =
+        application.getSharedPreferences(T.EDITOR_PREFERENCES, Context.MODE_PRIVATE)
+            .getBoolean(T.PYPI_STRICT_ABI, true)
 
     fun selectWheel(
         project: org.clarestelle.cpython.packages.PyPiProjectMetadata,
         requirement: org.clarestelle.cpython.packages.PythonRequirement
     ): org.clarestelle.cpython.packages.PyPiReleaseFile =
-        org.clarestelle.cpython.packages.PyPiWheelSelector(target).select(project, requirement)
+        org.clarestelle.cpython.packages.PyPiWheelSelector(target, strictAbiEnabled())
+            .select(project, requirement)
 
     fun installWheel(wheel: File): WheelInstallResult {
         check(Looper.myLooper() != Looper.getMainLooper()) {
@@ -65,7 +67,7 @@ class CpythonPackageService(
         )
         Log.i(TAG, "Starting wheel installation: ${wheel.name}, size=${wheel.length()} bytes.")
         return try {
-            installer.install(wheel).also { result ->
+            AndroidWheelInstaller(target, strictAbiEnabled()).install(wheel).also { result ->
                 application.diagnosticsLogger.record(
                     org.clarestelle.cpython.api.RuntimeDiagnosticLevel.INFO,
                     "package-installer",
@@ -144,6 +146,8 @@ class CpythonPackageService(
             .getInt(T.PYPI_TIMEOUT_SECONDS, DEFAULT_PYPI_TIMEOUT_SECONDS)
             .coerceIn(MIN_PYPI_TIMEOUT_SECONDS, MAX_PYPI_TIMEOUT_SECONDS)
         val timeoutMs = timeoutSeconds * 1_000
+        val strictAbi = strictAbiEnabled()
+        val wheelInstaller = AndroidWheelInstaller(target, strictAbi)
 
         val packageInstaller = org.clarestelle.cpython.packages.PythonPackageInstaller(
             metadata = org.clarestelle.cpython.packages.PyPiJsonMetadataSource(
@@ -166,7 +170,8 @@ class CpythonPackageService(
                     }
                 )
             ),
-            installWheel = installer::install
+            installWheel = wheelInstaller::install,
+            strictAbi = strictAbi
         )
         return packageInstaller.install(requirementText, environment, onProgress)
     }

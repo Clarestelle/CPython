@@ -118,7 +118,7 @@ class SettingsActivity : Activity() {
             }
         }
         pkgCard.addView(pypiIndexInput, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        pkgCard.addView(toggleRow("嚴格 ABI / SHA-256 校驗", prefs.getBoolean(T.PYPI_STRICT_ABI, true)) { checked ->
+        pkgCard.addView(toggleRow("嚴格 ABI（SHA-256 始終驗證）", prefs.getBoolean(T.PYPI_STRICT_ABI, true)) { checked ->
             prefs.edit().putBoolean(T.PYPI_STRICT_ABI, checked).apply()
         })
 

@@ -49,7 +49,10 @@ data class WheelInstallResult(
  * This implementation uses java.io.File APIs available on Android API 24.
  * It never invokes a shell, Python executable, pip subprocess, or source build backend.
  */
-class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
+class AndroidWheelInstaller(
+    private val target: AndroidWheelTarget,
+    private val strictAbi: Boolean = false
+) {
     private data class WheelFilename(
         val distribution: String,
         val version: String,
@@ -345,6 +348,9 @@ class AndroidWheelInstaller(private val target: AndroidWheelTarget) {
                     val wheelApi = android.groupValues[1].toInt()
                     val wheelAbi = android.groupValues[2]
                     if (wheelAbi != androidAbi || wheelApi > target.minAndroidApi) continue
+
+                    // 嚴格模式只收精確 CPython ABI；abi3 等相容標籤留給一般模式。
+                    if (strictAbi && (python != cpTag || abi != cpTag)) continue
 
                     val pythonCompatible = when {
                         python == "py3" -> abi == "none"

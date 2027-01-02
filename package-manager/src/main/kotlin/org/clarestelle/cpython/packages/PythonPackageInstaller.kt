@@ -46,7 +46,8 @@ class PythonPackageInstaller(
     private val target: AndroidWheelTarget,
     private val cacheRoot: File,
     private val downloader: PyPiWheelDownloader = PyPiWheelDownloader(),
-    private val installWheel: (File) -> WheelInstallResult
+    private val installWheel: (File) -> WheelInstallResult,
+    private val strictAbi: Boolean = false
 ) {
     fun install(
         requirementText: String,
@@ -70,7 +71,7 @@ class PythonPackageInstaller(
             }
             transactionDirectory = transaction
 
-            val selector = PyPiWheelSelector(target)
+            val selector = PyPiWheelSelector(target, strictAbi)
             onProgress(PythonPackageInstallProgress(phase, null, 0, 1))
             val resolver = PythonDependencyResolver(
                 metadata = metadata,
