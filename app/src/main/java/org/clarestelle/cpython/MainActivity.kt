@@ -441,10 +441,12 @@ class MainActivity : Activity() {
         runCatching {
             val root = sharedWorkspace.ensureDirectory()
             val store = EditorProjectFileStore(filesDir, root)
-            val pythonFiles = store.listPythonFiles()
-            val mainFile = pythonFiles.firstOrNull { it.name.equals("main.py", true) }
+            var pythonFiles = store.listPythonFiles()
+            var mainFile = pythonFiles.firstOrNull { it.name.equals("main.py", true) }
             if (mainFile == null) {
                 store.writeNamed("main.py", sourceEditor.text.toString())
+                pythonFiles = store.listPythonFiles()
+                mainFile = pythonFiles.firstOrNull { it.name.equals("main.py", true) }
             }
             if (!sharedWorkspaceLoaded && !sourceRestoredFromDisk) {
                 val prefs = getSharedPreferences(
