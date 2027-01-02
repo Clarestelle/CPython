@@ -65,7 +65,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             contentDescription = "cpython.terminal.run"
             isEnabled = false
             background = T.rippleSurface(Color.TRANSPARENT, T.TerminalBorder, activity.dp(T.RADIUS_CONTROL_DP))
-            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+            setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setOnClickListener { onRunPython() }
         }
         val topRunRow = LinearLayout(activity).apply {
@@ -78,7 +79,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 setTextColor(T.TerminalOutput)
                 setPadding(activity.dp(6), 0, 0, 0)
             }, LinearLayout.LayoutParams(0, activity.dp(40), 1f))
-            addView(runPythonButton, LinearLayout.LayoutParams(activity.dp(40), activity.dp(40)))
+            addView(runPythonButton, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)))
         }
         panel.addView(topRunRow, LinearLayout.LayoutParams(-1, activity.dp(44)))
 
@@ -99,10 +100,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             addView(statusView, LinearLayout.LayoutParams(0, activity.dp(36), 1f))
             addView(iconButton(android.R.drawable.ic_menu_recent_history, "cpython.terminal.log") {
                 showLogDialog(outputView, onReadLog, onClearLog)
-            }, LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)))
+            }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)))
             addView(iconButton(android.R.drawable.ic_menu_delete, "cpython.terminal.clear") {
                 if (onClearOutput != null) onClearOutput.invoke() else outputView.clearTerminal()
-            }, LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)).apply {
+            }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)).apply {
                 marginStart = activity.dp(2)
             })
         }
@@ -168,7 +169,8 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setColorFilter(T.TerminalCanvas)
             contentDescription = "cpython.terminal.send"
             background = T.rippleSurface(T.TerminalPrompt, T.TerminalOutput, activity.dp(8))
-            setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8))
+            setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setOnClickListener { submit() }
         }
         val commandRow = LinearLayout(activity).apply {
@@ -181,12 +183,12 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                     input.setText(previous)
                     input.setSelection(previous.length)
                 }
-            }, LinearLayout.LayoutParams(activity.dp(34), activity.dp(36)))
+            }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)))
             addView(iconButton(android.R.drawable.arrow_down_float, "cpython.terminal.history-down") {
                 val next = commandHistory.next().orEmpty()
                 input.setText(next)
                 input.setSelection(next.length)
-            }, LinearLayout.LayoutParams(activity.dp(34), activity.dp(36)))
+            }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)))
             addView(TextView(activity).apply {
                 text = "$"
                 typeface = Typeface.MONOSPACE
@@ -195,7 +197,7 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(activity.dp(24), activity.dp(38)))
             addView(input, LinearLayout.LayoutParams(0, activity.dp(42), 1f))
-            addView(sendBtn, LinearLayout.LayoutParams(activity.dp(38), activity.dp(36)))
+            addView(sendBtn, LinearLayout.LayoutParams(activity.dp(24), activity.dp(24)))
         }
         panel.addView(commandRow, LinearLayout.LayoutParams(-1, -2))
 
@@ -215,6 +217,10 @@ internal class TerminalWorkspaceViewFactory(private val activity: Activity) {
             setColorFilter(T.TerminalMuted)
             contentDescription = desc
             background = T.rippleSurface(Color.TRANSPARENT, T.TerminalBorder, activity.dp(8))
+            setPadding(activity.dp(2), activity.dp(2), activity.dp(2), activity.dp(2))
+            minimumWidth = activity.dp(24)
+            minimumHeight = activity.dp(24)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setOnClickListener { action() }
         }
 
