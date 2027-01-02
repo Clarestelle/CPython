@@ -39,7 +39,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
         onOpenFileClick: ((String, String) -> Unit) -> Unit,
         onCreateDocument: (String) -> Boolean,
         onDocumentExists: (String) -> Boolean,
-        onInstallPackage: (String) -> Unit
+        onInstallPackage: (String) -> Unit,
+        initialDocumentName: String = "main.py"
     ): EditorWorkspaceViews {
         // 設定與編輯器共用既有 SharedPreferences，預設值與 SettingsActivity 一致。
         val editorPrefs = activity.getSharedPreferences(EDITOR_PREFERENCES, Activity.MODE_PRIVATE)
@@ -140,8 +141,8 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
             setOnClickListener { onInstallWheelClick() }
         }
 
-        val documents = linkedMapOf("main.py" to sourceEditor.text.toString())
-        var activeDocument = "main.py"
+        val documents = linkedMapOf(initialDocumentName to sourceEditor.text.toString())
+        var activeDocument = initialDocumentName
         // 當前文件名稱與活動文件同步，顯示在頂部設定按鈕旁。
         val documentNameView = TextView(activity).apply {
             text = activeDocument
@@ -176,6 +177,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                     .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
                         val selectedName = names[which]
                         activeDocument = selectedName
+                        editorPrefs.edit().putString(LAST_DOCUMENT_NAME, selectedName).apply()
                         text = selectedName
                         sourceEditor.setText(documents[selectedName].orEmpty())
                         sourceEditor.setSelection(sourceEditor.text.length)
@@ -264,6 +266,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                             else -> {
                                 documents[activeDocument] = sourceEditor.text.toString()
                                 activeDocument = fileName
+                                editorPrefs.edit().putString(LAST_DOCUMENT_NAME, fileName).apply()
                                 documents[activeDocument] = ""
                                 documentNameView.text = activeDocument
                                 sourceEditor.setText("")
@@ -293,6 +296,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
                 onOpenFileClick { name, content ->
                     documents[activeDocument] = sourceEditor.text.toString()
                     activeDocument = name
+                    editorPrefs.edit().putString(LAST_DOCUMENT_NAME, name).apply()
                     documents[name] = content
                     documentNameView.text = name
                     sourceEditor.setText(content)
@@ -466,6 +470,7 @@ internal class EditorWorkspaceViewFactory(private val activity: Activity) {
     private companion object {
         const val EDITOR_PREFERENCES = "editor_preferences"
         const val EDITOR_FONT_SIZE_SP = "font_size_sp"
+        const val LAST_DOCUMENT_NAME = "last_document_name"
         val KEYWORDS = Regex("\\b(def|class|return|if|elif|else|for|while|import|from|try|except|finally|with|as|pass|None|True|False|print)\\b")
         val ACCENT_COLOR = Color.rgb(105, 82, 119)
         val KEYWORD_COLOR = Color.rgb(105, 82, 119)
