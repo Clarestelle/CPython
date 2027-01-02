@@ -261,13 +261,70 @@ class SettingsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         aboutCard.addView(
             primaryButton("檢查更新", "cpython.settings.check-update") {
-                status.text = "正在檢查最新版本（請串接 GitHub Releases API）…"
+                checkForUpdates()
             }
         )
         root.addView(aboutCard, cardLayoutParams())
 
         scroll.addView(root)
         setContentView(scroll)
+    }
+
+    private fun checkForUpdates() {
+        status.text = "正在連接 GitHub Releases…"
+        app.runtimeExecutor.execute {
+            val result = runCatching {
+                val connection = (java.net.URL(
+                    "https://api.github.com/repos/EstelleAlden/CPython/releases/latest"
+                ).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "CPython-Android")
+                    setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
+                }
+                try {
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    check(code in 200..299) {
+                        "GitHub Releases API HTTP $code: ${body.take(500)}"
+                    }
+                    val release = org.json.JSONObject(body)
+                    val tag = release.optString("tag_name").trim()
+                    val htmlUrl = release.optString("html_url").trim()
+                    check(tag.isNotEmpty() && htmlUrl.startsWith("https://github.com/EstelleAlden/CPython/releases/")) {
+                        "GitHub returned an invalid latest-release response."
+                    }
+                    tag to htmlUrl
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { (tag, url) ->
+                    status.text = "GitHub 最新版本：$tag"
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("找到最新版本 $tag")
+                        .setMessage("開啟 GitHub Release 查看更新內容與安裝檔。")
+                        .setNegativeButton("稍後", null)
+                        .setPositiveButton("查看 Release") { _, _ ->
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+                            } catch (failure: Exception) {
+                                Log.e(TAG, "Unable to open GitHub release page.", failure)
+                                status.text = "無法開啟 Release：${failure.message ?: failure.javaClass.simpleName}"
+                            }
+                        }
+                        .show()
+                }.onFailure { failure ->
+                    Log.e(TAG, "GitHub release check failed.", failure)
+                    status.text = "檢查更新失敗：${failure.message ?: failure.javaClass.simpleName}"
+                }
+            }
+        }
     }
 
     private fun installFromPyPi(requirementText: String) {
